@@ -36,6 +36,7 @@ type AppConfig struct {
 	Insights            *InsightsConfig            `yaml:"insights"`
 	TurnServer          *TurnConfig                `yaml:"turn_server"`
 	Hooks               *Hooks                     `yaml:"hooks"`
+	ProductAuth         *ProductAuthConfig         `yaml:"product_auth"`
 }
 
 type ClientInfo struct {
@@ -318,6 +319,8 @@ func InitAppConfig(appCnf *AppConfig) (*AppConfig, error) {
 	if appCnf.UploadFileSettings.MaxSizeWhiteboardFile > appCnf.UploadFileSettings.MaxSize {
 		return nil, fmt.Errorf("max_size_whiteboard_file value should not be more than max_size")
 	}
+
+	handleProductAuthSettings(appCnf)
 
 	// read client files and cache it
 	if err := readClientFiles(appCnf); err != nil {

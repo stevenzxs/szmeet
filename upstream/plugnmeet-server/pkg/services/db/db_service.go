@@ -34,7 +34,15 @@ func New(args Args) *DatabaseService {
 // don't use OnStart hook for AutoMigrate
 func (s *DatabaseService) AutoMigrate() error {
 	log := s.logger.WithField("method", "AutoMigrate")
-	err := s.db.AutoMigrate(&dbmodels.RoomInfo{}, &dbmodels.Recording{}, &dbmodels.RoomArtifact{}, &dbmodels.Analytics{})
+	err := s.db.AutoMigrate(
+		&dbmodels.RoomInfo{},
+		&dbmodels.Recording{},
+		&dbmodels.RoomArtifact{},
+		&dbmodels.Analytics{},
+		&dbmodels.ProductUser{},
+		&dbmodels.SystemState{},
+		&dbmodels.EmailVerificationCode{},
+	)
 	if err != nil {
 		log.WithError(err).Error("Failed to migrate database")
 		return err

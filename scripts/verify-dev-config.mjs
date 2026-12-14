@@ -21,7 +21,7 @@ export function validateDevConfig(files) {
   const errors = [];
   const { plugnmeet, livekit, compose, nats = '', envExample = '' } = files;
 
-  for (const placeholder of ['${PNM_API_SECRET}', '${LIVEKIT_SECRET}', '${MARIADB_ROOT_PASSWORD}']) {
+  for (const placeholder of ['${PNM_API_SECRET}', '${PNM_PRODUCT_JWT_SECRET}', '${LIVEKIT_SECRET}', '${MARIADB_ROOT_PASSWORD}']) {
     if (!plugnmeet.includes(placeholder)) {
       errors.push(`plugnmeet.yaml must reference ${placeholder} instead of hardcoded secrets`);
     }
