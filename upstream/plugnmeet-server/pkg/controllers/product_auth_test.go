@@ -66,6 +66,14 @@ func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig, *
 	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}, &dbmodels.ScheduledMeeting{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	for _, ddl := range []string{
+		`CREATE TABLE ` + (&dbmodels.Recording{}).TableName() + ` (id INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT, room_id TEXT, file_path TEXT, published INTEGER DEFAULT 1, size TEXT, created DATETIME DEFAULT CURRENT_TIMESTAMP)`,
+		`CREATE TABLE ` + (&dbmodels.RoomArtifact{}).TableName() + ` (id INTEGER PRIMARY KEY AUTOINCREMENT, artifact_id TEXT, room_id TEXT, type TEXT, created DATETIME DEFAULT CURRENT_TIMESTAMP)`,
+	} {
+		if err := gdb.Exec(ddl).Error; err != nil {
+			t.Fatalf("create sqlite recording table: %v", err)
+		}
+	}
 	if err := gdb.Clauses(clause.OnConflict{DoNothing: true}).Create(&dbmodels.SystemState{ID: 1}).Error; err != nil {
 		t.Fatalf("seed system_state: %v", err)
 	}
@@ -86,6 +94,8 @@ func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig, *
 	adminModel := models.NewProductAdminUserModel(gdb, authModel, logger)
 	adminCtrl := NewProductAdminUserController(ProductAdminUserControllerArgs{AdminModel: adminModel})
 	scheduleModel := models.NewProductScheduleModel(gdb, logger)
+	historyModel := models.NewProductHistoryModel(gdb, logger)
+	meetCtrl.SetScheduleAndHistory(scheduleModel, historyModel)
 	scheduleCtrl := NewProductScheduleController(ProductScheduleControllerArgs{ScheduleModel: scheduleModel})
 	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl, scheduleCtrl)
 	return app, appCfg, rooms

@@ -27,14 +27,18 @@ type productJoinTokenIssuer interface {
 type ProductMeetingController struct {
 	rooms         productRoomCreator
 	tokens        productJoinTokenIssuer
+	schedule      *models.ProductScheduleModel
+	history       *models.ProductHistoryModel
 	tokenValidity time.Duration
 }
 
 type ProductMeetingControllerArgs struct {
 	fx.In
-	App    *config.AppConfig
-	Rooms  *models.RoomModel
-	Tokens *models.UserModel
+	App      *config.AppConfig
+	Rooms    *models.RoomModel
+	Tokens   *models.UserModel
+	Schedule *models.ProductScheduleModel
+	History  *models.ProductHistoryModel
 }
 
 func NewProductMeetingController(args ProductMeetingControllerArgs) *ProductMeetingController {
@@ -42,7 +46,16 @@ func NewProductMeetingController(args ProductMeetingControllerArgs) *ProductMeet
 	if args.App != nil && args.App.Client.TokenValidity != nil && *args.App.Client.TokenValidity > 0 {
 		validity = *args.App.Client.TokenValidity
 	}
-	return &ProductMeetingController{rooms: args.Rooms, tokens: args.Tokens, tokenValidity: validity}
+	return &ProductMeetingController{
+		rooms: args.Rooms, tokens: args.Tokens,
+		schedule: args.Schedule, history: args.History,
+		tokenValidity: validity,
+	}
+}
+
+func (mc *ProductMeetingController) SetScheduleAndHistory(schedule *models.ProductScheduleModel, history *models.ProductHistoryModel) {
+	mc.schedule = schedule
+	mc.history = history
 }
 
 func newProductMeetingController(rooms productRoomCreator, tokens productJoinTokenIssuer) *ProductMeetingController {
@@ -88,6 +101,8 @@ func (mc *ProductMeetingController) HandleJoinMeeting(c fiber.Ctx) error {
 	var req struct {
 		RoomId   string `json:"room_id"`
 		Nickname string `json:"nickname"`
+		Password string `json:"password"`
+		HostKey  string `json:"host_key"`
 	}
 	if err := c.Bind().JSON(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "invalid request body"})
@@ -96,15 +111,90 @@ func (mc *ProductMeetingController) HandleJoinMeeting(c fiber.Ctx) error {
 	if roomID == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "room_id is required"})
 	}
+
+	isHost := false
+	if mc.schedule != nil {
+		mtg, err := mc.schedule.GetByRoomID(c.RequestCtx(), roomID)
+		if err == nil {
+			if mtg.Status == dbmodels.MeetingStatusCancelled {
+				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": models.ErrMeetingCancelled.Error()})
+			}
+			if req.HostKey != "" {
+				if !mc.schedule.VerifyHostKey(mtg, req.HostKey) {
+					return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": models.ErrInvalidHostKey.Error()})
+				}
+				isHost = true
+			} else if !mc.schedule.VerifyPassword(mtg, req.Password) {
+				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": models.ErrMeetingPasswordRequired.Error()})
+			}
+		}
+	}
+
 	active, _, _ := mc.rooms.IsRoomActive(&plugnmeet.IsRoomActiveReq{RoomId: roomID})
 	if active == nil || !active.GetIsActive() {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"status": false, "msg": "room is not active"})
+	}
+	if mc.schedule != nil {
+		_ = mc.schedule.MarkStatus(c.RequestCtx(), roomID, dbmodels.MeetingStatusActive)
 	}
 	nickname := truncateRunes(strings.TrimSpace(req.Nickname), 64)
 	if nickname == "" {
 		nickname = truncateRunes(user.Username, 64)
 	}
-	return mc.issueJoinToken(c, user, roomID, nickname, false)
+	return mc.issueJoinToken(c, user, roomID, nickname, isHost)
+}
+
+func (mc *ProductMeetingController) HandleInviteInfo(c fiber.Ctx) error {
+	user := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
+	roomID := strings.TrimSpace(c.Params("roomId"))
+	if roomID == "" || mc.schedule == nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "room_id is required"})
+	}
+	active, _, meta := mc.rooms.IsRoomActive(&plugnmeet.IsRoomActiveReq{RoomId: roomID})
+	if active == nil || !active.GetIsActive() {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"status": false, "msg": "room is not active"})
+	}
+	title := ""
+	hasPassword := false
+	isHost := user.Role == dbmodels.RoleAdmin
+	if mtg, err := mc.schedule.GetByRoomID(c.RequestCtx(), roomID); err == nil {
+		title = mtg.Title
+		hasPassword = mtg.PasswordHash != ""
+		isHost = isHost || mtg.HostUserID == user.ID
+	} else if meta != nil {
+		title = meta.GetRoomTitle()
+	}
+	return c.JSON(fiber.Map{
+		"status":       true,
+		"room_id":      roomID,
+		"title":        title,
+		"has_password": hasPassword,
+		"is_host":      isHost,
+	})
+}
+
+func (mc *ProductMeetingController) HandleHistory(c fiber.Ctx) error {
+	user := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
+	if mc.history == nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "history unavailable"})
+	}
+	list, err := mc.history.ListHistory(c.RequestCtx(), user, user.Role == dbmodels.RoleAdmin && c.Query("scope") == "all")
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to list history"})
+	}
+	out := make([]fiber.Map, 0, len(list))
+	for _, item := range list {
+		out = append(out, fiber.Map{
+			"room_id":       item.RoomID,
+			"title":         item.Title,
+			"start_time":    item.StartTime.Format(time.RFC3339),
+			"end_time":      item.EndTime.Format(time.RFC3339),
+			"status":        item.Status,
+			"has_recording": item.HasRecording,
+			"has_summary":   item.HasSummary,
+		})
+	}
+	return c.JSON(fiber.Map{"status": true, "meetings": out})
 }
 
 func truncateRunes(s string, max int) string {
