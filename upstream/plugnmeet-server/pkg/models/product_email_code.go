@@ -97,10 +97,14 @@ func (m *ProductEmailCodeModel) SendCode(ctx context.Context, email string) (str
 }
 
 func (m *ProductEmailCodeModel) VerifyAndConsume(ctx context.Context, email, code string) error {
+	return m.verifyAndConsume(ctx, m.db, email, code)
+}
+
+func (m *ProductEmailCodeModel) verifyAndConsume(ctx context.Context, db *gorm.DB, email, code string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	code = strings.TrimSpace(code)
 	var rec dbmodels.EmailVerificationCode
-	err := m.db.WithContext(ctx).
+	err := db.WithContext(ctx).
 		Where("email = ? AND consumed_at IS NULL", email).
 		Order("id DESC").
 		First(&rec).Error
@@ -112,12 +116,12 @@ func (m *ProductEmailCodeModel) VerifyAndConsume(ctx context.Context, email, cod
 		return ErrEmailCodeInvalid
 	}
 	if subtle.ConstantTimeCompare([]byte(rec.CodeHash), []byte(hashEmailCode(email, code))) != 1 {
-		m.db.WithContext(ctx).Model(&dbmodels.EmailVerificationCode{}).
+		db.WithContext(ctx).Model(&dbmodels.EmailVerificationCode{}).
 			Where("id = ?", rec.ID).
 			UpdateColumn("attempts", gorm.Expr("attempts + 1"))
 		return ErrEmailCodeInvalid
 	}
-	res := m.db.WithContext(ctx).Model(&dbmodels.EmailVerificationCode{}).
+	res := db.WithContext(ctx).Model(&dbmodels.EmailVerificationCode{}).
 		Where("id = ? AND consumed_at IS NULL", rec.ID).
 		Update("consumed_at", now)
 	if res.Error != nil || res.RowsAffected != 1 {

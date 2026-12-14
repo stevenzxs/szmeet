@@ -134,6 +134,7 @@ var ModelModule = fx.Module("models",
 		models.NewUserModel,
 		models.NewWebhookModel,
 		models.NewProductEmailCodeModel,
+		models.NewProductAuthModel,
 	),
 	fx.Invoke(wireCircularModels),
 )
