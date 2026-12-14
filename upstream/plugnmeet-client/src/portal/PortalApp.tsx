@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { clearSessionToken, getSessionToken } from './api';
 import { applyPortalTheme, getPortalTheme } from './theme';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+
+const HomePage = lazy(() => import('./pages/HomePage'));
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
 
 function currentRoute(): string {
   return window.location.hash.replace(/^#/, '') || '/login';
@@ -31,12 +34,9 @@ const PortalApp: React.FC = () => {
   if (route === '/login' || !getSessionToken()) return <LoginPage />;
 
   return (
-    <div className="p-10 text-center text-sm text-slate-500">
-      已登录
-      <button type="button" onClick={logoutToLogin} className="ml-4 text-[#1478F0]">
-        退出登录
-      </button>
-    </div>
+    <Suspense fallback={<div className="p-10 text-center text-sm text-slate-500">加载中…</div>}>
+      {route.startsWith('/admin/users') ? <AdminUsersPage /> : <HomePage />}
+    </Suspense>
   );
 };
 

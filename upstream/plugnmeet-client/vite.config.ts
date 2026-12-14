@@ -130,10 +130,6 @@ function getStaticFilesToCopy(): ViteStaticCopyOptions {
         src: 'login.html',
         dest: './',
       },
-      {
-        src: 'portal.html',
-        dest: './',
-      },
     ],
   };
 }
