@@ -1,0 +1,18 @@
+{
+  "name": "plugnmeet-product",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "node --test scripts/*.test.mjs",
+    "verify:baseline": "node scripts/verify-upstream-baseline.mjs",
+    "verify:builds": "node scripts/verify-builds.mjs --write-report",
+    "dev:setup": "node scripts/setup-dev.mjs",
+    "dev:render": "node scripts/render-dev-config.mjs",
+    "dev:up": "node scripts/render-dev-config.mjs && docker compose -f deploy/dev/compose.yaml --env-file deploy/dev/.env up -d",
+    "dev:down": "docker compose -f deploy/dev/compose.yaml down",
+    "smoke:meeting": "node scripts/smoke-meeting.mjs"
+  }
+}

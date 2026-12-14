@@ -1,8 +1,10 @@
 node_modules/
+.upstream-import-*
 .superpowers/
 .worktrees/
 .env
 deploy/dev/.env
+deploy/dev/.rendered/
 deploy/dev/data/
 upstream/plugnmeet-client/dist/
 upstream/plugnmeet-client/node_modules/
