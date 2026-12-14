@@ -1,84 +1,173 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { store } from '../../store';
+import { store, useAppSelector } from '../../store';
 import { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
 import { useHybridLockForwarder } from '../../helpers/nativeBridge';
+import { getVisibleToolbarItems, ToolbarItemKey } from '../../helpers/toolbarConfig';
+import { participantsSelector } from '../../store/slices/participantSlice';
 
 import WebcamIcon from './icons/webcam';
 import MicrophoneIcon from './icons/microphone';
 import ChatIcon from './icons/chat';
 import ParticipantIcon from './icons/participant';
-import ReactionsIcon from './icons/reactions';
 import ScreenshareIcon from './icons/screenshare';
 import MenusIcon from './icons/menus';
-import SharedNotePadIcon from './icons/sharedNotePad';
 import WhiteboardIcon from './icons/whiteboard';
 import EndMeetingButton from './icons/endMeeting';
-import RecordingIcon from './icons/recording';
 import PollsIcon from './icons/polls';
-import BreakoutRoomsIcon from './icons/breakoutRooms';
-import Translation from './icons/translation';
-import InsightsAiTextChatIcon from './icons/insightAiTextChat';
+import InviteButton from './icons/invite';
+import LayoutMenu from './icons/layoutMenu';
+import MeetingMinutesButton from './icons/meetingMinutes';
+import ToolbarButton from './toolbarButton';
 
 const Footer = () => {
   const { t } = useTranslation();
 
-  const { isAdmin, isRecorder, allowChat } = useMemo(() => {
+  const { isAdmin, isRecorder, features } = useMemo(() => {
     const { currentRoom, currentUser } = store.getState().session;
+    const roomFeatures = currentRoom.metadata?.roomFeatures;
+    const admin = !!currentUser?.metadata?.isAdmin;
     return {
-      isAdmin: !!currentUser?.metadata?.isAdmin,
+      isAdmin: admin,
       isRecorder: !!currentUser?.isRecorder,
-      allowChat: !!currentRoom.metadata?.roomFeatures?.chatFeatures?.isAllow,
+      features: {
+        isAdmin: admin,
+        allowWebcams: !!roomFeatures?.allowWebcams,
+        adminOnlyWebcams: !!roomFeatures?.adminOnlyWebcams,
+        allowScreenshare: !!roomFeatures?.allowScreenShare,
+        allowChat: !!roomFeatures?.chatFeatures?.isAllow,
+        allowWhiteboard: !!roomFeatures?.whiteboardFeatures?.isAllow,
+        allowPolls: !!roomFeatures?.pollsFeatures?.isAllow,
+      },
     };
   }, []);
 
+  const visibleItems = useMemo(() => getVisibleToolbarItems(features), [features]);
+
+  const participantsTotal = useAppSelector(participantsSelector.selectTotal);
+  const activeRightPanel = useAppSelector((state) => state.bottomIconsActivity.activeSidePanel);
+  const activeLeftPanel = useAppSelector((state) => state.bottomIconsActivity.activeLeftPanel);
+  const isMicActive = useAppSelector((state) => state.bottomIconsActivity.isActiveMicrophone);
+  const isMicMuted = useAppSelector((state) => state.bottomIconsActivity.isMicMuted);
+  const isWebcamActive = useAppSelector((state) => state.bottomIconsActivity.isActiveWebcam);
+  const isWebcamMuted = useAppSelector((state) => state.bottomIconsActivity.isWebcamMuted);
+  const isScreenSharing = useAppSelector((state) => state.bottomIconsActivity.isActiveScreenshare);
+  const isWhiteboardActive = useAppSelector(
+    (state) => state.bottomIconsActivity.isActiveWhiteboard,
+  );
+
   // forwards lock-settings changes to the native host (hybrid mode only)
   useHybridLockForwarder();
+
+  if (isRecorder) {
+    return null;
+  }
+
+  const renderItem = (key: ToolbarItemKey) => {
+    switch (key) {
+      case 'mic':
+        return (
+          <ToolbarButton
+            key={key}
+            label={t('productRoom.toolbar.mic')}
+            active={isMicActive && !isMicMuted}
+            danger={isMicActive && isMicMuted}
+          >
+            <MicrophoneIcon />
+          </ToolbarButton>
+        );
+      case 'webcam':
+        return (
+          <ToolbarButton
+            key={key}
+            label={t('productRoom.toolbar.webcam')}
+            active={isWebcamActive && !isWebcamMuted}
+          >
+            <WebcamIcon />
+          </ToolbarButton>
+        );
+      case 'screenshare':
+        return (
+          <ToolbarButton
+            key={key}
+            label={t('productRoom.toolbar.screenshare')}
+            active={isScreenSharing}
+          >
+            <ScreenshareIcon />
+          </ToolbarButton>
+        );
+      case 'invite':
+        return <InviteButton key={key} />;
+      case 'participants':
+        return (
+          <ToolbarButton
+            key={key}
+            label={t('productRoom.toolbar.participants', { total: participantsTotal })}
+            active={activeRightPanel === 'PARTICIPANTS'}
+          >
+            <ParticipantIcon />
+          </ToolbarButton>
+        );
+      case 'chat':
+        return (
+          <ToolbarButton
+            key={key}
+            label={t('productRoom.toolbar.chat')}
+            active={activeLeftPanel === 'CHAT'}
+          >
+            <ChatIcon />
+          </ToolbarButton>
+        );
+      case 'layout':
+        return <LayoutMenu key={key} />;
+      case 'whiteboard':
+        return (
+          <ToolbarButton
+            key={key}
+            label={t('productRoom.toolbar.whiteboard')}
+            active={isWhiteboardActive}
+          >
+            <WhiteboardIcon />
+          </ToolbarButton>
+        );
+      case 'polls':
+        return (
+          <ToolbarButton
+            key={key}
+            label={t('productRoom.toolbar.polls')}
+            active={activeRightPanel === 'POLLS'}
+          >
+            <PollsIcon />
+          </ToolbarButton>
+        );
+      case 'minutes':
+        return <MeetingMinutesButton key={key} />;
+      case 'leave':
+        return (
+          <ToolbarButton key={key} label={t('productRoom.toolbar.leave')} danger>
+            <EndMeetingButton />
+          </ToolbarButton>
+        );
+      default:
+        return null;
+    }
+  };
 
   return (
     <footer
       id="main-footer"
       aria-label={t('footer.aria-label').toString()}
-      className={`px-2 md:px-4 flex items-center justify-between bg-Gray-25 dark:border-Gray-800 dark:bg-dark-primary ${APP_LAYOUT_CLASSES.footerHeight} border-t border-Gray-200 relative z-[100] ${
-        isRecorder ? 'hidden' : ''
-      }`}
+      className={`px-2 md:px-3 flex items-center justify-center bg-white dark:border-Gray-800 dark:bg-dark-primary ${APP_LAYOUT_CLASSES.footerHeight} border-t border-Gray-200 relative z-[100]`}
     >
-      <div className="footer-inner flex items-center justify-between w-full">
-        <div className="footer-left w-[155px] lg:w-72 flex items-center gap-1 3xl:gap-2 relative z-50">
-          <MicrophoneIcon />
-          <WebcamIcon />
-        </div>
-
-        <div className="footer-middle flex items-center gap-1 3xl:gap-2">
-          <ScreenshareIcon />
-          <WhiteboardIcon />
-          <ReactionsIcon />
-          <SharedNotePadIcon />
-          <PollsIcon />
-          <BreakoutRoomsIcon />
-          <Translation />
-          <InsightsAiTextChatIcon />
-          <RecordingIcon />
-          <div className="icon block md:hidden">
-            <ParticipantIcon />
-          </div>
-          {allowChat && (
-            <div className="icon block md:hidden">
-              <ChatIcon />
-            </div>
-          )}
+      <div className="footer-inner flex w-full max-w-full items-center justify-center gap-0.5 md:gap-1.5 overflow-x-auto">
+        {visibleItems.map(renderItem)}
+        <div className="mx-1 hidden h-9 w-px shrink-0 bg-Gray-200 dark:bg-Gray-700 md:block" />
+        <ToolbarButton label={t('footer.icons.menu')} className="hidden md:flex">
           <MenusIcon isAdmin={isAdmin} />
-          <div className="icon block md:hidden">
-            <EndMeetingButton />
-          </div>
-        </div>
-
-        <div className="footer-right w-[155px] lg:w-72 hidden md:flex items-center justify-end gap-2">
-          <ParticipantIcon />
-          {allowChat && <ChatIcon />}
-          <div className="line h-6 w-px bg-Gray-200 dark:bg-Gray-700"></div>
-          <EndMeetingButton />
+        </ToolbarButton>
+        <div className="md:hidden">
+          <MenusIcon isAdmin={isAdmin} />
         </div>
       </div>
     </footer>

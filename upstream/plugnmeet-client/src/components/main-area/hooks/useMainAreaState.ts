@@ -10,6 +10,7 @@ export const useMainAreaState = () => {
   const columnCameraWidth = useAppSelector((state) => state.roomSettings.columnCameraWidth);
   const columnCameraPosition = useAppSelector((state) => state.roomSettings.columnCameraPosition);
   const activeSidePanel = useAppSelector((state) => state.bottomIconsActivity.activeSidePanel);
+  const activeLeftPanel = useAppSelector((state) => state.bottomIconsActivity.activeLeftPanel);
   const isActiveScreenSharingView = useAppSelector(
     (state) => state.roomSettings.activeScreenSharingView,
   );
@@ -51,6 +52,7 @@ export const useMainAreaState = () => {
     columnCameraWidth,
     columnCameraPosition,
     activeSidePanel,
+    activeLeftPanel,
     isActiveScreenSharingView,
     hasScreenShareSubscribers,
     isActiveWebcamsView,

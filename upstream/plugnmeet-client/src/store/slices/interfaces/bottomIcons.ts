@@ -1,6 +1,12 @@
 export type DeviceOrientation = 'landscape' | 'portrait';
 
-export type SidePanelType = 'CHAT' | 'PARTICIPANTS' | 'POLLS' | 'BREAKOUT_ROOMS' | null;
+export type SidePanelType =
+  | 'CHAT'
+  | 'PARTICIPANTS'
+  | 'POLLS'
+  | 'BREAKOUT_ROOMS'
+  | 'MINUTES'
+  | null;
 
 export interface IBottomIconsSlice {
   isActiveMicrophone: boolean;
@@ -12,7 +18,10 @@ export interface IBottomIconsSlice {
   isActiveWhiteboard: boolean;
   isActiveInsightsAiTextChat: boolean;
 
+  /** Right-docked panel (participants, polls, breakout rooms, minutes). */
   activeSidePanel: SidePanelType;
+  /** Left-docked panel (chat). */
+  activeLeftPanel: SidePanelType;
 
   isMicMuted: boolean;
   /** Hybrid: native cam mute while track stays published. Web unused (empty-stream mute). */

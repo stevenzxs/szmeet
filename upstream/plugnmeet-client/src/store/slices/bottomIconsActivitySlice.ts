@@ -13,6 +13,7 @@ const initialState: IBottomIconsSlice = {
   isActiveInsightsAiTextChat: false,
 
   activeSidePanel: 'PARTICIPANTS',
+  activeLeftPanel: null,
 
   isMicMuted: false,
   isWebcamMuted: false,
@@ -43,16 +44,26 @@ const bottomIconsSlice = createSlice({
   initialState,
   reducers: {
     setActiveSidePanel: (state, action: PayloadAction<SidePanelType>) => {
+      if (action.payload === null) {
+        state.activeSidePanel = null;
+        state.activeLeftPanel = null;
+        return;
+      }
+
+      // Chat docks on the left so it can stay open alongside right-hand panels.
+      if (action.payload === 'CHAT') {
+        state.activeLeftPanel = state.activeLeftPanel === 'CHAT' ? null : 'CHAT';
+        if (state.activeLeftPanel === 'CHAT') {
+          state.totalUnreadChatMsgs = 0;
+        }
+        return;
+      }
+
       // If the payload is the same as the current active panel, it means we're toggling it off.
       if (state.activeSidePanel === action.payload) {
         state.activeSidePanel = null;
       } else {
         state.activeSidePanel = action.payload;
-      }
-
-      // Handle side effects, like clearing unread messages, in one place.
-      if (state.activeSidePanel === 'CHAT') {
-        state.totalUnreadChatMsgs = 0;
       }
     },
     updateIsActiveMicrophone: (state, action: PayloadAction<boolean>) => {
@@ -136,7 +147,7 @@ const bottomIconsSlice = createSlice({
       state.showInsightsAISettingsModal = action.payload;
     },
     updateTotalUnreadChatMsgs: (state) => {
-      if (state.activeSidePanel !== 'CHAT') {
+      if (state.activeLeftPanel !== 'CHAT') {
         state.totalUnreadChatMsgs += 1;
       }
     },

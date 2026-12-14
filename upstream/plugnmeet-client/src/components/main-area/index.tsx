@@ -22,6 +22,7 @@ import PollsComponent from '../polls';
 import ChatComponent from '../chat';
 import ParticipantsComponent from '../participants';
 import RoomsPanel from '../breakout-room/roomsPanel';
+import MinutesPanel from '../insights-ai/minutesPanel';
 import SidePanel from './sidePanel';
 import { PipProvider } from '../pip/pipProvider';
 import PublicChatPip from '../pip/publicChatPip';
@@ -49,11 +50,13 @@ const MainArea = () => {
   const natsPrevioulyState = useRef<boolean>(isNatsServerConnected);
 
   const extendedViewPreference = useRef<boolean>(false);
+  const wasAnyPanelOpen = useRef<boolean>(false);
 
   const {
     columnCameraWidth,
     columnCameraPosition,
     activeSidePanel,
+    activeLeftPanel,
     hasScreenShareSubscribers,
     hasVideoSubscribers,
     isActiveWhiteboard,
@@ -63,9 +66,9 @@ const MainArea = () => {
 
   useEffect(() => {
     if (!roomFeatures?.chatFeatures?.isAllow) {
-      // If chat is not allowed and it's the active panel, close it.
-      if (store.getState().bottomIconsActivity.activeSidePanel === 'CHAT') {
-        dispatch(setActiveSidePanel(null));
+      // If chat is not allowed and it's the active left panel, close it.
+      if (store.getState().bottomIconsActivity.activeLeftPanel === 'CHAT') {
+        dispatch(setActiveSidePanel('CHAT'));
       }
     }
 
@@ -123,20 +126,22 @@ const MainArea = () => {
   const handleSidePanelToggled = useCallback(() => {
     // This logic can be simplified now.
     // We just need to know if *any* panel is open.
-    const anyPanelIsOpen = store.getState().bottomIconsActivity.activeSidePanel !== null;
+    const { activeSidePanel: rightPanel, activeLeftPanel: leftPanel } =
+      store.getState().bottomIconsActivity;
+    const anyPanelIsOpen = rightPanel !== null || leftPanel !== null;
     dispatch(updateIsSidePanelOpened(anyPanelIsOpen));
 
     if (isActiveWhiteboard) {
       debouncedRefresh();
     }
 
-    if (anyPanelIsOpen && !isRecorder) {
+    if (anyPanelIsOpen && !wasAnyPanelOpen.current && !isRecorder) {
       // Save the user's current preference before forcing extended view off,
-      // so we can restore it when the panel closes.
+      // so we can restore it when the last panel closes.
       extendedViewPreference.current =
         store.getState().bottomIconsActivity.isEnabledExtendedVerticalCamView;
       dispatch(updateIsEnabledExtendedVerticalCamView(false));
-    } else if (!anyPanelIsOpen && !isRecorder && extendedViewPreference.current) {
+    } else if (!anyPanelIsOpen && wasAnyPanelOpen.current && !isRecorder && extendedViewPreference.current) {
       // Restore extended view only if the screen is wide enough to accommodate
       // the side panel + extended strip + reasonable content area.
       const screenWidth = store.getState().bottomIconsActivity.screenWidth;
@@ -145,18 +150,41 @@ const MainArea = () => {
       }
       extendedViewPreference.current = false;
     }
+    wasAnyPanelOpen.current = anyPanelIsOpen;
   }, [dispatch, debouncedRefresh, isActiveWhiteboard, isRecorder]);
 
-  const { panelWidth, isResizing, dragHandleProps, nudgeWidth, resetWidth } = useSidePanelResize({
+  const {
+    panelWidth: rightPanelWidth,
+    isResizing: isRightResizing,
+    dragHandleProps: rightDragHandleProps,
+    nudgeWidth: nudgeRightWidth,
+    resetWidth: resetRightWidth,
+  } = useSidePanelResize({
     isRecorder,
+    side: 'right',
+    onResizeEnd: isActiveWhiteboard ? () => debouncedRefresh() : undefined,
+  });
+  const {
+    panelWidth: leftPanelWidth,
+    isResizing: isLeftResizing,
+    dragHandleProps: leftDragHandleProps,
+    nudgeWidth: nudgeLeftWidth,
+    resetWidth: resetLeftWidth,
+  } = useSidePanelResize({
+    isRecorder,
+    side: 'left',
     onResizeEnd: isActiveWhiteboard ? () => debouncedRefresh() : undefined,
   });
 
-  const anyPanelActive = activeSidePanel !== null;
+  const isResizing = isRightResizing || isLeftResizing;
+  const anyRightPanelActive = activeSidePanel !== null;
+  const anyLeftPanelActive = activeLeftPanel !== null;
   const mainAreaClasses = `plugNmeet-app-main-area overflow-hidden relative flex flex-1 w-full ${customCSS} column-camera-width-${columnCameraWidth} column-camera-position-${columnCameraPosition} ${isResizing ? 'side-panel-resizing' : ''}`;
   const middleAreaClasses = `middle-area relative transition-all duration-300 w-full ${
     activeSidePanel ? APP_LAYOUT_CLASSES.middleAreaOpen : ''
-  } ${isResizing ? 'transition-none!' : ''}`;
+  } ${activeLeftPanel ? APP_LAYOUT_CLASSES.middleAreaLeftOpen : ''} ${
+    isResizing ? 'transition-none!' : ''
+  }`;
 
   return (
     <div id="main-area" className={mainAreaClasses}>
@@ -165,7 +193,10 @@ const MainArea = () => {
           {isNatsServerConnected && (
             <>
               <div className="absolute top-2 start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 z-[9999] pointer-events-none w-full [will-change:transform] [backface-visibility:hidden]">
-                <ActiveSpeakers activeSidePanel={activeSidePanel} />
+                <ActiveSpeakers
+                  activeSidePanel={activeSidePanel}
+                  activeLeftPanel={activeLeftPanel}
+                />
               </div>
               <MainView
                 isRecorder={isRecorder}
@@ -178,60 +209,78 @@ const MainArea = () => {
             </>
           )}
         </div>
-        <SidePanel
-          isActive={activeSidePanel === 'PARTICIPANTS'}
-          panelClass="participants-panel"
-          ariaLabel={t('left-panel.participants', { total: '' }).toString().replace(' ()', '')}
-          onToggle={handleSidePanelToggled}
-          dragHandleProps={dragHandleProps}
-          panelWidthForA11y={panelWidth}
-          onNudgeWidth={nudgeWidth}
-          onResetWidth={resetWidth}
-          anyPanelActive={anyPanelActive}
-        >
-          <ParticipantsComponent />
-        </SidePanel>
         {roomFeatures?.chatFeatures?.isAllow && (
           <SidePanel
-            isActive={activeSidePanel === 'CHAT'}
+            side="left"
+            isActive={activeLeftPanel === 'CHAT'}
             panelClass="chat-panel"
             ariaLabel="Chat panel"
             onToggle={handleSidePanelToggled}
-            dragHandleProps={dragHandleProps}
-            panelWidthForA11y={panelWidth}
-            onNudgeWidth={nudgeWidth}
-            onResetWidth={resetWidth}
-            anyPanelActive={anyPanelActive}
+            dragHandleProps={leftDragHandleProps}
+            panelWidthForA11y={leftPanelWidth}
+            onNudgeWidth={nudgeLeftWidth}
+            onResetWidth={resetLeftWidth}
+            anyPanelActive={anyLeftPanelActive}
           >
             <ChatComponent />
           </SidePanel>
         )}
+        <SidePanel
+          side="right"
+          isActive={activeSidePanel === 'PARTICIPANTS'}
+          panelClass="participants-panel"
+          ariaLabel={t('left-panel.participants', { total: '' }).toString().replace(' ()', '')}
+          onToggle={handleSidePanelToggled}
+          dragHandleProps={rightDragHandleProps}
+          panelWidthForA11y={rightPanelWidth}
+          onNudgeWidth={nudgeRightWidth}
+          onResetWidth={resetRightWidth}
+          anyPanelActive={anyRightPanelActive}
+        >
+          <ParticipantsComponent />
+        </SidePanel>
+        <SidePanel
+          side="right"
+          isActive={activeSidePanel === 'MINUTES'}
+          panelClass="minutes-panel"
+          ariaLabel={t('productRoom.minutes.title')}
+          onToggle={handleSidePanelToggled}
+          dragHandleProps={rightDragHandleProps}
+          panelWidthForA11y={rightPanelWidth}
+          onNudgeWidth={nudgeRightWidth}
+          onResetWidth={resetRightWidth}
+          anyPanelActive={anyRightPanelActive}
+        >
+          <MinutesPanel />
+        </SidePanel>
         {roomFeatures?.pollsFeatures?.isAllow && (
           <SidePanel
+            side="right"
             isActive={activeSidePanel === 'POLLS'}
             panelClass="polls-panel"
             ariaLabel="Polls panel"
             onToggle={handleSidePanelToggled}
-            dragHandleProps={dragHandleProps}
-            panelWidthForA11y={panelWidth}
-            onNudgeWidth={nudgeWidth}
-            onResetWidth={resetWidth}
-            anyPanelActive={anyPanelActive}
+            dragHandleProps={rightDragHandleProps}
+            panelWidthForA11y={rightPanelWidth}
+            onNudgeWidth={nudgeRightWidth}
+            onResetWidth={resetRightWidth}
+            anyPanelActive={anyRightPanelActive}
           >
             <PollsComponent />
           </SidePanel>
         )}
         {showBreakoutRoomsPanel && (
           <SidePanel
+            side="right"
             isActive={activeSidePanel === 'BREAKOUT_ROOMS'}
             panelClass="breakout-rooms-panel"
             ariaLabel={t('breakout-room.rooms-panel-title').toString()}
             onToggle={handleSidePanelToggled}
-            dragHandleProps={dragHandleProps}
-            panelWidthForA11y={panelWidth}
-            onNudgeWidth={nudgeWidth}
-            onResetWidth={resetWidth}
-            anyPanelActive={anyPanelActive}
+            dragHandleProps={rightDragHandleProps}
+            panelWidthForA11y={rightPanelWidth}
+            onNudgeWidth={nudgeRightWidth}
+            onResetWidth={resetRightWidth}
+            anyPanelActive={anyRightPanelActive}
           >
             <RoomsPanel />
           </SidePanel>

@@ -11,6 +11,8 @@ import VolumeControl from './volumeControl';
 import DurationView from './durationView';
 import DarkThemeSwitcher from './darkThemeSwitcher';
 import HeaderLogo from './headerLogo';
+import ReactionsIcon from '../footer/icons/reactions';
+import RecordingIcon from '../footer/icons/recording';
 import { getNatsConn } from '../../helpers/nats';
 import { HeaderMenuIcon } from '../../assets/Icons/HeaderMenuIcon';
 import UserNotifications from '../user-notifications';
@@ -66,6 +68,10 @@ const Header = () => {
           </div>
           <div className="right flex items-center justify-end relative -end-3 shrink-0 gap-0.5 z-30 order-3">
             <BackToMainBtn />
+            <div className="hidden sm:flex items-center gap-0.5 [&_.footer-icon]:!h-8 [&_.footer-icon]:!w-8 [&_.footer-icon]:!min-w-8 [&_.footer-icon]:!border-0 [&_.footer-icon]:!shadow-none [&_.footer-icon-bg]:!h-8 [&_.footer-icon-bg]:!w-8 [&_.footer-icon-bg]:!shadow-none">
+              <ReactionsIcon />
+              <RecordingIcon />
+            </div>
             <DurationView />
             <UserNotifications />
             <div className="hidden md:block">

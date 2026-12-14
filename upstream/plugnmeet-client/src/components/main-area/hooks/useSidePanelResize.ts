@@ -24,6 +24,7 @@ export interface ISidePanelDragHandleProps {
 
 interface IUseSidePanelResizeOptions {
   isRecorder: boolean;
+  side?: 'left' | 'right';
   onResizeEnd?: () => void;
 }
 
@@ -74,7 +75,11 @@ const persistWidth = (width: number | null) => {
  * `--side-panel-width` CSS var on `#main-area`, which keeps it responsive:
  * mobile/tablet keep their bottom-sheet/full-width styles.
  */
-export const useSidePanelResize = ({ isRecorder, onResizeEnd }: IUseSidePanelResizeOptions) => {
+export const useSidePanelResize = ({
+  isRecorder,
+  side = 'right',
+  onResizeEnd,
+}: IUseSidePanelResizeOptions) => {
   const dispatch = useAppDispatch();
   const [panelWidth, setPanelWidth] = useState<number | null>(() =>
     isRecorder ? null : loadStoredWidth(),
@@ -92,6 +97,8 @@ export const useSidePanelResize = ({ isRecorder, onResizeEnd }: IUseSidePanelRes
   const pendingRef = useRef<number | null>(null);
   const isRecorderRef = useRef(isRecorder);
   isRecorderRef.current = isRecorder;
+  const sideRef = useRef(side);
+  sideRef.current = side;
   const onResizeEndRef = useRef(onResizeEnd);
   onResizeEndRef.current = onResizeEnd;
 
@@ -176,10 +183,12 @@ export const useSidePanelResize = ({ isRecorder, onResizeEnd }: IUseSidePanelRes
       if (!drag || e.pointerId !== drag.pointerId) {
         return;
       }
-      // Panel is docked to `end`: LTR = right edge, dragging left widens.
+      // Right-docked panel widens toward the left in LTR; left-docked widens toward the right.
       const isRTL = document.documentElement.dir === 'rtl';
       const dx = e.clientX - drag.startX;
-      const next = clampWidth(drag.startWidth + (isRTL ? dx : -dx));
+      const next = clampWidth(
+        drag.startWidth + ((sideRef.current === 'left') !== isRTL ? dx : -dx),
+      );
       pendingRef.current = next;
       setMainAreaVar(next);
     },

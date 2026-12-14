@@ -17,7 +17,7 @@ const ChatIcon = () => {
   }, []);
 
   const isActiveChatPanel = useAppSelector(
-    (state) => state.bottomIconsActivity.activeSidePanel === 'CHAT',
+    (state) => state.bottomIconsActivity.activeLeftPanel === 'CHAT',
   );
   const totalUnreadChatMsgs = useAppSelector(
     (state) => state.bottomIconsActivity.totalUnreadChatMsgs,

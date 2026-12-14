@@ -78,7 +78,7 @@ export default class HandleChat {
       return;
     }
 
-    const isActiveChatPanel = store.getState().bottomIconsActivity.activeSidePanel === 'CHAT';
+    const isActiveChatPanel = store.getState().bottomIconsActivity.activeLeftPanel === 'CHAT';
     const selectedChatOption = store.getState().roomSettings.selectedChatOption;
     const currentUser = store.getState().session.currentUser;
     const isRecorder =

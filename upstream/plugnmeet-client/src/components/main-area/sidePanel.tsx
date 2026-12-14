@@ -1,5 +1,6 @@
 import React, { ReactNode } from 'react';
 import { Transition } from '@headlessui/react';
+import clsx from 'clsx';
 import {
   SIDE_PANEL_MAX_WIDTH,
   SIDE_PANEL_MIN_WIDTH,
@@ -14,6 +15,7 @@ interface SidePanelProps {
   children: ReactNode;
   onToggle: (isOpen: boolean) => void;
   ariaLabel: string;
+  side?: 'left' | 'right';
   dragHandleProps?: ISidePanelDragHandleProps | null;
   panelWidthForA11y?: number | null;
   onNudgeWidth?: (delta: number) => void;
@@ -27,6 +29,7 @@ const SidePanel = ({
   children,
   onToggle,
   ariaLabel,
+  side = 'right',
   dragHandleProps = null,
   panelWidthForA11y = null,
   onNudgeWidth,
@@ -34,28 +37,42 @@ const SidePanel = ({
 }: SidePanelProps) => {
   // On panel switch the old panel unmounts instantly; a real close keeps the slide-out.
   const instantLeave = !isActive && anyPanelActive;
+  const isLeft = side === 'left';
   return (
     <Transition
       show={isActive}
       enter="transform transition ease-in-out duration-300"
-      enterFrom="translate-y-full md:translate-y-0 md:ltr:translate-x-full md:rtl:-translate-x-full"
+      enterFrom={
+        isLeft
+          ? 'translate-y-full md:translate-y-0 ltr:md:-translate-x-full rtl:md:translate-x-full'
+          : 'translate-y-full md:translate-y-0 md:ltr:translate-x-full md:rtl:-translate-x-full'
+      }
       enterTo="translate-y-0 md:translate-x-0"
       leave={instantLeave ? '' : 'transform transition ease-in-out duration-300'}
       leaveFrom={instantLeave ? '' : 'translate-y-0 md:translate-x-0'}
       leaveTo={
         instantLeave
           ? ''
-          : 'translate-y-full md:translate-y-0 md:ltr:translate-x-full md:rtl:-translate-x-full'
+          : isLeft
+            ? 'translate-y-full md:translate-y-0 ltr:md:-translate-x-full rtl:md:translate-x-full'
+            : 'translate-y-full md:translate-y-0 md:ltr:translate-x-full md:rtl:-translate-x-full'
       }
       afterEnter={() => onToggle(true)}
       afterLeave={() => onToggle(false)}
     >
       <div
-        className={`${panelClass} group/sidepanel bottom-0 absolute w-full ${APP_LAYOUT_CLASSES.sidePanel.width} end-0 ${APP_LAYOUT_CLASSES.sidePanel.mobileHeight} md:h-full`}
+        className={clsx(
+          panelClass,
+          'group/sidepanel bottom-0 absolute w-full',
+          APP_LAYOUT_CLASSES.sidePanel.width,
+          APP_LAYOUT_CLASSES.sidePanel.mobileHeight,
+          'md:h-full',
+          isLeft ? 'start-0' : 'end-0',
+        )}
         role="complementary"
         aria-label={ariaLabel}
       >
-        {/* PC-only drag handle on the inner (start) edge. Hidden on
+        {/* PC-only drag handle on the inner edge. Hidden on
             mobile/tablet where the panel is a bottom sheet. */}
         {dragHandleProps ? (
           <div
@@ -68,15 +85,17 @@ const SidePanel = ({
             tabIndex={0}
             onKeyDown={(e) => {
               const step = e.shiftKey ? 20 : 10;
-              if (e.key === 'ArrowLeft') {
+              const isRTL = document.documentElement.dir === 'rtl';
+              // Outward arrow widens the panel regardless of dock side.
+              const widenKey = isLeft !== isRTL ? 'ArrowRight' : 'ArrowLeft';
+              if (e.key === widenKey) {
                 e.preventDefault();
-                // Panel is docked to `end`: in LTR ArrowLeft widens.
-                const isRTL = document.documentElement.dir === 'rtl';
-                onNudgeWidth?.(isRTL ? -step : step);
-              } else if (e.key === 'ArrowRight') {
+                onNudgeWidth?.(step);
+              } else if (
+                e.key === (widenKey === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight')
+              ) {
                 e.preventDefault();
-                const isRTL = document.documentElement.dir === 'rtl';
-                onNudgeWidth?.(isRTL ? step : -step);
+                onNudgeWidth?.(-step);
               } else if (e.key === 'Home') {
                 e.preventDefault();
                 onNudgeWidth?.(SIDE_PANEL_MIN_WIDTH - (panelWidthForA11y ?? 0));
@@ -87,7 +106,10 @@ const SidePanel = ({
             }}
             onDoubleClick={() => onResetWidth?.()}
             title="Drag to resize (double-click to reset)"
-            className="hidden md:block absolute top-0 bottom-0 start-0 w-[12px] -ms-[6px] cursor-col-resize z-30 touch-none select-none outline-none"
+            className={clsx(
+              'hidden md:block absolute top-0 bottom-0 w-[12px] cursor-col-resize z-30 touch-none select-none outline-none',
+              isLeft ? 'end-0 -me-[6px]' : 'start-0 -ms-[6px]',
+            )}
             {...dragHandleProps}
           >
             <span
