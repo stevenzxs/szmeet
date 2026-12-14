@@ -135,6 +135,7 @@ var ModelModule = fx.Module("models",
 		models.NewWebhookModel,
 		models.NewProductEmailCodeModel,
 		models.NewProductAuthModel,
+		models.NewProductAdminUserModel,
 	),
 	fx.Invoke(wireCircularModels),
 )
@@ -158,6 +159,7 @@ var ControllerModule = fx.Module("controllers",
 		controllers.NewInsightsController,
 		controllers.NewProductAuthController,
 		controllers.NewProductMeetingController,
+		controllers.NewProductAdminUserController,
 	),
 )
 

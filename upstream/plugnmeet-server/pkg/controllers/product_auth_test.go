@@ -70,7 +70,9 @@ func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig) {
 	meetCtrl := newProductMeetingController(rooms, rooms)
 
 	app := fiber.New()
-	RegisterProductRoutes(app, authCtrl, meetCtrl)
+	adminModel := models.NewProductAdminUserModel(gdb, authModel, logger)
+	adminCtrl := NewProductAdminUserController(ProductAdminUserControllerArgs{AdminModel: adminModel})
+	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl)
 	return app, appCfg
 }
 
