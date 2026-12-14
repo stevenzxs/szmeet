@@ -156,6 +156,8 @@ var ControllerModule = fx.Module("controllers",
 		controllers.NewWebhookController,
 		controllers.NewNatsController,
 		controllers.NewInsightsController,
+		controllers.NewProductAuthController,
+		controllers.NewProductMeetingController,
 	),
 )
 

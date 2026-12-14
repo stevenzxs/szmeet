@@ -13,6 +13,7 @@
     "dev:render": "node scripts/render-dev-config.mjs",
     "dev:up": "node scripts/render-dev-config.mjs && docker compose -f deploy/dev/compose.yaml --env-file deploy/dev/.env up -d",
     "dev:down": "docker compose -f deploy/dev/compose.yaml down",
-    "smoke:meeting": "node scripts/smoke-meeting.mjs"
+    "smoke:meeting": "node scripts/smoke-meeting.mjs",
+    "smoke:auth": "node scripts/smoke-auth-meeting.mjs"
   }
 }
