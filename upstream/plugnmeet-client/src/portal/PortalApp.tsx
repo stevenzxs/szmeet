@@ -33,6 +33,10 @@ const PortalApp: React.FC = () => {
   if (route === '/register') return <RegisterPage />;
   if (route === '/login' || !getSessionToken()) return <LoginPage />;
 
+  if (route.startsWith('/join/')) {
+    return <HomePage />;
+  }
+
   return (
     <Suspense fallback={<div className="p-10 text-center text-sm text-slate-500">加载中…</div>}>
       {route.startsWith('/admin/users') ? <AdminUsersPage /> : <HomePage />}
