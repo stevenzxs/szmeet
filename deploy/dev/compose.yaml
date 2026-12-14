@@ -45,7 +45,7 @@ services:
       retries: 20
 
   livekit:
-    image: livekit/livekit-server:latest
+    image: livekit/livekit-server:v1.14.0
     ports:
       - "7880:7880/tcp"
       - "7881:7881/tcp"
@@ -59,6 +59,7 @@ services:
 
   plugnmeet-api:
     image: mynaparrot/plugnmeet-server:base
+    restart: on-failure
     ports:
       - "8080:8080/tcp"
     volumes:
@@ -94,6 +95,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+      start_period: 90s
 
 volumes:
   server-log:

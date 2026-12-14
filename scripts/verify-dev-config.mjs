@@ -19,7 +19,24 @@ function sectionList(yaml, section, key) {
 
 export function validateDevConfig(files) {
   const errors = [];
-  const { plugnmeet, livekit, compose, envExample = '' } = files;
+  const { plugnmeet, livekit, compose, nats = '', envExample = '' } = files;
+
+  for (const placeholder of ['${PNM_API_SECRET}', '${LIVEKIT_SECRET}', '${MARIADB_ROOT_PASSWORD}']) {
+    if (!plugnmeet.includes(placeholder)) {
+      errors.push(`plugnmeet.yaml must reference ${placeholder} instead of hardcoded secrets`);
+    }
+  }
+  if (/secret:\s*["']?hardcoded/i.test(plugnmeet)) {
+    errors.push('plugnmeet.yaml contains a hardcoded secret value');
+  }
+  if (/image:\s*livekit\/livekit-server:latest\b/.test(compose)) {
+    errors.push('compose must pin livekit/livekit-server to an explicit version tag, not :latest');
+  }
+  for (const required of ['port: 8222', 'jetstream', 'auth_callout', '${NATS_USER_NKEY}', '${NATS_CALLOUT_ISSUER}', '${NATS_CALLOUT_XKEY}']) {
+    if (!nats.includes(required)) {
+      errors.push(`nats-server.conf missing required setting: ${required}`);
+    }
+  }
 
   if (sectionValue(plugnmeet, 'livekit_info', 'host') !== 'http://host.docker.internal:7880') {
     errors.push('livekit_info.host must be http://host.docker.internal:7880 (upstream rewrites host.docker.internal to localhost for browser)');
@@ -65,6 +82,7 @@ if (isMain) {
     plugnmeet: await read('deploy/dev/config/plugnmeet.yaml'),
     livekit: await read('deploy/dev/config/livekit.yaml'),
     compose: await read('deploy/dev/compose.yaml'),
+    nats: await read('deploy/dev/config/nats-server.conf'),
     envExample: await read('deploy/dev/.env.example'),
   };
   const errors = validateDevConfig(files);

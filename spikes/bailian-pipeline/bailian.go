@@ -44,9 +44,10 @@ func newTaskID() string {
 
 type dashscopeEvent struct {
 	Header struct {
-		Event  string `json:"event"`
-		TaskID string `json:"task_id"`
-		Error  string `json:"error_message"`
+		Event     string `json:"event"`
+		TaskID    string `json:"task_id"`
+		Error     string `json:"error_message"`
+		ErrorCode string `json:"error_code"`
 	} `json:"header"`
 	Payload struct {
 		Output struct {
@@ -55,6 +56,7 @@ type dashscopeEvent struct {
 				EndTime     int64  `json:"end_time"`
 				Text        string `json:"text"`
 				SentenceEnd bool   `json:"sentence_end"`
+				Heartbeat   bool   `json:"heartbeat"`
 			} `json:"sentence"`
 		} `json:"output"`
 	} `json:"payload"`
@@ -95,10 +97,18 @@ func (b *BailianASR) Stream(ctx context.Context, audio io.Reader, out chan<- Tra
 			return fmt.Errorf("wait task-started: %w", err)
 		}
 		var ev dashscopeEvent
-		if json.Unmarshal(raw, &ev) == nil && ev.Header.Event == "task-started" {
-			break
+		if json.Unmarshal(raw, &ev) != nil {
+			continue
+		}
+		switch ev.Header.Event {
+		case "task-started":
+			goto started
+		case "task-failed":
+			return fmt.Errorf("dashscope task-failed: %s (%s)", ev.Header.Error, ev.Header.ErrorCode)
 		}
 	}
+
+started:
 
 	br := bufio.NewReader(audio)
 	if header, _ := br.Peek(12); len(header) == 12 && string(header[:4]) == "RIFF" && string(header[8:12]) == "WAVE" {
@@ -123,8 +133,13 @@ func (b *BailianASR) Stream(ctx context.Context, audio io.Reader, out chan<- Tra
 			switch ev.Header.Event {
 			case "result-generated":
 				s := ev.Payload.Output.Sentence
-				if s.Text != "" {
-					out <- TranscriptSegment{Speaker: "speaker", StartMs: s.BeginTime, EndMs: s.EndTime, Text: s.Text}
+				if s.SentenceEnd && !s.Heartbeat && s.Text != "" {
+					select {
+					case out <- TranscriptSegment{Speaker: "speaker", StartMs: s.BeginTime, EndMs: s.EndTime, Text: s.Text}:
+					case <-ctx.Done():
+						readErr <- ctx.Err()
+						return
+					}
 				}
 			case "task-finished":
 				readErr <- nil
@@ -136,14 +151,24 @@ func (b *BailianASR) Stream(ctx context.Context, audio io.Reader, out chan<- Tra
 		}
 	}()
 
-	buf := make([]byte, 3200)
+	buf := make([]byte, 3200) // 100 ms of 16 kHz 16-bit mono PCM
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		n, readErr := br.Read(buf)
 		if n > 0 {
 			if err := conn.Write(ctx, websocket.MessageBinary, buf[:n]); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
 				return fmt.Errorf("write audio: %w", err)
 			}
-			time.Sleep(20 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(100 * time.Millisecond):
+			}
 		}
 		if readErr == io.EOF {
 			break
@@ -161,6 +186,9 @@ func (b *BailianASR) Stream(ctx context.Context, audio io.Reader, out chan<- Tra
 	}
 	err = <-readErr
 	wg.Wait()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	return err
 }
 

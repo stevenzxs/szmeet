@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateLockfile, verifyUpstreamTrees } from './verify-upstream-baseline.mjs';
+import { validateLockfile, verifyUpstreamTrees, resolveTarballUrls } from './verify-upstream-baseline.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -46,4 +46,16 @@ test('verifyUpstreamTrees finds all imported sources and MIT licenses without ne
   const raw = await readFile(path.join(rootDir, 'contracts/upstream.lock.json'), 'utf8');
   const lock = JSON.parse(raw);
   assert.deepEqual(verifyUpstreamTrees(rootDir, lock), []);
+});
+
+test('resolveTarballUrls uses ghproxy archive URL first with direct GitHub fallback', () => {
+  const sha = 'f84dd8b0144c64543ed0735daf19b6b6ec10c9a8';
+  const urls = resolveTarballUrls('mynaparrot/plugNmeet-server', sha, 'https://ghproxy.stevenzxs.cn/');
+  assert.deepEqual(urls, [
+    `https://ghproxy.stevenzxs.cn/https://github.com/mynaparrot/plugNmeet-server/archive/${sha}.tar.gz`,
+    `https://api.github.com/repos/mynaparrot/plugNmeet-server/tarball/${sha}`,
+  ]);
+  assert.deepEqual(resolveTarballUrls('mynaparrot/plugNmeet-server', sha, ''), [
+    `https://api.github.com/repos/mynaparrot/plugNmeet-server/tarball/${sha}`,
+  ]);
 });

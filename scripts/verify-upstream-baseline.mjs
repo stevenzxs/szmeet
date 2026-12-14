@@ -11,6 +11,14 @@ function containsGitDir(dir) {
   return false;
 }
 
+export function resolveTarballUrls(repo, commit, proxy = 'https://ghproxy.stevenzxs.cn/') {
+  const direct = `https://api.github.com/repos/${repo}/tarball/${commit}`;
+  const normalized = proxy.trim();
+  if (!normalized) return [direct];
+  const prefix = normalized.endsWith('/') ? normalized : `${normalized}/`;
+  return [`${prefix}https://github.com/${repo}/archive/${commit}.tar.gz`, direct];
+}
+
 export function verifyUpstreamTrees(rootDir, lock) {
   const errors = validateLockfile(lock);
   if (errors.length > 0) return errors;

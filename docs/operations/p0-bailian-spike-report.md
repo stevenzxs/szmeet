@@ -11,9 +11,14 @@ docker run --rm -v plugnmeet-go-mod-cache:/go/pkg/mod -v plugnmeet-go-build-cach
   -v <repo>/spikes/bailian-pipeline:/src -w /src golang:1.27 go test -v ./...
 ```
 
-结果：**PASS（2/2）**
+结果：**PASS（5/5）**
 - `TestRunPipelineWithoutRecording`：`RunPipeline` 仅接收音频流 `io.Reader`，将 ASR 转写片段（含说话人、起止毫秒、文本）汇总后交给 `Summarizer` 生成结构化纪要，全程不依赖 recorder 或录制文件。
 - `TestCLIMissingAPIKeyExitsWithCode2`：编译真实 CLI 二进制并在缺少 `DASHSCOPE_API_KEY` 时运行，验证退出码为 `2` 且 stderr 输出 `MISSING_DASHSCOPE_API_KEY`，不发生静默降级。
+- `TestBailianASREmitsOnlyFinalSentencesAndPacesRealtime`：通过本地假 WebSocket 服务验证**仅输出 `sentence_end=true` 且非 `heartbeat` 的最终句**（忽略中间态修订结果），且 3,200 字节 PCM 块按 **100ms 实时速率**发送。
+- `TestBailianASRStartupTaskFailedReturnsError`：启动等待 `task-started` 阶段若收到 `task-failed`，立即返回真实 `error_code/error_message`。
+- `TestBailianASRPacingRespectsContextCancellation`：音频发送与 pacing 等待均响应 `ctx.Done()` 取消。
+
+> **计划 4 集成契约**：上游 `task_transcription.go` 为每位参会者单独建立 `TranscriptionStream`（按 LiveKit `userId` 区分），Paraformer 实时识别本身不做声纹分离，接入时需将 `Speaker` 填充为上游传入的 `userId`；spike 中的 `"speaker"` 仅为占位符。
 
 ## 2. 适配器契约
 

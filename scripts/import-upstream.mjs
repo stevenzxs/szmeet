@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateLockfile, verifyUpstreamTrees } from './verify-upstream-baseline.mjs';
+import { validateLockfile, verifyUpstreamTrees, resolveTarballUrls } from './verify-upstream-baseline.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const lock = JSON.parse(await readFile(path.join(rootDir, 'contracts/upstream.lock.json'), 'utf8'));
@@ -13,12 +13,26 @@ if (lockErrors.length > 0) {
   process.exit(1);
 }
 
+const proxy = process.env.GITHUB_PROXY ?? 'https://ghproxy.stevenzxs.cn/';
+
 for (const c of lock.components) {
-  const url = `https://api.github.com/repos/${c.repo}/tarball/${c.commit}`;
+  const urls = resolveTarballUrls(c.repo, c.commit, proxy);
   console.log(`Downloading ${c.name}@${c.tag} (${c.commit.slice(0, 7)})...`);
-  const res = await fetch(url, { headers: { 'User-Agent': 'plugNmeet-product-bootstrap', Accept: 'application/vnd.github+json' } });
-  if (!res.ok) throw new Error(`Failed to download ${url}: HTTP ${res.status}`);
-  const buf = Buffer.from(await res.arrayBuffer());
+  let buf;
+  let lastError;
+  for (const url of urls) {
+    try {
+      console.log(`  trying ${url}`);
+      const res = await fetch(url, { headers: { 'User-Agent': 'plugNmeet-product-bootstrap', Accept: 'application/vnd.github+json' } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      buf = Buffer.from(await res.arrayBuffer());
+      break;
+    } catch (err) {
+      lastError = err;
+      console.warn(`  failed: ${err.message}`);
+    }
+  }
+  if (!buf) throw new Error(`Failed to download ${c.name}: ${lastError?.message}`);
   const tmp = await mkdtemp(path.join(rootDir, '.upstream-import-'));
   try {
     const tgz = path.join(tmp, 'src.tar.gz');

@@ -12,6 +12,7 @@ test('validateDevConfig accepts the deploy/dev configuration', async () => {
     plugnmeet: await readFile(path.join(rootDir, 'deploy/dev/config/plugnmeet.yaml'), 'utf8'),
     livekit: await readFile(path.join(rootDir, 'deploy/dev/config/livekit.yaml'), 'utf8'),
     compose: await readFile(path.join(rootDir, 'deploy/dev/compose.yaml'), 'utf8'),
+    nats: await readFile(path.join(rootDir, 'deploy/dev/config/nats-server.conf'), 'utf8'),
     envExample: await readFile(path.join(rootDir, 'deploy/dev/.env.example'), 'utf8'),
   };
   assert.deepEqual(validateDevConfig(files), []);
@@ -35,7 +36,8 @@ test('validateDevConfig rejects browser/container address mixups and optional SI
       '  enabled: true',
     ].join('\n'),
     livekit: 'keys:\n  key: secret',
-    compose: 'services:\n  livekit-sip:\n    image: livekit/sip',
+    compose: 'services:\n  livekit-sip:\n    image: livekit/sip\n  livekit:\n    image: livekit/livekit-server:latest',
+    nats: 'websocket {\n  port: 8080\n}',
     envExample: 'PNM_API_SECRET=real-looking-secret-value-123456',
   };
   const errors = validateDevConfig(bad);
@@ -45,4 +47,22 @@ test('validateDevConfig rejects browser/container address mixups and optional SI
   assert.ok(errors.some((e) => e.includes('livekit_sip_info.enabled')));
   assert.ok(errors.some((e) => e.includes('sip/ingress')));
   assert.ok(errors.some((e) => e.includes('PNM_API_SECRET')));
+  assert.ok(errors.some((e) => e.includes('livekit/livekit-server') && e.includes('latest')));
+  assert.ok(errors.some((e) => e.includes('nats-server.conf')));
+});
+
+test('validateDevConfig rejects hardcoded secrets in plugnmeet.yaml', async () => {
+  const valid = {
+    plugnmeet: await readFile(path.join(rootDir, 'deploy/dev/config/plugnmeet.yaml'), 'utf8'),
+    livekit: await readFile(path.join(rootDir, 'deploy/dev/config/livekit.yaml'), 'utf8'),
+    compose: await readFile(path.join(rootDir, 'deploy/dev/compose.yaml'), 'utf8'),
+    nats: await readFile(path.join(rootDir, 'deploy/dev/config/nats-server.conf'), 'utf8'),
+    envExample: await readFile(path.join(rootDir, 'deploy/dev/.env.example'), 'utf8'),
+  };
+  const tampered = {
+    ...valid,
+    plugnmeet: valid.plugnmeet.replace('secret: "${PNM_API_SECRET}"', 'secret: "hardcoded-plain-secret"'),
+  };
+  const errors = validateDevConfig(tampered);
+  assert.ok(errors.some((e) => e.includes('${PNM_API_SECRET}') || e.includes('hardcoded')));
 });
