@@ -9,7 +9,8 @@ import (
 )
 
 func TestProductJoinAuthPasswordHostKeyAndCancel(t *testing.T) {
-	app, appCfg, rooms := newProductControllerTestApp(t)
+	env := newProductControllerTestApp(t)
+	app, appCfg, rooms := env.app, env.cfg, env.rooms
 	_, c1 := doJSON(app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "h@example.com"})
 	_, r1 := doJSON(app, "POST", "/api/v1/auth/register", "", map[string]any{
 		"username": "hostuser", "password": "Password123!", "email": "h@example.com", "email_code": c1["dev_code"],

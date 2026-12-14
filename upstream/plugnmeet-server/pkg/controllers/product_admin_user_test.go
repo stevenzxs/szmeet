@@ -15,7 +15,7 @@ import (
 
 func newAdminTestApp(t *testing.T) (*fiber.App, string, string) {
 	t.Helper()
-	app, _, _ := newProductControllerTestApp(t)
+	app := newProductControllerTestApp(t).app
 	_, c1 := doJSON(app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "root@example.com"})
 	_, r1 := doJSON(app, "POST", "/api/v1/auth/register", "", map[string]any{
 		"username": "rootadmin", "password": "Password123!", "email": "root@example.com", "email_code": c1["dev_code"],
