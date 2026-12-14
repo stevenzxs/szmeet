@@ -36,6 +36,7 @@ type ApplicationControllers struct {
 	ProductAuthController      *controllers.ProductAuthController
 	ProductMeetingController   *controllers.ProductMeetingController
 	ProductAdminUserController *controllers.ProductAdminUserController
+	ProductScheduleController  *controllers.ProductScheduleController
 }
 
 // Application is the root struct holding all dependencies for lifecycle management.

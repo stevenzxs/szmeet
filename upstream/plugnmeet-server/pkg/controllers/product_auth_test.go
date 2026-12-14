@@ -63,7 +63,7 @@ func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig, *
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}); err != nil {
+	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}, &dbmodels.ScheduledMeeting{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if err := gdb.Clauses(clause.OnConflict{DoNothing: true}).Create(&dbmodels.SystemState{ID: 1}).Error; err != nil {
@@ -85,7 +85,9 @@ func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig, *
 	app := fiber.New()
 	adminModel := models.NewProductAdminUserModel(gdb, authModel, logger)
 	adminCtrl := NewProductAdminUserController(ProductAdminUserControllerArgs{AdminModel: adminModel})
-	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl)
+	scheduleModel := models.NewProductScheduleModel(gdb, logger)
+	scheduleCtrl := NewProductScheduleController(ProductScheduleControllerArgs{ScheduleModel: scheduleModel})
+	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl, scheduleCtrl)
 	return app, appCfg, rooms
 }
 

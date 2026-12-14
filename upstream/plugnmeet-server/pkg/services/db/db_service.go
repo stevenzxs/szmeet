@@ -43,6 +43,7 @@ func (s *DatabaseService) AutoMigrate() error {
 		&dbmodels.ProductUser{},
 		&dbmodels.SystemState{},
 		&dbmodels.EmailVerificationCode{},
+		&dbmodels.ScheduledMeeting{},
 	)
 	if err != nil {
 		log.WithError(err).Error("Failed to migrate database")
