@@ -122,5 +122,6 @@ product_auth:
   jwt_ttl: 12h
   email:
     provider: "log"
+    return_dev_code: true
     from_address: "noreply@localhost"
     from_name: "会聚会议"

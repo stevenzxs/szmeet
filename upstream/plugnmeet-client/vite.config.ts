@@ -126,10 +126,6 @@ function getStaticFilesToCopy(): ViteStaticCopyOptions {
         dest: 'assets/wasm/',
         rename: { stripBase: true, name: 'licenses/web-noise-suppressor-LICENSE.txt' },
       },
-      {
-        src: 'login.html',
-        dest: './',
-      },
     ],
   };
 }

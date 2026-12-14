@@ -18,7 +18,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const (
@@ -94,11 +93,17 @@ func (m *ProductAuthModel) Register(ctx context.Context, in ProductRegisterInput
 	}
 	now := time.Now()
 
+	// Validate code and persist any failed-attempt increment before opening the
+	// registration transaction so rollbacks cannot reset the lockout counter.
+	checkedCode, err := m.codes.CheckCode(ctx, email, in.EmailCode)
+	if err != nil {
+		return nil, err
+	}
+
 	var user dbmodels.ProductUser
 	err = m.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&dbmodels.SystemState{ID: systemStateSingleton}).Error; err != nil {
-			return err
-		}
+		// system_state id=1 is seeded during AutoMigrate; avoid INSERT IGNORE in
+		// the hot path to prevent InnoDB shared->exclusive lock-upgrade deadlocks.
 		role := dbmodels.RoleUser
 		res := tx.Model(&dbmodels.SystemState{}).
 			Where("id = ? AND admin_initialized = ?", systemStateSingleton, false).
@@ -110,7 +115,7 @@ func (m *ProductAuthModel) Register(ctx context.Context, in ProductRegisterInput
 			role = dbmodels.RoleAdmin
 		}
 
-		if err := m.codes.verifyAndConsume(ctx, tx, email, in.EmailCode); err != nil {
+		if err := m.codes.ConsumeCode(ctx, tx, checkedCode.ID); err != nil {
 			return err
 		}
 		user = dbmodels.ProductUser{
@@ -135,13 +140,21 @@ func (m *ProductAuthModel) Register(ctx context.Context, in ProductRegisterInput
 	return &user, nil
 }
 
+var dummyPasswordHash = func() []byte {
+	h, err := bcrypt.GenerateFromPassword([]byte("plugnmeet-dummy-timing-equalizer"), bcryptCost)
+	if err != nil {
+		panic(err)
+	}
+	return h
+}()
+
 func (m *ProductAuthModel) Login(ctx context.Context, username, password string) (*dbmodels.ProductUser, error) {
 	username = strings.ToLower(strings.TrimSpace(username))
 	var user dbmodels.ProductUser
 	err := m.db.WithContext(ctx).Where("username = ?", username).First(&user).Error
 	if err != nil {
-		// Perform a dummy bcrypt comparison to reduce user-enumeration timing signal.
-		_ = bcrypt.CompareHashAndPassword([]byte("$2a$12$7EqJtq98hPqEX7fNZaFWoOhi5s5vQx2v5y0y0y0y0y0y0y0y0y0y0"), []byte(password))
+		// Perform a real cost-12 bcrypt comparison to reduce user-enumeration timing signal.
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(password))
 		return nil, ErrInvalidCredentials
 	}
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
@@ -177,7 +190,7 @@ func (m *ProductAuthModel) IssueSession(user *dbmodels.ProductUser) (string, err
 	return jwt.Signed(signer).Claims(cl).Claims(&productSessionClaims{Username: user.Username, Role: user.Role}).Serialize()
 }
 
-func (m *ProductAuthModel) VerifySession(token string) (*dbmodels.ProductUser, error) {
+func (m *ProductAuthModel) VerifySession(ctx context.Context, token string) (*dbmodels.ProductUser, error) {
 	tok, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{jose.HS256})
 	if err != nil {
 		return nil, ErrInvalidSession
@@ -196,7 +209,7 @@ func (m *ProductAuthModel) VerifySession(token string) (*dbmodels.ProductUser, e
 		return nil, ErrInvalidSession
 	}
 	var user dbmodels.ProductUser
-	if err := m.db.WithContext(context.Background()).First(&user, id).Error; err != nil {
+	if err := m.db.WithContext(ctx).First(&user, id).Error; err != nil {
 		return nil, ErrInvalidSession
 	}
 	if user.Status != dbmodels.UserStatusActive {

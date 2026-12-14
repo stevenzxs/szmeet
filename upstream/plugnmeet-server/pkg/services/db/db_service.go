@@ -7,6 +7,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"go.uber.org/fx"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type DatabaseService struct {
@@ -45,6 +46,17 @@ func (s *DatabaseService) AutoMigrate() error {
 	)
 	if err != nil {
 		log.WithError(err).Error("Failed to migrate database")
+		return err
+	}
+	var userCount int64
+	if err := s.db.Model(&dbmodels.ProductUser{}).Count(&userCount).Error; err != nil {
+		return err
+	}
+	if err := s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&dbmodels.SystemState{
+		ID:               1,
+		AdminInitialized: userCount > 0,
+	}).Error; err != nil {
+		log.WithError(err).Error("Failed to seed system_state singleton")
 		return err
 	}
 	return nil

@@ -10,6 +10,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var (
@@ -92,6 +93,12 @@ func (m *ProductAdminUserModel) CreateUser(ctx context.Context, username, email,
 		}
 		return nil, "", err
 	}
+	m.logger.WithFields(logrus.Fields{
+		"audit_action": "admin_create_user",
+		"target_id":    user.ID,
+		"target_name":  user.Username,
+		"generated_pw": generate || password == "",
+	}).Info("admin user audit")
 	return user, plain, nil
 }
 
@@ -114,6 +121,12 @@ func (m *ProductAdminUserModel) UpdateUser(ctx context.Context, actorID, targetI
 					return ErrCannotDisableSelf
 				}
 				if target.Role == dbmodels.RoleAdmin && target.Status == dbmodels.UserStatusActive {
+					// Serialize admin-status changes on the system_state singleton row so
+					// two admins cannot concurrently disable each other on InnoDB.
+					var state dbmodels.SystemState
+					if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&state, systemStateSingleton).Error; err != nil {
+						return err
+					}
 					var otherAdmins int64
 					if err := tx.Model(&dbmodels.ProductUser{}).
 						Where("role = ? AND status = ? AND id <> ?", dbmodels.RoleAdmin, dbmodels.UserStatusActive, targetID).
@@ -137,6 +150,22 @@ func (m *ProductAdminUserModel) UpdateUser(ctx context.Context, actorID, targetI
 		if len(updates) == 0 {
 			return nil
 		}
-		return tx.Model(&dbmodels.ProductUser{}).Where("id = ?", targetID).Updates(updates).Error
+		if err := tx.Model(&dbmodels.ProductUser{}).Where("id = ?", targetID).Updates(updates).Error; err != nil {
+			return err
+		}
+		fields := logrus.Fields{
+			"audit_action": "admin_update_user",
+			"actor_id":     actorID,
+			"target_id":    targetID,
+			"target_name":  target.Username,
+		}
+		if s, ok := updates["status"].(string); ok {
+			fields["new_status"] = s
+		}
+		if _, ok := updates["password_hash"]; ok {
+			fields["password_reset"] = true
+		}
+		m.logger.WithFields(fields).Info("admin user audit")
+		return nil
 	})
 }

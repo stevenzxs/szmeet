@@ -11,8 +11,10 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
 	"github.com/sirupsen/logrus"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	gormlogger "gorm.io/gorm/logger"
 )
 
@@ -26,11 +28,14 @@ func newProductAuthTestEnv(t *testing.T) (*ProductAuthModel, *ProductEmailCodeMo
 	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	if err := gdb.Clauses(clause.OnConflict{DoNothing: true}).Create(&dbmodels.SystemState{ID: 1}).Error; err != nil {
+		t.Fatalf("seed system_state: %v", err)
+	}
 	logger := logrus.New()
 	logger.SetLevel(logrus.PanicLevel)
 	app := &config.AppConfig{ProductAuth: &config.ProductAuthConfig{
 		JWTSecret: "test-product-secret",
-		Email:     config.EmailConfig{Provider: "log"},
+		Email:     config.EmailConfig{Provider: "log", ReturnDevCode: true},
 	}}
 	codes := NewProductEmailCodeModel(gdb, &fakeMailer{}, app, logger)
 	return NewProductAuthModel(gdb, codes, app, logger), codes, gdb
@@ -78,7 +83,7 @@ func TestProductAuthRegisterLoginAndSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IssueSession failed: %v", err)
 	}
-	fromSession, err := auth.VerifySession(tok)
+	fromSession, err := auth.VerifySession(ctx, tok)
 	if err != nil || fromSession.Username != "alice" {
 		t.Fatalf("VerifySession failed: %v", err)
 	}
@@ -153,12 +158,49 @@ func TestProductAuthDuplicateDisabledAndValidation(t *testing.T) {
 	if _, err := auth.Login(ctx, "alice", "Password123!"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("expected disabled login to return ErrInvalidCredentials, got %v", err)
 	}
-	if _, err := auth.VerifySession(tok); !errors.Is(err, ErrUserDisabled) {
+	if _, err := auth.VerifySession(ctx, tok); !errors.Is(err, ErrUserDisabled) {
 		t.Fatalf("expected disabled VerifySession to return ErrUserDisabled, got %v", err)
 	}
 
 	pwd, err := GenerateRandomPassword(16)
 	if err != nil || len(pwd) != 16 {
 		t.Fatalf("GenerateRandomPassword failed: %v %q", err, pwd)
+	}
+}
+
+func TestRegisterAttemptLockoutSurvivesRollback(t *testing.T) {
+	auth, codes, gdb := newProductAuthTestEnv(t)
+	ctx := context.Background()
+	email := "brute@example.com"
+	code, err := codes.SendCode(ctx, email)
+	if err != nil {
+		t.Fatalf("SendCode: %v", err)
+	}
+	for i := 0; i < 5; i++ {
+		_, err := auth.Register(ctx, ProductRegisterInput{
+			Username: fmt.Sprintf("brute%d", i), Password: "Password123!", Email: email, EmailCode: "999999",
+		})
+		if !errors.Is(err, ErrEmailCodeInvalid) {
+			t.Fatalf("attempt %d: expected ErrEmailCodeInvalid, got %v", i+1, err)
+		}
+	}
+	var rec dbmodels.EmailVerificationCode
+	if err := gdb.Where("email = ?", email).First(&rec).Error; err != nil {
+		t.Fatalf("load code: %v", err)
+	}
+	if rec.Attempts != 5 {
+		t.Fatalf("expected 5 persisted attempts after failed Register rollbacks, got %d", rec.Attempts)
+	}
+	if _, err := auth.Register(ctx, ProductRegisterInput{
+		Username: "bruteok", Password: "Password123!", Email: email, EmailCode: code,
+	}); !errors.Is(err, ErrEmailCodeInvalid) {
+		t.Fatalf("expected 6th attempt with correct code to be locked out, got %v", err)
+	}
+}
+
+func TestDummyBcryptHashIsValidCost12(t *testing.T) {
+	err := bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte("not-the-password"))
+	if !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+		t.Fatalf("dummy hash must be valid bcrypt (ErrMismatchedHashAndPassword), got %v", err)
 	}
 }

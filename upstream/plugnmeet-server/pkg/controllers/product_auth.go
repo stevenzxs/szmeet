@@ -123,7 +123,7 @@ func (pc *ProductAuthController) RequireProductAuth(c fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"status": false, "msg": "unauthorized"})
 	}
 	token := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
-	user, err := pc.AuthModel.VerifySession(token)
+	user, err := pc.AuthModel.VerifySession(c.RequestCtx(), token)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"status": false, "msg": "unauthorized"})
 	}

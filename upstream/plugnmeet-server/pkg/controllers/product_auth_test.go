@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/mynaparrot/plugnmeet-protocol/auth"
@@ -19,22 +21,30 @@ import (
 	"github.com/sirupsen/logrus"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	gormlogger "gorm.io/gorm/logger"
 )
 
 type fakeRoomService struct {
-	activeRooms map[string]bool
+	activeRooms   map[string]bool
+	createCalls   int
+	collideOnNext bool
 }
 
 func (f *fakeRoomService) CreateRoom(ctx context.Context, r *plugnmeet.CreateRoomReq) (*plugnmeet.ActiveRoomInfo, error) {
 	if f.activeRooms == nil {
 		f.activeRooms = map[string]bool{}
 	}
+	f.createCalls++
 	f.activeRooms[r.RoomId] = true
 	return &plugnmeet.ActiveRoomInfo{RoomId: r.RoomId}, nil
 }
 
 func (f *fakeRoomService) IsRoomActive(r *plugnmeet.IsRoomActiveReq) (*plugnmeet.IsRoomActiveRes, *plugnmeet.NatsKvRoomInfo, *plugnmeet.RoomMetadata) {
+	if f.collideOnNext && !f.activeRooms[r.RoomId] {
+		f.collideOnNext = false
+		return &plugnmeet.IsRoomActiveRes{IsActive: true}, nil, nil
+	}
 	return &plugnmeet.IsRoomActiveRes{IsActive: f.activeRooms[r.RoomId]}, nil, nil
 }
 
@@ -47,7 +57,7 @@ func (f *fakeRoomService) GetPNMJoinToken(ctx context.Context, g *plugnmeet.Gene
 	})
 }
 
-func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig) {
+func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig, *fakeRoomService) {
 	t.Helper()
 	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "ctrl.db")), &gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
 	if err != nil {
@@ -56,11 +66,14 @@ func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig) {
 	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	if err := gdb.Clauses(clause.OnConflict{DoNothing: true}).Create(&dbmodels.SystemState{ID: 1}).Error; err != nil {
+		t.Fatalf("seed system_state: %v", err)
+	}
 	logger := logrus.New()
 	logger.SetLevel(logrus.PanicLevel)
 	appCfg := &config.AppConfig{
 		Client:      config.ClientInfo{ApiKey: "plugnmeet", Secret: "test-api-secret-0123456789abcdefgh"},
-		ProductAuth: &config.ProductAuthConfig{JWTSecret: "product-secret", Email: config.EmailConfig{Provider: "log"}},
+		ProductAuth: &config.ProductAuthConfig{JWTSecret: "product-secret", Email: config.EmailConfig{Provider: "log", ReturnDevCode: true}},
 	}
 	codes := models.NewProductEmailCodeModel(gdb, mailer.New(appCfg, logger), appCfg, logger)
 	authModel := models.NewProductAuthModel(gdb, codes, appCfg, logger)
@@ -73,7 +86,7 @@ func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig) {
 	adminModel := models.NewProductAdminUserModel(gdb, authModel, logger)
 	adminCtrl := NewProductAdminUserController(ProductAdminUserControllerArgs{AdminModel: adminModel})
 	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl)
-	return app, appCfg
+	return app, appCfg, rooms
 }
 
 func doJSON(app *fiber.App, method, path, token string, body any) (*http.Response, map[string]any) {
@@ -86,7 +99,7 @@ func doJSON(app *fiber.App, method, path, token string, body any) (*http.Respons
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second})
 	if err != nil {
 		panic(err)
 	}
@@ -96,7 +109,7 @@ func doJSON(app *fiber.App, method, path, token string, body any) (*http.Respons
 }
 
 func TestProductAuthHTTPFlow(t *testing.T) {
-	app, _ := newProductControllerTestApp(t)
+	app, _, _ := newProductControllerTestApp(t)
 
 	if resp, _ := doJSON(app, "GET", "/api/v1/auth/me", "", nil); resp.StatusCode != 401 {
 		t.Fatalf("expected 401 without token, got %d", resp.StatusCode)
@@ -140,7 +153,7 @@ func TestProductAuthHTTPFlow(t *testing.T) {
 }
 
 func TestProductMeetingBridgeHTTP(t *testing.T) {
-	app, appCfg := newProductControllerTestApp(t)
+	app, appCfg, rooms := newProductControllerTestApp(t)
 	_, codeRes := doJSON(app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "u@example.com"})
 	respReg, regRes := doJSON(app, "POST", "/api/v1/auth/register", "", map[string]any{
 		"username": "user1", "password": "Password123!", "email": "u@example.com", "email_code": codeRes["dev_code"],
@@ -150,9 +163,14 @@ func TestProductMeetingBridgeHTTP(t *testing.T) {
 		t.Fatalf("register failed: status=%d body=%+v codeRes=%+v", respReg.StatusCode, regRes, codeRes)
 	}
 
-	resp, quickRes := doJSON(app, "POST", "/api/v1/meetings/quick", tok, map[string]any{"title": "Quick Sync"})
+	rooms.collideOnNext = true
+	longUTF8Title := strings.Repeat("会", 80) // 240 bytes > 200 bytes; must truncate on rune boundary.
+	resp, quickRes := doJSON(app, "POST", "/api/v1/meetings/quick", tok, map[string]any{"title": longUTF8Title})
 	if resp.StatusCode != 200 || quickRes["status"] != true {
 		t.Fatalf("quick meeting failed: %d %+v", resp.StatusCode, quickRes)
+	}
+	if rooms.createCalls != 1 {
+		t.Fatalf("expected CreateRoom to be called once for non-colliding ID, got %d", rooms.createCalls)
 	}
 	roomID := quickRes["room_id"].(string)
 	joinToken := quickRes["token"].(string)

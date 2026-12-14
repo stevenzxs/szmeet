@@ -1,6 +1,10 @@
 package config
 
-import "time"
+import (
+	"time"
+
+	"github.com/sirupsen/logrus"
+)
 
 type ProductAuthConfig struct {
 	JWTSecret string        `yaml:"jwt_secret"`
@@ -9,13 +13,14 @@ type ProductAuthConfig struct {
 }
 
 type EmailConfig struct {
-	Provider     string `yaml:"provider"`
-	SMTPHost     string `yaml:"smtp_host"`
-	SMTPPort     int    `yaml:"smtp_port"`
-	SMTPUsername string `yaml:"smtp_username"`
-	SMTPPassword string `yaml:"smtp_password"`
-	FromAddress  string `yaml:"from_address"`
-	FromName     string `yaml:"from_name"`
+	Provider      string `yaml:"provider"`
+	ReturnDevCode bool   `yaml:"return_dev_code"`
+	SMTPHost      string `yaml:"smtp_host"`
+	SMTPPort      int    `yaml:"smtp_port"`
+	SMTPUsername  string `yaml:"smtp_username"`
+	SMTPPassword  string `yaml:"smtp_password"`
+	FromAddress   string `yaml:"from_address"`
+	FromName      string `yaml:"from_name"`
 }
 
 func handleProductAuthSettings(appCnf *AppConfig) {
@@ -36,5 +41,8 @@ func handleProductAuthSettings(appCnf *AppConfig) {
 	}
 	if appCnf.ProductAuth.Email.FromName == "" {
 		appCnf.ProductAuth.Email.FromName = "plugNmeet"
+	}
+	if appCnf.ProductAuth.Email.ReturnDevCode {
+		logrus.Warn("SECURITY WARNING: product_auth.email.return_dev_code is enabled; verification codes are exposed in API responses. Never enable this in production.")
 	}
 }

@@ -25,17 +25,6 @@ const CreateUserDialog: React.FC<CreateUserDialogProps> = ({ onClose, onCreated 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const regenerate = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
-    const arr = new Uint32Array(16);
-    window.crypto.getRandomValues(arr);
-    setPassword(Array.from(arr, (n) => chars[n % chars.length]).join(''));
-  };
-
-  useEffect(() => {
-    if (mode === 'random' && !password) regenerate();
-  }, [mode, password]);
-
   const copyText = async (text: string) => {
     try {
       await window.navigator.clipboard.writeText(text);
@@ -143,17 +132,8 @@ const CreateUserDialog: React.FC<CreateUserDialogProps> = ({ onClose, onCreated 
             {mode === 'manual' ? (
               <TextField id="new-password" label="初始密码" type="text" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="8-72 位密码" />
             ) : (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2 rounded-lg border border-dashed border-[#1478F0]/50 bg-[#E5F0FF] px-3 py-2.5 dark:bg-[#253B56]">
-                  <code className="flex-1 font-mono text-sm font-semibold text-[#1478F0] dark:text-[#3B8DFF]">{password}</code>
-                  <button type="button" onClick={regenerate} className="text-xs text-slate-600 hover:text-[#1478F0] dark:text-slate-300">
-                    ↻ 重新生成
-                  </button>
-                  <button type="button" onClick={() => copyText(password)} className="text-xs font-medium text-[#1478F0] dark:text-[#3B8DFF]">
-                    复制
-                  </button>
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">随机密码仅在创建成功后展示一次，请复制并安全发送给用户。</p>
+              <div className="rounded-lg border border-dashed border-[#1478F0]/40 bg-[#E5F0FF]/60 px-3.5 py-3 text-xs leading-relaxed text-slate-600 dark:border-[#3B8DFF]/40 dark:bg-[#253B56]/60 dark:text-slate-300">
+                点击“创建用户”后，系统将由服务端生成 16 位随机密码，并仅在创建成功后展示一次，请届时复制并安全发送给用户。
               </div>
             )}
 

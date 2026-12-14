@@ -20,12 +20,14 @@ export function applyPortalTheme(
   doc: Document = document,
   storage: Storage = window.localStorage,
 ): void {
-  doc.body.classList.toggle('dark', theme === 'dark');
+  const isDark = theme === 'dark';
+  doc.documentElement.classList.toggle('dark', isDark);
+  doc.body?.classList.toggle('dark', isDark);
   storage.setItem(PORTAL_THEME_KEY, theme);
 }
 
 export function togglePortalTheme(): PortalTheme {
-  const next: PortalTheme = document.body.classList.contains('dark') ? 'light' : 'dark';
+  const next: PortalTheme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
   applyPortalTheme(next);
   return next;
 }

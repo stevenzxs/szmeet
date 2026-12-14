@@ -93,6 +93,10 @@ if (isMain) {
     await page.screenshot({ path: path.join(evidenceDir, 'p2-admin-users-light.png') });
     await page.getByRole('button', { name: /切换为深色主题/ }).click();
     await page.screenshot({ path: path.join(evidenceDir, 'p2-admin-users-dark.png') });
+    await page.getByRole('button', { name: /切换为浅色主题/ }).click();
+    const stillDark = await page.evaluate(() => document.documentElement.classList.contains('dark'));
+    if (stillDark) throw new Error('dark -> light toggle left .dark on <html>');
+    await page.screenshot({ path: path.join(evidenceDir, 'p2-admin-users-light.png') });
 
     // 3. Create normal user with generated random password.
     await page.getByRole('button', { name: /新增用户/ }).click();

@@ -9,31 +9,34 @@ describe('portal theme', () => {
     expect(resolveInitialTheme('invalid', false)).toBe('light');
   });
 
-  it('applies dark class and persists preference', () => {
-    const classes = new Set<string>();
+  it('toggles dark class on both documentElement and body and persists preference', () => {
+    const htmlClasses = new Set<string>(['dark']);
+    const bodyClasses = new Set<string>();
     const store = new Map<string, string>();
-    const fakeDoc = {
-      body: {
-        classList: {
-          toggle: (name: string, force?: boolean) => {
-            if (force) classes.add(name);
-            else classes.delete(name);
-          },
-          contains: (name: string) => classes.has(name),
-        },
+    const makeClassList = (set: Set<string>) => ({
+      toggle: (name: string, force?: boolean) => {
+        if (force) set.add(name);
+        else set.delete(name);
       },
+      contains: (name: string) => set.has(name),
+    });
+    const fakeDoc = {
+      documentElement: { classList: makeClassList(htmlClasses) },
+      body: { classList: makeClassList(bodyClasses) },
     } as unknown as Document;
     const fakeStorage = {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => void store.set(k, v),
     } as unknown as Storage;
 
-    applyPortalTheme('dark', fakeDoc, fakeStorage);
-    expect(classes.has('dark')).toBe(true);
-    expect(store.get('pnm_portal_theme')).toBe('dark');
-
     applyPortalTheme('light', fakeDoc, fakeStorage);
-    expect(classes.has('dark')).toBe(false);
+    expect(htmlClasses.has('dark')).toBe(false);
+    expect(bodyClasses.has('dark')).toBe(false);
     expect(store.get('pnm_portal_theme')).toBe('light');
+
+    applyPortalTheme('dark', fakeDoc, fakeStorage);
+    expect(htmlClasses.has('dark')).toBe(true);
+    expect(bodyClasses.has('dark')).toBe(true);
+    expect(store.get('pnm_portal_theme')).toBe('dark');
   });
 });

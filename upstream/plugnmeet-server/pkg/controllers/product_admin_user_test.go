@@ -8,13 +8,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 )
 
 func newAdminTestApp(t *testing.T) (*fiber.App, string, string) {
 	t.Helper()
-	app, _ := newProductControllerTestApp(t)
+	app, _, _ := newProductControllerTestApp(t)
 	_, c1 := doJSON(app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "root@example.com"})
 	_, r1 := doJSON(app, "POST", "/api/v1/auth/register", "", map[string]any{
 		"username": "rootadmin", "password": "Password123!", "email": "root@example.com", "email_code": c1["dev_code"],
@@ -32,7 +33,7 @@ func doJSONRaw(app *fiber.App, method, path, token string, body string) (*http.R
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second})
 	if err != nil {
 		panic(err)
 	}
@@ -119,5 +120,20 @@ func TestProductAdminUserProtectionsSearchAndReset(t *testing.T) {
 	_, disabledList := doJSON(app, "GET", "/api/v1/admin/users?status=disabled", adminTok, nil)
 	if disabledList["total"].(float64) != 1 {
 		t.Fatalf("expected 1 disabled user, got %+v", disabledList)
+	}
+}
+
+func TestDisabledUserJWTRejectedOnProtectedRoutes(t *testing.T) {
+	app, adminTok, userTok := newAdminTestApp(t)
+	_, listRes := doJSON(app, "GET", "/api/v1/admin/users?keyword=member1", adminTok, nil)
+	memberID := fmt.Sprintf("%.0f", listRes["users"].([]any)[0].(map[string]any)["id"].(float64))
+	if resp, _ := doJSON(app, "PATCH", "/api/v1/admin/users/"+memberID, adminTok, map[string]any{"status": "disabled"}); resp.StatusCode != 200 {
+		t.Fatalf("disable failed: %d", resp.StatusCode)
+	}
+	if resp, _ := doJSON(app, "GET", "/api/v1/auth/me", userTok, nil); resp.StatusCode != 401 {
+		t.Fatalf("expected 401 for disabled user JWT on /auth/me, got %d", resp.StatusCode)
+	}
+	if resp, _ := doJSON(app, "POST", "/api/v1/meetings/quick", userTok, map[string]any{}); resp.StatusCode != 401 {
+		t.Fatalf("expected 401 for disabled user JWT on /meetings/quick, got %d", resp.StatusCode)
 	}
 }

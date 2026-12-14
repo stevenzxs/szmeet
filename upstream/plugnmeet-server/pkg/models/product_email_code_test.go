@@ -38,7 +38,7 @@ func newEmailCodeTestModel(t *testing.T) (*ProductEmailCodeModel, *gorm.DB, *fak
 	fm := &fakeMailer{}
 	logger := logrus.New()
 	logger.SetLevel(logrus.PanicLevel)
-	app := &config.AppConfig{ProductAuth: &config.ProductAuthConfig{Email: config.EmailConfig{Provider: "log"}}}
+	app := &config.AppConfig{ProductAuth: &config.ProductAuthConfig{Email: config.EmailConfig{Provider: "log", ReturnDevCode: true}}}
 	return NewProductEmailCodeModel(gdb, fm, app, logger), gdb, fm
 }
 
@@ -95,5 +95,17 @@ func TestProductEmailCodeAttemptLimitAndExpiry(t *testing.T) {
 	gdb.Model(&dbmodels.EmailVerificationCode{}).Where("1 = 1").Update("expires_at", time.Now().Add(-time.Minute))
 	if err := m.VerifyAndConsume(ctx, "bob@example.com", code); err == nil {
 		t.Fatal("expected expired code to be rejected")
+	}
+}
+
+func TestSendCodeHidesDevCodeUnlessExplicitlyEnabled(t *testing.T) {
+	m, _, _ := newEmailCodeTestModel(t)
+	m.app.ProductAuth.Email.ReturnDevCode = false
+	devCode, err := m.SendCode(context.Background(), "nodev@example.com")
+	if err != nil {
+		t.Fatalf("SendCode failed: %v", err)
+	}
+	if devCode != "" {
+		t.Fatalf("expected empty devCode when ReturnDevCode=false, got %q", devCode)
 	}
 }
