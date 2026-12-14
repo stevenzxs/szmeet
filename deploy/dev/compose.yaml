@@ -59,7 +59,7 @@ services:
         condition: service_healthy
 
   plugnmeet-api:
-    image: mynaparrot/plugnmeet-server:base
+    image: mynaparrot/plugnmeet-server:base@sha256:0ba248499ebf4c1a8eb2a531d9529af2ff2346b09bc6cab643d16ead9d3fb3cf
     restart: on-failure
     ports:
       - "8080:8080/tcp"

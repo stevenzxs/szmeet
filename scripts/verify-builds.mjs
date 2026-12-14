@@ -20,7 +20,7 @@ export async function buildPlan() {
   return [
     {
       name: 'server-go-test-build',
-      command: `docker run --rm -e SPEECHSDK_ROOT=/opt/speechsdk -e LD_LIBRARY_PATH=/opt/speechsdk/lib/x64 -e CGO_CFLAGS="-I/opt/speechsdk/include/c_api" -e CGO_LDFLAGS="-L/opt/speechsdk/lib/x64 -lMicrosoft.CognitiveServices.Speech.core" -v plugnmeet-go-mod-cache:/go/pkg/mod -v plugnmeet-go-build-cache:/root/.cache/go-build -v ${serverDir}:/src -w /src mynaparrot/plugnmeet-server:base sh -c "go test ./... && go build ./..."`,
+      command: `docker run --rm -e SPEECHSDK_ROOT=/opt/speechsdk -e LD_LIBRARY_PATH=/opt/speechsdk/lib/x64 -e CGO_CFLAGS="-I/opt/speechsdk/include/c_api" -e CGO_LDFLAGS="-L/opt/speechsdk/lib/x64 -lMicrosoft.CognitiveServices.Speech.core" -v plugnmeet-go-mod-cache:/go/pkg/mod -v plugnmeet-go-build-cache:/root/.cache/go-build -v ${serverDir}:/src -w /src mynaparrot/plugnmeet-server:base@sha256:0ba248499ebf4c1a8eb2a531d9529af2ff2346b09bc6cab643d16ead9d3fb3cf sh -c "go test ./... && go build ./..."`,
       file: 'docker',
       args: [
         'run', '--rm',
@@ -31,7 +31,7 @@ export async function buildPlan() {
         '-v', 'plugnmeet-go-mod-cache:/go/pkg/mod',
         '-v', 'plugnmeet-go-build-cache:/root/.cache/go-build',
         '-v', `${serverDir}:/src`, '-w', '/src',
-        'mynaparrot/plugnmeet-server:base',
+        'mynaparrot/plugnmeet-server:base@sha256:0ba248499ebf4c1a8eb2a531d9529af2ff2346b09bc6cab643d16ead9d3fb3cf',
         'sh', '-c', 'go test ./... && go build ./...',
       ],
       cwd: rootDir,

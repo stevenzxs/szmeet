@@ -9,7 +9,7 @@ test('runBuildChecks dry-run plans containerized Go checks and frozen pnpm clien
   assert.deepEqual(names, ['server-go-test-build', 'recorder-go-test', 'client-install-test-build']);
 
   const server = results.find((r) => r.name === 'server-go-test-build');
-  assert.match(server.command, /mynaparrot\/plugnmeet-server:base/);
+  assert.match(server.command, /mynaparrot\/plugnmeet-server:base@sha256:[0-9a-f]{64}/);
   assert.match(server.command, /SPEECHSDK_ROOT=\/opt\/speechsdk/);
   assert.match(server.command, /go test \.\/\.\.\./);
   assert.match(server.command, /go build \.\/\.\.\./);

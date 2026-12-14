@@ -9,6 +9,18 @@
 | plugNmeet-client | mynaparrot/plugNmeet-client | v2.5.6 | 3f56d49936eebe2a49605878000cdb480c028f96 | upstream/plugnmeet-client | MIT |
 | plugNmeet-recorder | mynaparrot/plugNmeet-recorder | v2.3.2 | aaaf9ba29bebd9c53798a659640fb59eea0b2704 | upstream/plugnmeet-recorder | MIT |
 
+## 构建与运行镜像锁定（v0.1.0）
+
+| 镜像 | 锁定值 | 用途 |
+| --- | --- | --- |
+| `mynaparrot/plugnmeet-server:base` | `@sha256:0ba248499ebf4c1a8eb2a531d9529af2ff2346b09bc6cab643d16ead9d3fb3cf` | 服务端 CGO 构建与本地运行环境（含 Speech SDK / opus / MuPDF） |
+| `livekit/livekit-server` | `v1.14.0` | 本地 WebRTC 媒体服务 |
+| `redis` | `8.10` | 本地缓存 |
+| `mariadb` | `12.3` | 本地数据库 |
+| `nats` | `2.15-alpine` | 本地消息服务 |
+
+日常构建与发布仅使用仓库内已提交的 `upstream/` 源码与上述锁定镜像，不会自动拉取上游更新。
+
 ## 同步规则
 
 1. 首次导入与后续上游同步均通过 `node scripts/import-upstream.mjs` 按 lockfile 拉取 tarball，剥离嵌套 `.git`，保留 `LICENSE`。
