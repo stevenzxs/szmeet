@@ -1,0 +1,76 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+function sectionValue(yaml, section, key) {
+  const sec = yaml.match(new RegExp(`^${section}:\\s*\\n((?:[ \\t]+.*\\n?)*)`, 'm'));
+  if (!sec) return undefined;
+  const m = sec[1].match(new RegExp(`^\\s+${key}:\\s*["']?([^"'\\n#]+)["']?`, 'm'));
+  return m ? m[1].trim() : undefined;
+}
+
+function sectionList(yaml, section, key) {
+  const sec = yaml.match(new RegExp(`^${section}:\\s*\\n((?:[ \\t]+.*\\n?)*)`, 'm'));
+  if (!sec) return [];
+  const list = sec[1].match(new RegExp(`^\\s+${key}:\\s*\\n((?:\\s+-.*\\n?)*)`, 'm'));
+  if (!list) return [];
+  return [...list[1].matchAll(/-\s*["']?([^"'\n#]+)["']?/g)].map((m) => m[1].trim());
+}
+
+export function validateDevConfig(files) {
+  const errors = [];
+  const { plugnmeet, livekit, compose, envExample = '' } = files;
+
+  if (sectionValue(plugnmeet, 'livekit_info', 'host') !== 'http://host.docker.internal:7880') {
+    errors.push('livekit_info.host must be http://host.docker.internal:7880 (upstream rewrites host.docker.internal to localhost for browser)');
+  }
+  if (sectionValue(plugnmeet, 'redis_info', 'host') !== 'redis:6379') {
+    errors.push('redis_info.host must be redis:6379');
+  }
+  if (sectionValue(plugnmeet, 'database_info', 'host') !== 'db') {
+    errors.push('database_info.host must be db');
+  }
+  if (!sectionList(plugnmeet, 'nats_info', 'nats_urls').includes('nats://nats:4222')) {
+    errors.push('nats_info.nats_urls must include nats://nats:4222');
+  }
+  if (!sectionList(plugnmeet, 'nats_info', 'nats_ws_urls').includes('http://localhost:8222')) {
+    errors.push('nats_ws_urls must include http://localhost:8222 for browser connectivity');
+  }
+  if (sectionValue(plugnmeet, 'livekit_sip_info', 'enabled') !== 'false') {
+    errors.push('livekit_sip_info.enabled must be false for the minimal MVP');
+  }
+  if (/^\s{2}(livekit-sip|livekit-ingress):/m.test(compose)) {
+    errors.push('compose must not include sip/ingress services in the minimal MVP');
+  }
+  for (const [fileName, content] of [['livekit.yaml', livekit], ['.env.example', envExample]]) {
+    for (const line of content.split(/\r?\n/)) {
+      if (/secret|password|api_key/i.test(line) && !line.trim().startsWith('#')) {
+        if (/real-looking-secret|sk-live-|AKIA[0-9A-Z]{16}/.test(line)) {
+          errors.push(`${fileName}: ${line.split('=')[0].trim()} contains a hardcoded secret-like value`);
+        }
+      }
+    }
+  }
+  if (envExample && !envExample.includes('PNM_API_SECRET=')) {
+    errors.push('.env.example must define PNM_API_SECRET placeholder');
+  }
+  return errors;
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const read = (p) => readFile(path.join(rootDir, p), 'utf8');
+  const files = {
+    plugnmeet: await read('deploy/dev/config/plugnmeet.yaml'),
+    livekit: await read('deploy/dev/config/livekit.yaml'),
+    compose: await read('deploy/dev/compose.yaml'),
+    envExample: await read('deploy/dev/.env.example'),
+  };
+  const errors = validateDevConfig(files);
+  if (errors.length > 0) {
+    for (const e of errors) console.error(`ERROR: ${e}`);
+    process.exit(1);
+  }
+  console.log('deploy/dev config valid');
+}

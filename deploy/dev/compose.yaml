@@ -1,0 +1,106 @@
+name: plugnmeet-dev
+
+services:
+  redis:
+    image: redis:8.10
+    ports:
+      - "6379:6379/tcp"
+    volumes:
+      - .rendered/redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  db:
+    image: mariadb:12.3
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
+      MYSQL_DATABASE: plugnmeet
+    ports:
+      - "3306:3306/tcp"
+    volumes:
+      - .rendered/mariadb-data:/var/lib/mysql
+      - ../../upstream/plugnmeet-server/sql_dump/install.sql:/docker-entrypoint-initdb.d/install.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  nats:
+    image: nats:2.15-alpine
+    ports:
+      - "4222:4222/tcp"
+      - "8222:8222/tcp"
+    volumes:
+      - .rendered/nats-server.conf:/etc/nats/nats-server.conf:ro
+      - .rendered/nats-data:/data/jetstream
+    command: ["-c", "/etc/nats/nats-server.conf"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "4222"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  livekit:
+    image: livekit/livekit-server:latest
+    ports:
+      - "7880:7880/tcp"
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+    volumes:
+      - .rendered/livekit.yaml:/etc/livekit/livekit.yaml:ro
+    command: ["--config", "/etc/livekit/livekit.yaml"]
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  plugnmeet-api:
+    image: mynaparrot/plugnmeet-server:base
+    ports:
+      - "8080:8080/tcp"
+    volumes:
+      - ../../upstream/plugnmeet-server:/src:ro
+      - .rendered/plugnmeet.yaml:/config.yaml:ro
+      - ../../upstream/plugnmeet-client/dist:/app/client/dist:ro
+      - plugnmeet-go-mod-cache:/go/pkg/mod
+      - plugnmeet-go-build-cache:/root/.cache/go-build
+      - server-log:/app/log
+      - server-upload:/app/upload
+      - recording-files:/app/recording_files
+      - server-artifacts:/app/artifacts
+    environment:
+      SPEECHSDK_ROOT: /opt/speechsdk
+      LD_LIBRARY_PATH: /opt/speechsdk/lib/x64
+      CGO_CFLAGS: -I/opt/speechsdk/include/c_api
+      CGO_LDFLAGS: -L/opt/speechsdk/lib/x64 -lMicrosoft.CognitiveServices.Speech.core
+    working_dir: /app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["sh", "-c", "cd /src && go build -o /usr/local/bin/plugnmeet-server . && cd /app && exec plugnmeet-server --config /config.yaml"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthCheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  server-log:
+  server-upload:
+  recording-files:
+  server-artifacts:
+  plugnmeet-go-mod-cache:
+    external: true
+  plugnmeet-go-build-cache:
+    external: true
