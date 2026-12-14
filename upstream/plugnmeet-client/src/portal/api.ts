@@ -1,0 +1,71 @@
+export interface PortalUser {
+  id: number;
+  username: string;
+  email: string;
+  role: 'admin' | 'user';
+  status?: 'active' | 'disabled';
+  created_at?: string;
+}
+
+export interface AuthResponse {
+  status: boolean;
+  msg?: string;
+  token: string;
+  user: PortalUser;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const SESSION_KEY = 'pnm_session';
+
+export function getSessionToken(): string | null {
+  return window.sessionStorage.getItem(SESSION_KEY);
+}
+
+export function setSessionToken(token: string): void {
+  window.sessionStorage.setItem(SESSION_KEY, token);
+}
+
+export function clearSessionToken(): void {
+  window.sessionStorage.removeItem(SESSION_KEY);
+}
+
+function serverBase(): string {
+  const cfg = (window as unknown as { plugNmeetConfig?: { serverUrl?: string } }).plugNmeetConfig;
+  return (cfg?.serverUrl || window.location.origin).replace(/\/$/, '');
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: { method?: string; body?: unknown; auth?: boolean } = {},
+): Promise<T> {
+  const { method = 'GET', body, auth = false } = options;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth) {
+    const token = getSessionToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${serverBase()}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { msg?: string };
+  if (res.status === 401 && auth) {
+    clearSessionToken();
+    if (!window.location.hash.startsWith('#/login')) {
+      window.location.hash = '#/login';
+    }
+  }
+  if (!res.ok) {
+    throw new ApiError(res.status, data.msg || `request failed (${res.status})`);
+  }
+  return data;
+}

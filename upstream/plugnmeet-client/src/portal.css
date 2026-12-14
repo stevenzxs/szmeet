@@ -1,0 +1,10 @@
+@import './styles/index.css';
+
+html.dark,
+body.dark {
+  color-scheme: dark;
+}
+
+#portal-root {
+  min-height: 100vh;
+}

@@ -123,7 +123,10 @@ func (r *Router) registerBaseRoutes() {
 		return c.Render("index", nil)
 	})
 	r.fiberApp.Add([]string{"GET", "HEAD"}, "/login*", func(c fiber.Ctx) error {
-		return c.Render("login", nil)
+		return c.Render("portal", nil)
+	})
+	r.fiberApp.Add([]string{"GET", "HEAD"}, "/portal*", func(c fiber.Ctx) error {
+		return c.Render("portal", nil)
 	})
 	r.fiberApp.Post("/webhook", r.ctrl.WebhookController.HandleWebhook)
 	r.fiberApp.Add([]string{"GET", "HEAD"}, "/download/uploadedFile/*", r.ctrl.FileController.HandleDownloadUploadedFile)

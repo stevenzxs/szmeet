@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/x-icon" href="assets/imgs/favicon.ico" />
+    <title>会聚会议</title>
+    <script src="./assets/config.js"></script>
+    <script>
+      (function () {
+        var t = localStorage.getItem('pnm_portal_theme');
+        if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+          document.addEventListener('DOMContentLoaded', function () { document.body.classList.add('dark'); });
+        }
+      })();
+    </script>
+    <script src="./portal.tsx" type="module"></script>
+  </head>
+  <body class="bg-[#F4F7FB] text-slate-900 antialiased dark:bg-[#171A20] dark:text-slate-100">
+    <div id="portal-root"></div>
+  </body>
+</html>

@@ -28,8 +28,12 @@ export default defineConfig({
     chunkSizeWarningLimit: 6000,
     cssCodeSplit: false,
     rolldownOptions: {
+      input: {
+        index: resolve(import.meta.dirname, 'src/index.html'),
+        portal: resolve(import.meta.dirname, 'src/portal.html'),
+      },
       output: {
-        entryFileNames: 'assets/js/main-module.[hash].js',
+        entryFileNames: 'assets/js/[name].[hash].js',
         chunkFileNames: 'assets/chunks/[name].[hash].js',
         assetFileNames: ({ names }) => assetFileNames(names),
       },
@@ -124,6 +128,10 @@ function getStaticFilesToCopy(): ViteStaticCopyOptions {
       },
       {
         src: 'login.html',
+        dest: './',
+      },
+      {
+        src: 'portal.html',
         dest: './',
       },
     ],
