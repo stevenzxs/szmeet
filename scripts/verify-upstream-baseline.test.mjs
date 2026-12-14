@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { validateLockfile } from './verify-upstream-baseline.mjs';
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('upstream.lock.json pins exact plugNmeet release commits', async () => {
+  const raw = await readFile(path.join(rootDir, 'contracts/upstream.lock.json'), 'utf8');
+  const lock = JSON.parse(raw);
+  assert.deepEqual(validateLockfile(lock), []);
+
+  const byName = new Map(lock.components.map((c) => [c.name, c]));
+  assert.equal(byName.get('plugnmeet-server')?.repo, 'mynaparrot/plugNmeet-server');
+  assert.equal(byName.get('plugnmeet-server')?.tag, 'v2.5.7');
+  assert.equal(byName.get('plugnmeet-server')?.commit, 'f84dd8b0144c64543ed0735daf19b6b6ec10c9a8');
+
+  assert.equal(byName.get('plugnmeet-client')?.repo, 'mynaparrot/plugNmeet-client');
+  assert.equal(byName.get('plugnmeet-client')?.tag, 'v2.5.6');
+  assert.equal(byName.get('plugnmeet-client')?.commit, '3f56d49936eebe2a49605878000cdb480c028f96');
+
+  assert.equal(byName.get('plugnmeet-recorder')?.repo, 'mynaparrot/plugNmeet-recorder');
+  assert.equal(byName.get('plugnmeet-recorder')?.tag, 'v2.3.2');
+  assert.equal(byName.get('plugnmeet-recorder')?.commit, 'aaaf9ba29bebd9c53798a659640fb59eea0b2704');
+});
+
+test('gitattributes enforces LF line endings across platforms', async () => {
+  const attrs = await readFile(path.join(rootDir, '.gitattributes'), 'utf8');
+  assert.match(attrs, /^\* text=auto eol=lf$/m);
+});
+
+test('validateLockfile rejects malformed commits and duplicate components', () => {
+  const errors = validateLockfile({
+    components: [
+      { name: 'plugnmeet-server', repo: 'mynaparrot/plugNmeet-server', tag: 'v2.5.7', commit: 'abc', path: 'upstream/plugnmeet-server' },
+      { name: 'plugnmeet-server', repo: 'mynaparrot/plugNmeet-server', tag: 'v2.5.7', commit: 'f84dd8b0144c64543ed0735daf19b6b6ec10c9a8', path: 'upstream/plugnmeet-server' },
+    ],
+  });
+  assert.ok(errors.some((e) => e.includes('40-character commit SHA')));
+  assert.ok(errors.some((e) => e.includes('duplicate component name')));
+});

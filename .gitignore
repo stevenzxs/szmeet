@@ -1,0 +1,10 @@
+node_modules/
+.superpowers/
+.worktrees/
+.env
+deploy/dev/.env
+deploy/dev/data/
+upstream/plugnmeet-client/dist/
+upstream/plugnmeet-client/node_modules/
+tools/e2e/node_modules/
+*.log

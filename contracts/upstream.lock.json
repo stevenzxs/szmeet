@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "importedAt": "2026-12-14",
+  "components": [
+    {
+      "name": "plugnmeet-server",
+      "repo": "mynaparrot/plugNmeet-server",
+      "tag": "v2.5.7",
+      "commit": "f84dd8b0144c64543ed0735daf19b6b6ec10c9a8",
+      "path": "upstream/plugnmeet-server",
+      "markerFile": "go.mod"
+    },
+    {
+      "name": "plugnmeet-client",
+      "repo": "mynaparrot/plugNmeet-client",
+      "tag": "v2.5.6",
+      "commit": "3f56d49936eebe2a49605878000cdb480c028f96",
+      "path": "upstream/plugnmeet-client",
+      "markerFile": "package.json"
+    },
+    {
+      "name": "plugnmeet-recorder",
+      "repo": "mynaparrot/plugNmeet-recorder",
+      "tag": "v2.3.2",
+      "commit": "aaaf9ba29bebd9c53798a659640fb59eea0b2704",
+      "path": "upstream/plugnmeet-recorder",
+      "markerFile": "go.mod"
+    }
+  ]
+}
