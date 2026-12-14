@@ -7,7 +7,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/limiter"
 )
 
-func RegisterProductRoutes(app *fiber.App, authCtrl *ProductAuthController, meetCtrl *ProductMeetingController, adminCtrl *ProductAdminUserController, scheduleCtrl *ProductScheduleController) {
+func RegisterProductRoutes(app *fiber.App, authCtrl *ProductAuthController, meetCtrl *ProductMeetingController, adminCtrl *ProductAdminUserController, scheduleCtrl *ProductScheduleController, adminMeetCtrl *ProductAdminMeetingController) {
 	v1 := app.Group("/api/v1")
 
 	emailLimiter := limiter.New(limiter.Config{
@@ -43,4 +43,8 @@ func RegisterProductRoutes(app *fiber.App, authCtrl *ProductAuthController, meet
 	admin.Get("/users", adminCtrl.HandleListUsers)
 	admin.Post("/users", adminCtrl.HandleCreateUser)
 	admin.Patch("/users/:id", adminCtrl.HandleUpdateUser)
+	admin.Get("/meetings/scheduled", adminMeetCtrl.HandleListScheduled)
+	admin.Delete("/meetings/scheduled/:id", adminMeetCtrl.HandleCancelScheduled)
+	admin.Get("/meetings/history", adminMeetCtrl.HandleHistory)
+	admin.Get("/meetings/:roomId/recording-download", adminMeetCtrl.HandleRecordingDownload)
 }

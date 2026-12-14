@@ -147,6 +147,14 @@ func (m *ProductScheduleModel) ListScheduled(ctx context.Context, user *dbmodels
 	return out, err
 }
 
+func (m *ProductScheduleModel) GetByID(ctx context.Context, id uint64) (*dbmodels.ScheduledMeeting, error) {
+	var mtg dbmodels.ScheduledMeeting
+	if err := m.db.WithContext(ctx).First(&mtg, id).Error; err != nil {
+		return nil, ErrMeetingNotFound
+	}
+	return &mtg, nil
+}
+
 func (m *ProductScheduleModel) GetByRoomID(ctx context.Context, roomID string) (*dbmodels.ScheduledMeeting, error) {
 	var mtg dbmodels.ScheduledMeeting
 	if err := m.db.WithContext(ctx).Where("room_id = ?", roomID).First(&mtg).Error; err != nil {

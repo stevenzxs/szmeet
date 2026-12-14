@@ -48,6 +48,11 @@ func (f *fakeRoomService) IsRoomActive(r *plugnmeet.IsRoomActiveReq) (*plugnmeet
 	return &plugnmeet.IsRoomActiveRes{IsActive: f.activeRooms[r.RoomId]}, nil, nil
 }
 
+func (f *fakeRoomService) EndRoom(ctx context.Context, r *plugnmeet.RoomEndReq) (bool, string, plugnmeet.StatusCode) {
+	delete(f.activeRooms, r.RoomId)
+	return true, "success", plugnmeet.StatusCode_SUCCESS
+}
+
 func (f *fakeRoomService) GetPNMJoinToken(ctx context.Context, g *plugnmeet.GenerateTokenReq, backToMainRoom bool) (string, error) {
 	return auth.GeneratePlugNmeetJWTAccessToken("plugnmeet", "test-api-secret-0123456789abcdefgh", g.UserInfo.UserId, 600000000000, &plugnmeet.PlugNmeetTokenClaims{
 		RoomId:  g.RoomId,
@@ -57,7 +62,15 @@ func (f *fakeRoomService) GetPNMJoinToken(ctx context.Context, g *plugnmeet.Gene
 	})
 }
 
-func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig, *fakeRoomService) {
+type productTestEnv struct {
+	app        *fiber.App
+	cfg        *config.AppConfig
+	rooms      *fakeRoomService
+	db         *gorm.DB
+	recordings *fakeRecordingIssuer
+}
+
+func newProductControllerTestApp(t *testing.T) *productTestEnv {
 	t.Helper()
 	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "ctrl.db")), &gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
 	if err != nil {
@@ -97,8 +110,10 @@ func newProductControllerTestApp(t *testing.T) (*fiber.App, *config.AppConfig, *
 	historyModel := models.NewProductHistoryModel(gdb, logger)
 	meetCtrl.SetScheduleAndHistory(scheduleModel, historyModel)
 	scheduleCtrl := NewProductScheduleController(ProductScheduleControllerArgs{ScheduleModel: scheduleModel})
-	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl, scheduleCtrl)
-	return app, appCfg, rooms
+	recIssuer := &fakeRecordingIssuer{tokens: map[string]string{}}
+	adminMeetCtrl := newProductAdminMeetingController(gdb, scheduleModel, historyModel, recIssuer, rooms)
+	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl, scheduleCtrl, adminMeetCtrl)
+	return &productTestEnv{app: app, cfg: appCfg, rooms: rooms, db: gdb, recordings: recIssuer}
 }
 
 func doJSON(app *fiber.App, method, path, token string, body any) (*http.Response, map[string]any) {
@@ -121,7 +136,7 @@ func doJSON(app *fiber.App, method, path, token string, body any) (*http.Respons
 }
 
 func TestProductAuthHTTPFlow(t *testing.T) {
-	app, _, _ := newProductControllerTestApp(t)
+	app := newProductControllerTestApp(t).app
 
 	if resp, _ := doJSON(app, "GET", "/api/v1/auth/me", "", nil); resp.StatusCode != 401 {
 		t.Fatalf("expected 401 without token, got %d", resp.StatusCode)
@@ -165,7 +180,8 @@ func TestProductAuthHTTPFlow(t *testing.T) {
 }
 
 func TestProductMeetingBridgeHTTP(t *testing.T) {
-	app, appCfg, rooms := newProductControllerTestApp(t)
+	env := newProductControllerTestApp(t)
+	app, appCfg, rooms := env.app, env.cfg, env.rooms
 	_, codeRes := doJSON(app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "u@example.com"})
 	respReg, regRes := doJSON(app, "POST", "/api/v1/auth/register", "", map[string]any{
 		"username": "user1", "password": "Password123!", "email": "u@example.com", "email_code": codeRes["dev_code"],

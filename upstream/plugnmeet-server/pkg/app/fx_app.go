@@ -163,6 +163,7 @@ var ControllerModule = fx.Module("controllers",
 		controllers.NewProductMeetingController,
 		controllers.NewProductAdminUserController,
 		controllers.NewProductScheduleController,
+		controllers.NewProductAdminMeetingController,
 	),
 )
 
