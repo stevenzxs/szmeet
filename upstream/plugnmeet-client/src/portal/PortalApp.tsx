@@ -6,6 +6,8 @@ import RegisterPage from './pages/RegisterPage';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
+const AdminScheduledPage = lazy(() => import('./pages/AdminScheduledPage'));
+const AdminHistoryPage = lazy(() => import('./pages/AdminHistoryPage'));
 
 function currentRoute(): string {
   return window.location.hash.replace(/^#/, '') || '/login';
@@ -33,13 +35,16 @@ const PortalApp: React.FC = () => {
   if (route === '/register') return <RegisterPage />;
   if (route === '/login' || !getSessionToken()) return <LoginPage />;
 
-  if (route.startsWith('/join/')) {
+  const renderPage = () => {
+    if (route.startsWith('/admin/users')) return <AdminUsersPage />;
+    if (route.startsWith('/admin/scheduled')) return <AdminScheduledPage />;
+    if (route.startsWith('/admin/history')) return <AdminHistoryPage />;
     return <HomePage />;
-  }
+  };
 
   return (
     <Suspense fallback={<div className="p-10 text-center text-sm text-slate-500">加载中…</div>}>
-      {route.startsWith('/admin/users') ? <AdminUsersPage /> : <HomePage />}
+      {renderPage()}
     </Suspense>
   );
 };

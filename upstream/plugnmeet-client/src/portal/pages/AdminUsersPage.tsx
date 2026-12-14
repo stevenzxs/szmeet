@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiRequest, PortalUser } from '../api';
-import { logoutToLogin } from '../PortalApp';
+import AdminLayout from '../components/AdminLayout';
 import CreateUserDialog from '../components/CreateUserDialog';
-import { Brand, ErrorBanner, PrimaryButton, SecondaryButton, ThemeToggle } from '../ui';
+import { ErrorBanner, PrimaryButton, SecondaryButton } from '../ui';
 
 interface UserListResponse {
   status: boolean;
@@ -101,33 +101,7 @@ const AdminUsersPage: React.FC = () => {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <div className="flex min-h-screen bg-[#F4F7FB] dark:bg-[#171A20]">
-      <div role="complementary" className="flex w-56 shrink-0 flex-col gap-2 border-r border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-[#1D2129]">
-        <div className="mb-6">
-          <Brand subtitle="管理后台" />
-        </div>
-        <span className="rounded-lg bg-[#E5F0FF] px-3.5 py-2.5 text-sm font-semibold text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]">
-          用户管理
-        </span>
-        <a href="#/home" className="rounded-lg px-3.5 py-2.5 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800">
-          ← 返回会议首页
-        </a>
-      </div>
-
-      <main className="min-w-0 flex-1 p-8">
-        <div className="mb-6 flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">用户管理</h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">管理系统账户、角色状态与登录密码</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <SecondaryButton type="button" onClick={logoutToLogin}>
-              退出登录
-            </SecondaryButton>
-          </div>
-        </div>
-
+    <AdminLayout active="users" title="用户管理" subtitle="管理系统账户、角色状态与登录密码">
         <ErrorBanner message={error} />
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -225,7 +199,6 @@ const AdminUsersPage: React.FC = () => {
             </div>
           </div>
         </div>
-      </main>
 
       {showCreate && <CreateUserDialog onClose={() => setShowCreate(false)} onCreated={() => void loadUsers()} />}
 
@@ -268,7 +241,7 @@ const AdminUsersPage: React.FC = () => {
           </form>
         </div>
       )}
-    </div>
+    </AdminLayout>
   );
 };
 
