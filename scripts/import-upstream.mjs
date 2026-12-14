@@ -1,0 +1,46 @@
+import { readFile, writeFile, mkdtemp, mkdir, rm, rename, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { validateLockfile, verifyUpstreamTrees } from './verify-upstream-baseline.mjs';
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const lock = JSON.parse(await readFile(path.join(rootDir, 'contracts/upstream.lock.json'), 'utf8'));
+const lockErrors = validateLockfile(lock);
+if (lockErrors.length > 0) {
+  for (const e of lockErrors) console.error(`ERROR: ${e}`);
+  process.exit(1);
+}
+
+for (const c of lock.components) {
+  const url = `https://api.github.com/repos/${c.repo}/tarball/${c.commit}`;
+  console.log(`Downloading ${c.name}@${c.tag} (${c.commit.slice(0, 7)})...`);
+  const res = await fetch(url, { headers: { 'User-Agent': 'plugNmeet-product-bootstrap', Accept: 'application/vnd.github+json' } });
+  if (!res.ok) throw new Error(`Failed to download ${url}: HTTP ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  const tmp = await mkdtemp(path.join(rootDir, '.upstream-import-'));
+  try {
+    const tgz = path.join(tmp, 'src.tar.gz');
+    await writeFile(tgz, buf);
+    execFileSync('tar', ['-xzf', 'src.tar.gz'], { cwd: tmp, stdio: 'inherit' });
+    const entries = await readdir(tmp);
+    const top = entries.find((e) => e !== 'src.tar.gz');
+    if (!top) throw new Error(`Empty tarball for ${c.name}`);
+    const dest = path.join(rootDir, c.path);
+    await mkdir(path.dirname(dest), { recursive: true });
+    await rm(dest, { recursive: true, force: true });
+    await rename(path.join(tmp, top), dest);
+    console.log(`Imported ${c.name} -> ${c.path}`);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
+if (!existsSync(path.join(rootDir, 'upstream'))) throw new Error('upstream directory missing after import');
+const errors = verifyUpstreamTrees(rootDir, lock);
+if (errors.length > 0) {
+  for (const e of errors) console.error(`ERROR: ${e}`);
+  process.exit(1);
+}
+console.log('All upstream snapshots imported and verified.');

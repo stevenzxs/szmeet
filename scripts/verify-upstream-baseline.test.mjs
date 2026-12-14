@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateLockfile } from './verify-upstream-baseline.mjs';
+import { validateLockfile, verifyUpstreamTrees } from './verify-upstream-baseline.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -40,4 +40,10 @@ test('validateLockfile rejects malformed commits and duplicate components', () =
   });
   assert.ok(errors.some((e) => e.includes('40-character commit SHA')));
   assert.ok(errors.some((e) => e.includes('duplicate component name')));
+});
+
+test('verifyUpstreamTrees finds all imported sources and MIT licenses without nested .git', async () => {
+  const raw = await readFile(path.join(rootDir, 'contracts/upstream.lock.json'), 'utf8');
+  const lock = JSON.parse(raw);
+  assert.deepEqual(verifyUpstreamTrees(rootDir, lock), []);
 });

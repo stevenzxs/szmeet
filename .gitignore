@@ -1,4 +1,5 @@
 node_modules/
+.upstream-import-*
 .superpowers/
 .worktrees/
 .env

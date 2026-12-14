@@ -1,6 +1,33 @@
 import { readFile } from 'node:fs/promises';
+import { existsSync, statSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+function containsGitDir(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === '.git') return true;
+    if (entry.isDirectory() && containsGitDir(path.join(dir, entry.name))) return true;
+  }
+  return false;
+}
+
+export function verifyUpstreamTrees(rootDir, lock) {
+  const errors = validateLockfile(lock);
+  if (errors.length > 0) return errors;
+  for (const c of lock.components) {
+    const componentDir = path.join(rootDir, c.path);
+    const marker = path.join(componentDir, c.markerFile || 'go.mod');
+    if (!existsSync(marker)) errors.push(`${c.name}: missing ${path.relative(rootDir, marker)}`);
+    const license = path.join(componentDir, 'LICENSE');
+    if (!existsSync(license) || statSync(license).size === 0) {
+      errors.push(`${c.name}: missing or empty LICENSE`);
+    }
+    if (existsSync(componentDir) && containsGitDir(componentDir)) {
+      errors.push(`${c.name}: nested .git directory found`);
+    }
+  }
+  return errors;
+}
 
 export function validateLockfile(lock) {
   const errors = [];
@@ -35,10 +62,12 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const lock = JSON.parse(await readFile(path.join(rootDir, 'contracts/upstream.lock.json'), 'utf8'));
-  const errors = validateLockfile(lock);
+  const errors = existsSync(path.join(rootDir, 'upstream'))
+    ? verifyUpstreamTrees(rootDir, lock)
+    : validateLockfile(lock);
   if (errors.length > 0) {
     for (const e of errors) console.error(`ERROR: ${e}`);
     process.exit(1);
   }
-  console.log(`upstream lockfile valid: ${lock.components.length} components`);
+  console.log(`upstream baseline valid: ${lock.components.length} components`);
 }
