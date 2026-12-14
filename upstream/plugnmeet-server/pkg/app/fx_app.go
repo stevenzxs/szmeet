@@ -14,6 +14,7 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/models"
 	dbservice "github.com/mynaparrot/plugnmeet-server/pkg/services/db"
 	livekitservice "github.com/mynaparrot/plugnmeet-server/pkg/services/livekit"
+	"github.com/mynaparrot/plugnmeet-server/pkg/services/mailer"
 	natsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/nats"
 	redisservice "github.com/mynaparrot/plugnmeet-server/pkg/services/redis"
 	turnservice "github.com/mynaparrot/plugnmeet-server/pkg/services/turn"
@@ -97,6 +98,7 @@ var ServiceModule = fx.Module("services",
 		natsservice.New,
 		livekitservice.New,
 		turnservice.New,
+		mailer.New,
 	),
 	fx.Invoke((*dbservice.DatabaseService).AutoMigrate, (*natsservice.NatsService).Initialized),
 )
@@ -131,6 +133,7 @@ var ModelModule = fx.Module("models",
 		models.NewJanitorModel,
 		models.NewUserModel,
 		models.NewWebhookModel,
+		models.NewProductEmailCodeModel,
 	),
 	fx.Invoke(wireCircularModels),
 )
