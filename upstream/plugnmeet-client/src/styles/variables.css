@@ -1,4 +1,10 @@
 @theme {
+  --color-brand-primary: #1478f0;
+  --color-brand-primary-dark: #3b8dff;
+  --color-brand-bg-light: #f4f7fb;
+  --color-brand-bg-dark: #171a20;
+  --color-brand-surface-dark: #22262e;
+
   --shadow-footer: 0 -4px 52px rgba(0, 0, 0, 0.15);
   --shadow-header: 0 4px 52px rgba(0, 0, 0, 0.15);
   --shadow-panel: 0 0 10px -7px rgb(0, 0, 0);

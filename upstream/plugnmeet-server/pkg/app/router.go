@@ -17,6 +17,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/static"
 	"github.com/gofiber/template/html/v3"
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
+	"github.com/mynaparrot/plugnmeet-server/pkg/controllers"
 	"github.com/mynaparrot/plugnmeet-server/version"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/sirupsen/logrus"
@@ -104,6 +105,8 @@ func NewRouter(appConfig *config.AppConfig, ctrl ApplicationControllers, ll *log
 	r.registerLtiRoutes()
 	r.registerAuthRoutes()
 	r.registerBBBRoutes()
+	// Register /api/v1 product routes before /api group middleware so Fiber matches exact product routes first.
+	controllers.RegisterProductRoutes(r.fiberApp, r.ctrl.ProductAuthController, r.ctrl.ProductMeetingController, r.ctrl.ProductAdminUserController)
 	r.registerAPIRoutes()
 
 	// --- Final Catch-All 404 Handler ---
@@ -120,7 +123,10 @@ func (r *Router) registerBaseRoutes() {
 		return c.Render("index", nil)
 	})
 	r.fiberApp.Add([]string{"GET", "HEAD"}, "/login*", func(c fiber.Ctx) error {
-		return c.Render("login", nil)
+		return c.Render("portal", nil)
+	})
+	r.fiberApp.Add([]string{"GET", "HEAD"}, "/portal*", func(c fiber.Ctx) error {
+		return c.Render("portal", nil)
 	})
 	r.fiberApp.Post("/webhook", r.ctrl.WebhookController.HandleWebhook)
 	r.fiberApp.Add([]string{"GET", "HEAD"}, "/download/uploadedFile/*", r.ctrl.FileController.HandleDownloadUploadedFile)

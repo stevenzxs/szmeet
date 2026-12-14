@@ -1,0 +1,206 @@
+package models
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/mynaparrot/plugnmeet-server/pkg/config"
+	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
+	"github.com/sirupsen/logrus"
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	gormlogger "gorm.io/gorm/logger"
+)
+
+func newProductAuthTestEnv(t *testing.T) (*ProductAuthModel, *ProductEmailCodeModel, *gorm.DB) {
+	t.Helper()
+	dsn := fmt.Sprintf("%s?_busy_timeout=10000&_txlock=immediate", filepath.Join(t.TempDir(), "auth.db"))
+	gdb, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if err := gdb.Clauses(clause.OnConflict{DoNothing: true}).Create(&dbmodels.SystemState{ID: 1}).Error; err != nil {
+		t.Fatalf("seed system_state: %v", err)
+	}
+	logger := logrus.New()
+	logger.SetLevel(logrus.PanicLevel)
+	app := &config.AppConfig{ProductAuth: &config.ProductAuthConfig{
+		JWTSecret: "test-product-secret",
+		Email:     config.EmailConfig{Provider: "log", ReturnDevCode: true},
+	}}
+	codes := NewProductEmailCodeModel(gdb, &fakeMailer{}, app, logger)
+	return NewProductAuthModel(gdb, codes, app, logger), codes, gdb
+}
+
+func registerTestUser(t *testing.T, auth *ProductAuthModel, codes *ProductEmailCodeModel, username, email string) (*dbmodels.ProductUser, error) {
+	t.Helper()
+	ctx := context.Background()
+	code, err := codes.SendCode(ctx, email)
+	if err != nil {
+		t.Fatalf("SendCode(%s): %v", email, err)
+	}
+	return auth.Register(ctx, ProductRegisterInput{
+		Username:  username,
+		Password:  "Password123!",
+		Email:     email,
+		EmailCode: code,
+	})
+}
+
+func TestProductAuthRegisterLoginAndSession(t *testing.T) {
+	auth, codes, _ := newProductAuthTestEnv(t)
+	ctx := context.Background()
+
+	first, err := registerTestUser(t, auth, codes, "Alice", "alice@example.com")
+	if err != nil {
+		t.Fatalf("register first: %v", err)
+	}
+	if first.Role != dbmodels.RoleAdmin || first.Username != "alice" || first.EmailVerifiedAt == nil {
+		t.Fatalf("unexpected first user: %+v", first)
+	}
+	second, err := registerTestUser(t, auth, codes, "bob", "bob@example.com")
+	if err != nil {
+		t.Fatalf("register second: %v", err)
+	}
+	if second.Role != dbmodels.RoleUser {
+		t.Fatalf("expected second user role=user, got %s", second.Role)
+	}
+
+	logged, err := auth.Login(ctx, "ALICE", "Password123!")
+	if err != nil || logged.ID != first.ID {
+		t.Fatalf("Login failed: %v", err)
+	}
+	tok, err := auth.IssueSession(logged)
+	if err != nil {
+		t.Fatalf("IssueSession failed: %v", err)
+	}
+	fromSession, err := auth.VerifySession(ctx, tok)
+	if err != nil || fromSession.Username != "alice" {
+		t.Fatalf("VerifySession failed: %v", err)
+	}
+	if _, err := auth.Login(ctx, "alice", "wrong-password"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("expected ErrInvalidCredentials for wrong password, got %v", err)
+	}
+	if _, err := auth.Login(ctx, "nobody", "Password123!"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("expected ErrInvalidCredentials for unknown user, got %v", err)
+	}
+}
+
+func TestRegisterConcurrentFirstAdmin(t *testing.T) {
+	auth, codes, gdb := newProductAuthTestEnv(t)
+	ctx := context.Background()
+
+	const n = 16
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	users := make([]*dbmodels.ProductUser, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			email := fmt.Sprintf("user%d@example.com", i)
+			code, err := codes.SendCode(ctx, email)
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			users[i], errs[i] = auth.Register(ctx, ProductRegisterInput{
+				Username:  fmt.Sprintf("user%d", i),
+				Password:  "Password123!",
+				Email:     email,
+				EmailCode: code,
+			})
+		}(i)
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent register %d failed: %v", i, err)
+		}
+	}
+	var adminCount int64
+	if err := gdb.Model(&dbmodels.ProductUser{}).Where("role = ?", dbmodels.RoleAdmin).Count(&adminCount).Error; err != nil {
+		t.Fatalf("count admins: %v", err)
+	}
+	if adminCount != 1 {
+		t.Fatalf("expected exactly 1 admin, got %d", adminCount)
+	}
+}
+
+func TestProductAuthDuplicateDisabledAndValidation(t *testing.T) {
+	auth, codes, gdb := newProductAuthTestEnv(t)
+	ctx := context.Background()
+
+	u, err := registerTestUser(t, auth, codes, "Alice", "alice@example.com")
+	if err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	if _, err := registerTestUser(t, auth, codes, "ALICE", "other@example.com"); !errors.Is(err, ErrUsernameTaken) {
+		t.Fatalf("expected ErrUsernameTaken, got %v", err)
+	}
+	if _, err := auth.Register(ctx, ProductRegisterInput{Username: "a", Password: "short", Email: "bad", EmailCode: "1"}); err == nil {
+		t.Fatal("expected validation error for short username/password")
+	}
+
+	tok, _ := auth.IssueSession(u)
+	if err := gdb.Model(&dbmodels.ProductUser{}).Where("id = ?", u.ID).Update("status", dbmodels.UserStatusDisabled).Error; err != nil {
+		t.Fatalf("disable user: %v", err)
+	}
+	if _, err := auth.Login(ctx, "alice", "Password123!"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("expected disabled login to return ErrInvalidCredentials, got %v", err)
+	}
+	if _, err := auth.VerifySession(ctx, tok); !errors.Is(err, ErrUserDisabled) {
+		t.Fatalf("expected disabled VerifySession to return ErrUserDisabled, got %v", err)
+	}
+
+	pwd, err := GenerateRandomPassword(16)
+	if err != nil || len(pwd) != 16 {
+		t.Fatalf("GenerateRandomPassword failed: %v %q", err, pwd)
+	}
+}
+
+func TestRegisterAttemptLockoutSurvivesRollback(t *testing.T) {
+	auth, codes, gdb := newProductAuthTestEnv(t)
+	ctx := context.Background()
+	email := "brute@example.com"
+	code, err := codes.SendCode(ctx, email)
+	if err != nil {
+		t.Fatalf("SendCode: %v", err)
+	}
+	for i := 0; i < 5; i++ {
+		_, err := auth.Register(ctx, ProductRegisterInput{
+			Username: fmt.Sprintf("brute%d", i), Password: "Password123!", Email: email, EmailCode: "999999",
+		})
+		if !errors.Is(err, ErrEmailCodeInvalid) {
+			t.Fatalf("attempt %d: expected ErrEmailCodeInvalid, got %v", i+1, err)
+		}
+	}
+	var rec dbmodels.EmailVerificationCode
+	if err := gdb.Where("email = ?", email).First(&rec).Error; err != nil {
+		t.Fatalf("load code: %v", err)
+	}
+	if rec.Attempts != 5 {
+		t.Fatalf("expected 5 persisted attempts after failed Register rollbacks, got %d", rec.Attempts)
+	}
+	if _, err := auth.Register(ctx, ProductRegisterInput{
+		Username: "bruteok", Password: "Password123!", Email: email, EmailCode: code,
+	}); !errors.Is(err, ErrEmailCodeInvalid) {
+		t.Fatalf("expected 6th attempt with correct code to be locked out, got %v", err)
+	}
+}
+
+func TestDummyBcryptHashIsValidCost12(t *testing.T) {
+	err := bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte("not-the-password"))
+	if !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+		t.Fatalf("dummy hash must be valid bcrypt (ErrMismatchedHashAndPassword), got %v", err)
+	}
+}

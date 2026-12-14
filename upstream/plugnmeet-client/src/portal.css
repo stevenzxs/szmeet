@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+@import './styles/variables.css' layer(theme);
+
+@custom-variant dark (&:is(.dark *));
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+}
+
+html.dark,
+body.dark {
+  color-scheme: dark;
+}
+
+#portal-root {
+  min-height: 100vh;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}

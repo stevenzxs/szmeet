@@ -116,3 +116,12 @@ artifacts_settings:
 
 insights:
   enabled: false
+
+product_auth:
+  jwt_secret: "${PNM_PRODUCT_JWT_SECRET}"
+  jwt_ttl: 12h
+  email:
+    provider: "log"
+    return_dev_code: true
+    from_address: "noreply@localhost"
+    from_name: "会聚会议"
