@@ -104,7 +104,13 @@ func (ac *ProductAdminMeetingController) HandleCancelScheduled(c fiber.Ctx) erro
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"status": false, "msg": models.ErrMeetingNotFound.Error()})
 	}
 	if mtg.Status == dbmodels.MeetingStatusActive && ac.roomEnder != nil {
-		ac.roomEnder.EndRoom(c.RequestCtx(), &plugnmeet.RoomEndReq{RoomId: mtg.RoomID})
+		ended, msg, _ := ac.roomEnder.EndRoom(c.RequestCtx(), &plugnmeet.RoomEndReq{RoomId: mtg.RoomID})
+		if !ended {
+			if msg == "" {
+				msg = "failed to end active meeting room"
+			}
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": msg})
+		}
 	}
 	if err := ac.schedule.Cancel(c.RequestCtx(), admin, id); err != nil {
 		if errors.Is(err, models.ErrMeetingNotCancellable) {

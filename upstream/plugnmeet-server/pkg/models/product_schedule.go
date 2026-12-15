@@ -23,6 +23,7 @@ var (
 	ErrMeetingNotFound         = errors.New("meeting not found")
 	ErrMeetingNotCancellable   = errors.New("meeting cannot be cancelled")
 	ErrMeetingCancelled        = errors.New("meeting has been cancelled")
+	ErrMeetingEnded            = errors.New("meeting has ended")
 	ErrMeetingPasswordRequired = errors.New("meeting password required or incorrect")
 	ErrInvalidHostKey          = errors.New("invalid host key")
 )
@@ -167,6 +168,13 @@ func (m *ProductScheduleModel) MarkStatus(ctx context.Context, roomID, status st
 	return m.db.WithContext(ctx).Model(&dbmodels.ScheduledMeeting{}).
 		Where("room_id = ? AND status <> ?", roomID, dbmodels.MeetingStatusCancelled).
 		Update("status", status).Error
+}
+
+// MarkEnded transitions only an active scheduled meeting after its room lifecycle ends.
+func (m *ProductScheduleModel) MarkEnded(ctx context.Context, roomID string) error {
+	return m.db.WithContext(ctx).Model(&dbmodels.ScheduledMeeting{}).
+		Where("room_id = ? AND status = ?", roomID, dbmodels.MeetingStatusActive).
+		Update("status", dbmodels.MeetingStatusEnded).Error
 }
 
 func (m *ProductScheduleModel) VerifyPassword(mtg *dbmodels.ScheduledMeeting, password string) bool {

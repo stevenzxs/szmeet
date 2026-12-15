@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -14,8 +15,51 @@ type fakeRecordingIssuer struct {
 	tokens map[string]string
 }
 
+type fakeAdminRoomEnder struct {
+	status bool
+	msg    string
+	code   plugnmeet.StatusCode
+}
+
+func (f *fakeAdminRoomEnder) EndRoom(_ context.Context, _ *plugnmeet.RoomEndReq) (bool, string, plugnmeet.StatusCode) {
+	return f.status, f.msg, f.code
+}
+
 func (f *fakeRecordingIssuer) GetDownloadToken(r *plugnmeet.GetDownloadTokenReq) (string, error) {
 	return f.tokens[r.RecordId], nil
+}
+
+func TestAdminCancelActiveMeetingDoesNotCancelWhenRoomEndFails(t *testing.T) {
+	env := newProductControllerTestApp(t)
+	_, code := doJSON(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "endfail@example.com"})
+	_, registered := doJSON(env.app, "POST", "/api/v1/auth/register", "", map[string]any{
+		"username": "endfail", "password": "Password123!", "email": "endfail@example.com", "email_code": code["dev_code"],
+	})
+	adminToken := registered["token"].(string)
+	start := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	_, scheduled := doJSON(env.app, "POST", "/api/v1/meetings/schedule", adminToken, map[string]any{
+		"title": "房间结束失败", "start_time": start, "duration_minutes": 45,
+	})
+	meetingID := int(scheduled["meeting"].(map[string]any)["id"].(float64))
+	meeting := scheduled["meeting"].(map[string]any)
+	roomID := meeting["room_id"].(string)
+	if err := env.db.Model(&dbmodels.ScheduledMeeting{}).Where("id = ?", meetingID).Update("status", dbmodels.MeetingStatusActive).Error; err != nil {
+		t.Fatalf("mark meeting active: %v", err)
+	}
+	env.rooms.activeRooms[roomID] = true
+	env.adminMeetCtrl.roomEnder = &fakeAdminRoomEnder{status: false, msg: "room still has users", code: plugnmeet.StatusCode_INTERNAL_SERVER_ERROR}
+
+	resp, body := doJSON(env.app, "DELETE", fmt.Sprintf("/api/v1/admin/meetings/scheduled/%d", meetingID), adminToken, nil)
+	if resp.StatusCode != 500 || body["status"] != false {
+		t.Fatalf("expected failed cancellation when room end fails, got %d %+v", resp.StatusCode, body)
+	}
+	var stored dbmodels.ScheduledMeeting
+	if err := env.db.First(&stored, meetingID).Error; err != nil {
+		t.Fatalf("load meeting: %v", err)
+	}
+	if stored.Status != dbmodels.MeetingStatusActive {
+		t.Fatalf("meeting must remain active when room ending fails, got %q", stored.Status)
+	}
 }
 
 func TestProductAdminMeetingRBACAndRecordingDownload(t *testing.T) {

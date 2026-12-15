@@ -107,3 +107,31 @@ func TestProductScheduleValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkMeetingEndedOnlyChangesActiveMeeting(t *testing.T) {
+	m, gdb, host, _ := newScheduleTestEnv(t)
+	active := &dbmodels.ScheduledMeeting{RoomID: "123456789", Title: "active", HostUserID: host.ID, HostUsername: host.Username, StartTime: time.Now(), DurationMinutes: 30, Status: dbmodels.MeetingStatusActive}
+	scheduled := &dbmodels.ScheduledMeeting{RoomID: "987654321", Title: "scheduled", HostUserID: host.ID, HostUsername: host.Username, StartTime: time.Now(), DurationMinutes: 30, Status: dbmodels.MeetingStatusScheduled}
+	if err := gdb.Create(active).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := gdb.Create(scheduled).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := m.MarkEnded(context.Background(), active.RoomID); err != nil {
+		t.Fatalf("mark ended: %v", err)
+	}
+	var gotActive, gotScheduled dbmodels.ScheduledMeeting
+	if err := gdb.First(&gotActive, active.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := gdb.First(&gotScheduled, scheduled.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if gotActive.Status != dbmodels.MeetingStatusEnded {
+		t.Fatalf("active meeting status = %q, want ended", gotActive.Status)
+	}
+	if gotScheduled.Status != dbmodels.MeetingStatusScheduled {
+		t.Fatalf("unstarted meeting status = %q, want scheduled", gotScheduled.Status)
+	}
+}

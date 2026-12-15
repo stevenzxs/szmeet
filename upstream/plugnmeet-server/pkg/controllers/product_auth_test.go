@@ -68,6 +68,8 @@ type productTestEnv struct {
 	rooms      *fakeRoomService
 	db         *gorm.DB
 	recordings *fakeRecordingIssuer
+	adminMeetCtrl  *ProductAdminMeetingController
+	scheduleModel  *models.ProductScheduleModel
 }
 
 func newProductControllerTestApp(t *testing.T) *productTestEnv {
@@ -113,7 +115,7 @@ func newProductControllerTestApp(t *testing.T) *productTestEnv {
 	recIssuer := &fakeRecordingIssuer{tokens: map[string]string{}}
 	adminMeetCtrl := newProductAdminMeetingController(gdb, scheduleModel, historyModel, recIssuer, rooms)
 	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl, scheduleCtrl, adminMeetCtrl)
-	return &productTestEnv{app: app, cfg: appCfg, rooms: rooms, db: gdb, recordings: recIssuer}
+	return &productTestEnv{app: app, cfg: appCfg, rooms: rooms, db: gdb, recordings: recIssuer, adminMeetCtrl: adminMeetCtrl, scheduleModel: scheduleModel}
 }
 
 func doJSON(app *fiber.App, method, path, token string, body any) (*http.Response, map[string]any) {

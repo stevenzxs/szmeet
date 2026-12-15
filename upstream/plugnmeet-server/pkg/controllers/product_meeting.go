@@ -121,6 +121,9 @@ func (mc *ProductMeetingController) HandleJoinMeeting(c fiber.Ctx) error {
 			if mtg.Status == dbmodels.MeetingStatusCancelled {
 				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": models.ErrMeetingCancelled.Error()})
 			}
+			if mtg.Status == dbmodels.MeetingStatusEnded {
+				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": models.ErrMeetingEnded.Error()})
+			}
 			if req.HostKey != "" {
 				if !mc.schedule.VerifyHostKey(mtg, req.HostKey) {
 					return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": models.ErrInvalidHostKey.Error()})

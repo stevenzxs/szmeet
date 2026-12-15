@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mynaparrot/plugnmeet-protocol/auth"
+	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
 )
 
 func TestProductScheduledHostStartsInactiveRoom(t *testing.T) {
@@ -48,6 +49,33 @@ func TestProductScheduledHostStartsInactiveRoom(t *testing.T) {
 	resp, guestRes := doJSON(app, "POST", "/api/v1/meetings/join", guestTok, map[string]any{"room_id": roomID, "password": "pw-123"})
 	if resp.StatusCode != 200 {
 		t.Fatalf("guest join after host start failed: %d %+v", resp.StatusCode, guestRes)
+	}
+}
+
+func TestProductEndedScheduledMeetingCannotRestart(t *testing.T) {
+	env := newProductControllerTestApp(t)
+	_, code := doJSON(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "ended@example.com"})
+	_, registered := doJSON(env.app, "POST", "/api/v1/auth/register", "", map[string]any{
+		"username": "endedhost", "password": "Password123!", "email": "ended@example.com", "email_code": code["dev_code"],
+	})
+	token := registered["token"].(string)
+	_, scheduled := doJSON(env.app, "POST", "/api/v1/meetings/schedule", token, map[string]any{
+		"title": "已结束会议", "start_time": time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "duration_minutes": 30,
+	})
+	meeting := scheduled["meeting"].(map[string]any)
+	roomID := meeting["room_id"].(string)
+	hostKey := scheduled["host_key"].(string)
+	meetingID := int(meeting["id"].(float64))
+	if err := env.db.Model(&dbmodels.ScheduledMeeting{}).Where("id = ?", meetingID).Update("status", dbmodels.MeetingStatusEnded).Error; err != nil {
+		t.Fatalf("mark meeting ended: %v", err)
+	}
+
+	resp, body := doJSON(env.app, "POST", "/api/v1/meetings/join", token, map[string]any{"room_id": roomID, "host_key": hostKey})
+	if resp.StatusCode != 400 || body["status"] != false {
+		t.Fatalf("expected ended meeting join to be rejected, got %d %+v", resp.StatusCode, body)
+	}
+	if env.rooms.activeRooms[roomID] {
+		t.Fatal("ended meeting must not create a new room")
 	}
 }
 

@@ -111,8 +111,9 @@ var HelperModule = fx.Module("helpers",
 )
 
 // wireCircularModels is a dedicated Invoke function for wiring circular model dependencies.
-func wireCircularModels(rm *models.RoomModel, bm *models.BreakoutRoomModel, analyticsModel *models.AnalyticsModel, artifactModel *models.ArtifactModel) {
+func wireCircularModels(rm *models.RoomModel, bm *models.BreakoutRoomModel, analyticsModel *models.AnalyticsModel, artifactModel *models.ArtifactModel, schedule *models.ProductScheduleModel) {
 	rm.SetBreakoutRoomModel(bm)
+	rm.SetProductScheduleModel(schedule)
 	analyticsModel.SetArtifactModel(artifactModel)
 }
 

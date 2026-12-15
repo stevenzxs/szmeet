@@ -51,6 +51,7 @@ type RoomModel struct {
 	analyticsModel  *AnalyticsModel
 	breakoutModel   *BreakoutRoomModel
 	insightsModel   *InsightsModel
+	productScheduleModel  *ProductScheduleModel
 }
 
 type updateRoomMetadataOpts struct {
@@ -99,6 +100,11 @@ func NewRoomModel(args RoomModelArgs) *RoomModel {
 // SetBreakoutRoomModel is an initializer to prevent circular dependency.
 func (m *RoomModel) SetBreakoutRoomModel(bm *BreakoutRoomModel) {
 	m.breakoutModel = bm
+}
+
+// SetProductScheduleModel wires scheduled-meeting lifecycle updates without a constructor cycle.
+func (m *RoomModel) SetProductScheduleModel(sm *ProductScheduleModel) {
+	m.productScheduleModel = sm
 }
 
 // performWithBackoff is a helper that executes a function with an exponential backoff retry strategy.

@@ -162,6 +162,11 @@ func (m *RoomModel) onAfterRoomEnded(p *onAfterRoomEndedParams) {
 	if _, err := m.ds.UpdateRoomStatus(&dbmodels.RoomInfo{RoomId: p.roomId, IsRunning: 0}); err != nil {
 		log.WithError(err).Error("DB error updating status")
 	}
+	if m.productScheduleModel != nil {
+		if err := m.productScheduleModel.MarkEnded(m.ctx, p.roomId); err != nil {
+			log.WithError(err).Error("Error marking scheduled meeting as ended")
+		}
+	}
 
 	// Send a stop signal to any active recorders for this room.
 	_ = m.recordingModel.DispatchRecorderTask(&plugnmeet.RecordingReq{
