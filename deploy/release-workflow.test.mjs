@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+test('release workflow is main-only, serialized and publishes server and recorder images', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/release-szmeet.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /refs\/heads\/main/);
+  assert.match(workflow, /cancel-in-progress:\s*false/);
+  assert.match(workflow, /server/);
+  assert.match(workflow, /recorder/);
+  assert.match(workflow, /linux\/amd64,linux\/arm64/);
+  assert.match(workflow, /digest/);
+  assert.match(workflow, /needs:.*build.*publish/);
+  assert.match(workflow, /gh release create/);
+  assert.match(workflow, /actions\/download-artifact@v4/);
+  assert.match(workflow, /dockerfile: \.\/deploy\/docker\/server\.Dockerfile/);
+  assert.match(workflow, /dockerfile: \.\/upstream\/plugnmeet-recorder\/docker-build\/Dockerfile/);
+  assert.match(workflow, /\$\{\{ github\.repository \}\}/);
+  assert.match(workflow, /IMAGES\.txt/);
+  assert.match(workflow, /release\/IMAGES\.txt/);
+  assert.match(workflow, /Published image references/);
+  assert.match(workflow, /--run-id=.*--report=/);
+  assert.match(workflow, /commit_sha: \$\{\{ steps\.allocate\.outputs\.commit_sha \}\}/);
+  assert.match(workflow, /commit_sha=\$SOURCE_SHA/);
+  assert.match(workflow, /git fetch origin "\$SOURCE_SHA"/);
+  assert.match(workflow, /git checkout --detach "\$SOURCE_SHA"/);
+  assert.match(workflow, /git diff --cached --quiet \|\| git commit/);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /echo "\$VERSION" > VERSION/);
+  assert.doesNotMatch(workflow, /force-with-lease|git push --force/);
+});

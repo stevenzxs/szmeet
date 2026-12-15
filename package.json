@@ -6,7 +6,8 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "test": "node --test scripts/*.test.mjs",
+    "test": "node --test scripts/*.test.mjs deploy/*.test.mjs",
+    "deploy:preflight": "node deploy/preflight.mjs deploy/production/compose.yaml",
     "verify:baseline": "node scripts/verify-upstream-baseline.mjs",
     "verify:builds": "node scripts/verify-builds.mjs --write-report",
     "dev:setup": "node scripts/setup-dev.mjs",

@@ -1,0 +1,84 @@
+services:
+  plugnmeet-api:
+    image: ${PNM_SERVER_IMAGE:?Set PNM_SERVER_IMAGE to a digest-pinned server image}
+    restart: unless-stopped
+    platform: ${PNM_PLATFORM:-linux/amd64}
+    ports:
+      - "${PNM_HTTP_PORT:-8080}:8080/tcp"
+    volumes:
+      - ${PNM_CONFIG:?Set PNM_CONFIG to an external server config file}:/config.yaml:ro
+      - pnm-log:/app/log
+      - pnm-upload:/app/upload
+      - pnm-recordings:/app/recording_files
+      - pnm-artifacts:/app/artifacts
+    command: ["plugnmeet-server", "--config", "/config.yaml"]
+    depends_on:
+      - db
+      - redis
+      - nats
+      - livekit
+
+  recorder:
+    image: ${PNM_RECORDER_IMAGE:?Set PNM_RECORDER_IMAGE to a digest-pinned recorder image}
+    restart: unless-stopped
+    platform: ${PNM_PLATFORM:-linux/amd64}
+    devices:
+      - /dev/snd:/dev/snd
+    group_add:
+      - "${AUDIO_GID:-29}"
+    volumes:
+      - ${PNM_RECORDER_CONFIG:?Set PNM_RECORDER_CONFIG to an external recorder config file}:/app/config.yaml:ro
+      - pnm-recordings:/recording_files
+    command: ["--config", "/app/config.yaml"]
+    depends_on:
+      - nats
+
+  db:
+    image: mariadb:12.3
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MARIADB_DATABASE:-plugnmeet}
+      MYSQL_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Set MARIADB_ROOT_PASSWORD in the external Compose env file}
+    volumes:
+      - pnm-db:/var/lib/mysql
+
+  redis:
+    image: redis:8.10
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379/tcp"
+    volumes:
+      - pnm-redis:/data
+
+  nats:
+    image: nats:2.15-alpine
+    restart: unless-stopped
+    command: ["-js", "-c", "/etc/nats/nats-server.conf"]
+    ports:
+      - "4222:4222/tcp"
+      - "8222:8222/tcp"
+    volumes:
+      - ${NATS_CONFIG:?Set NATS_CONFIG to an external config file}:/etc/nats/nats-server.conf:ro
+      - pnm-nats:/data/jetstream
+
+  livekit:
+    image: livekit/livekit-server:v1.14.0
+    restart: unless-stopped
+    command: ["--config", "/etc/livekit/livekit.yaml"]
+    volumes:
+      - ${LIVEKIT_CONFIG:?Set LIVEKIT_CONFIG to an external config file}:/etc/livekit/livekit.yaml:ro
+    depends_on:
+      - redis
+    ports:
+      - "7880:7880/tcp"
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+
+volumes:
+  pnm-log:
+  pnm-upload:
+  pnm-recordings:
+  pnm-artifacts:
+  pnm-db:
+  pnm-redis:
+  pnm-nats:

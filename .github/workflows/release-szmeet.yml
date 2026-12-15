@@ -1,0 +1,147 @@
+name: Release SZMeet
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-szmeet-main
+  cancel-in-progress: false
+
+jobs:
+  allocate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.allocate.outputs.version }}
+      commit_sha: ${{ steps.allocate.outputs.commit_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - id: allocate
+        env:
+          RUN_ID: ${{ github.run_id }}
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          ALLOCATION="$(node -e 'const l=require("./deploy/version-ledger.json"); const a=l.allocations.find((item) => item.runId === process.env.RUN_ID); process.stdout.write(a ? JSON.stringify(a) : "")')"
+          if [ -n "$ALLOCATION" ]; then
+            VERSION="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).version)' "$ALLOCATION")"
+            SOURCE_SHA="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).commitSha)' "$ALLOCATION")"
+            git fetch origin "$SOURCE_SHA"
+            git checkout --detach "$SOURCE_SHA"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "commit_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node deploy/version-ledger.mjs --ledger=deploy/version-ledger.json --run-id="$RUN_ID" --commit-sha="$EVENT_SHA" --report="$RUNNER_TEMP/version.json"
+          VERSION="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version)' "$RUNNER_TEMP/version.json")"
+          SOURCE_SHA="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).ledger.allocations.find((item) => item.runId === process.env.RUN_ID).commitSha)' "$RUNNER_TEMP/version.json")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "$VERSION" > VERSION
+          git add deploy/version-ledger.json VERSION
+          git diff --cached --quiet || git commit -m "chore(release): allocate SZMeet $VERSION for run $RUN_ID"
+          git push origin HEAD:main
+
+  build-publish:
+    needs: allocate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - component: server
+            context: .
+            dockerfile: ./deploy/docker/server.Dockerfile
+          - component: recorder
+            context: ./upstream/plugnmeet-recorder
+            dockerfile: ./upstream/plugnmeet-recorder/docker-build/Dockerfile
+    outputs:
+      server_digest: ${{ steps.digest-server.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.allocate.outputs.commit_sha }}
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/${{ matrix.component }}
+          tags: |
+            type=raw,value=${{ needs.allocate.outputs.version }}
+            type=raw,value=v${{ needs.allocate.outputs.version }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+      - id: digest-server
+        if: matrix.component == 'server'
+        run: echo "digest=${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
+      - name: Save component digest
+        env:
+          COMPONENT: ${{ matrix.component }}
+          IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.component }}
+          VERSION: ${{ needs.allocate.outputs.version }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "digest/$COMPONENT"
+          printf '%s=%s@%s\n' "$COMPONENT" "$IMAGE" "$DIGEST" > "digest/$COMPONENT/$COMPONENT-image.txt"
+          echo "- $COMPONENT: \\`$IMAGE@$DIGEST\\` (tags $VERSION and v$VERSION)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.component }}
+          path: digest/${{ matrix.component }}/${{ matrix.component }}-image.txt
+          if-no-files-found: error
+
+  release:
+    needs: [allocate, build-publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.allocate.outputs.commit_sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: release/digests
+          merge-multiple: true
+      - name: Create release metadata
+        env:
+          VERSION: ${{ needs.allocate.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          mkdir -p release
+          cp deploy/production/compose.yaml release/compose.yaml
+          cat release/digests/*-image.txt > release/IMAGES.txt
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## Published image references
+          $(cat release/IMAGES.txt)
+          EOF
+          cat > release/RELEASE.txt <<EOF
+          SZMeet $VERSION
+          Image references are listed in IMAGES.txt.
+          Platforms: linux/amd64, linux/arm64
+          Configure digest-pinned image references and external runtime config before deployment.
+          EOF
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.allocate.outputs.version }}
+        run: gh release create "v$VERSION" release/compose.yaml release/RELEASE.txt release/IMAGES.txt --title "SZMeet $VERSION" --generate-notes
