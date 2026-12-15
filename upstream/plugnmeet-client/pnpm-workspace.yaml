@@ -1,5 +1,5 @@
 allowBuilds:
-  esbuild: false
+  esbuild: true
   plugnmeet-protocol-js: true
 minimumReleaseAge: 0
 minimumReleaseAgeExclude:

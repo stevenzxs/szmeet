@@ -35,3 +35,17 @@ test('buildPlan invokes cmd shims through cmd.exe /c on Windows', async () => {
     }
   }
 });
+
+test('server Dockerfile copies pnpm workspace build approvals before install', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const dockerfile = await readFile(new URL('../deploy/docker/server.Dockerfile', import.meta.url), 'utf8');
+  const workspaceCopy = dockerfile.indexOf('COPY upstream/plugnmeet-client/pnpm-workspace.yaml ./');
+  const install = dockerfile.indexOf('RUN pnpm install --frozen-lockfile');
+
+  assert.notEqual(workspaceCopy, -1, 'pnpm workspace config must be included in the client build stage');
+  assert.ok(workspaceCopy < install, 'workspace config must be copied before dependency installation');
+
+  const workspaceConfig = await readFile(new URL('../upstream/plugnmeet-client/pnpm-workspace.yaml', import.meta.url), 'utf8');
+  assert.match(workspaceConfig, /^\s*esbuild:\s*true\s*$/m, 'esbuild install script must be approved for the Vite build');
+  assert.match(workspaceConfig, /^\s*plugnmeet-protocol-js:\s*true\s*$/m);
+});

@@ -2,6 +2,7 @@ FROM node:22-bookworm-slim AS client-build
 WORKDIR /client
 RUN corepack enable
 COPY upstream/plugnmeet-client/package.json upstream/plugnmeet-client/pnpm-lock.yaml ./
+COPY upstream/plugnmeet-client/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY upstream/plugnmeet-client/ ./
 RUN pnpm run build
