@@ -1,7 +1,9 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { store, useAppSelector } from '../../store';
+import { store, useAppDispatch, useAppSelector } from '../../store';
+import { setActiveSidePanel } from '../../store/slices/bottomIconsActivitySlice';
+import { PollsIconSVG } from '../../assets/Icons/PollsIconSVG';
 import { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
 import { useHybridLockForwarder } from '../../helpers/nativeBridge';
 import { getVisibleToolbarItems, ToolbarItemKey } from '../../helpers/toolbarConfig';
@@ -23,6 +25,7 @@ import ToolbarButton from './toolbarButton';
 
 const Footer = () => {
   const { t } = useTranslation();
+  const dispatch = useAppDispatch();
 
   const { isAdmin, isRecorder, features } = useMemo(() => {
     const { currentRoom, currentUser } = store.getState().session;
@@ -56,6 +59,9 @@ const Footer = () => {
   const isWhiteboardActive = useAppSelector(
     (state) => state.bottomIconsActivity.isActiveWhiteboard,
   );
+  const isPollsEnabled = useAppSelector(
+    (state) => !!state.session.currentRoom.metadata?.roomFeatures?.pollsFeatures?.isActive,
+  );
 
   // forwards lock-settings changes to the native host (hybrid mode only)
   useHybridLockForwarder();
@@ -70,6 +76,7 @@ const Footer = () => {
         return (
           <ToolbarButton
             key={key}
+            toolbarKey={key}
             label={t('productRoom.toolbar.mic')}
             active={isMicActive && !isMicMuted}
             danger={isMicActive && isMicMuted}
@@ -81,6 +88,7 @@ const Footer = () => {
         return (
           <ToolbarButton
             key={key}
+            toolbarKey={key}
             label={t('productRoom.toolbar.webcam')}
             active={isWebcamActive && !isWebcamMuted}
           >
@@ -91,6 +99,7 @@ const Footer = () => {
         return (
           <ToolbarButton
             key={key}
+            toolbarKey={key}
             label={t('productRoom.toolbar.screenshare')}
             active={isScreenSharing}
           >
@@ -103,6 +112,7 @@ const Footer = () => {
         return (
           <ToolbarButton
             key={key}
+            toolbarKey={key}
             label={t('productRoom.toolbar.participants', { total: participantsTotal })}
             active={activeRightPanel === 'PARTICIPANTS'}
           >
@@ -113,6 +123,7 @@ const Footer = () => {
         return (
           <ToolbarButton
             key={key}
+            toolbarKey={key}
             label={t('productRoom.toolbar.chat')}
             active={activeLeftPanel === 'CHAT'}
           >
@@ -125,6 +136,7 @@ const Footer = () => {
         return (
           <ToolbarButton
             key={key}
+            toolbarKey={key}
             label={t('productRoom.toolbar.whiteboard')}
             active={isWhiteboardActive}
           >
@@ -132,9 +144,22 @@ const Footer = () => {
           </ToolbarButton>
         );
       case 'polls':
+        if (!isPollsEnabled) {
+          return (
+            <ToolbarButton
+              key={key}
+              toolbarKey={key}
+              label={t('productRoom.toolbar.polls')}
+              icon={<PollsIconSVG classes="h-5 w-auto" />}
+              active={activeRightPanel === 'POLLS'}
+              onClick={() => dispatch(setActiveSidePanel('POLLS'))}
+            />
+          );
+        }
         return (
           <ToolbarButton
             key={key}
+            toolbarKey={key}
             label={t('productRoom.toolbar.polls')}
             active={activeRightPanel === 'POLLS'}
           >
@@ -145,7 +170,7 @@ const Footer = () => {
         return <MeetingMinutesButton key={key} />;
       case 'leave':
         return (
-          <ToolbarButton key={key} label={t('productRoom.toolbar.leave')} danger>
+          <ToolbarButton key={key} toolbarKey={key} label={t('productRoom.toolbar.leave')} danger>
             <EndMeetingButton />
           </ToolbarButton>
         );
@@ -163,7 +188,7 @@ const Footer = () => {
       <div className="footer-inner flex w-full max-w-full items-center justify-center gap-0.5 md:gap-1.5 overflow-x-auto">
         {visibleItems.map(renderItem)}
         <div className="mx-1 hidden h-9 w-px shrink-0 bg-Gray-200 dark:bg-Gray-700 md:block" />
-        <ToolbarButton label={t('footer.icons.menu')} className="hidden md:flex">
+        <ToolbarButton label={t('footer.icons.menu')} className="hidden md:flex" toolbarKey="more">
           <MenusIcon isAdmin={isAdmin} />
         </ToolbarButton>
         <div className="md:hidden">

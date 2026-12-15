@@ -101,6 +101,7 @@ const LayoutMenu = () => {
         <div className="relative">
           <MenuButton as="div">
             <ToolbarButton
+              toolbarKey="layout"
               label={t('productRoom.toolbar.layout')}
               icon={<LayoutIconSVG />}
               active={open || extendedStrip || (focusActiveSpeaker && !pinCamUserId)}

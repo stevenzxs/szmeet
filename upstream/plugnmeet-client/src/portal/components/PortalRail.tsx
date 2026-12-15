@@ -28,6 +28,7 @@ const PortalRail: React.FC<PortalRailProps> = ({ isAdmin, active = 'home' }) => 
             <a
               key={item.key}
               href={item.href}
+              aria-label={item.key === 'admin' ? '管理后台' : item.label}
               className={`flex w-14 flex-col items-center gap-1 rounded-xl py-2.5 text-xs transition ${
                 isActive
                   ? 'bg-[#E5F0FF] font-semibold text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]'

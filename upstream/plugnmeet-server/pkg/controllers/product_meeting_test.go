@@ -8,6 +8,49 @@ import (
 	"github.com/mynaparrot/plugnmeet-protocol/auth"
 )
 
+func TestProductScheduledHostStartsInactiveRoom(t *testing.T) {
+	env := newProductControllerTestApp(t)
+	app, rooms := env.app, env.rooms
+	_, c1 := doJSON(app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "sh@example.com"})
+	_, r1 := doJSON(app, "POST", "/api/v1/auth/register", "", map[string]any{
+		"username": "starthost", "password": "Password123!", "email": "sh@example.com", "email_code": c1["dev_code"],
+	})
+	hostTok := r1["token"].(string)
+	_, c2 := doJSON(app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "sg@example.com"})
+	_, r2 := doJSON(app, "POST", "/api/v1/auth/register", "", map[string]any{
+		"username": "startguest", "password": "Password123!", "email": "sg@example.com", "email_code": c2["dev_code"],
+	})
+	guestTok := r2["token"].(string)
+
+	start := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	resp, sch := doJSON(app, "POST", "/api/v1/meetings/schedule", hostTok, map[string]any{
+		"title": "未开始评审会", "start_time": start, "duration_minutes": 60, "password": "pw-123",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("schedule failed: %d %+v", resp.StatusCode, sch)
+	}
+	roomID := sch["meeting"].(map[string]any)["room_id"].(string)
+	hostKey := sch["host_key"].(string)
+
+	// Guest with valid password cannot start an inactive scheduled room.
+	if resp, _ := doJSON(app, "POST", "/api/v1/meetings/join", guestTok, map[string]any{"room_id": roomID, "password": "pw-123"}); resp.StatusCode != 404 {
+		t.Fatalf("expected 404 for guest joining inactive scheduled room, got %d", resp.StatusCode)
+	}
+	// Host key starts the room and grants admin.
+	resp, hostRes := doJSON(app, "POST", "/api/v1/meetings/join", hostTok, map[string]any{"room_id": roomID, "host_key": hostKey})
+	if resp.StatusCode != 200 {
+		t.Fatalf("host start scheduled room failed: %d %+v", resp.StatusCode, hostRes)
+	}
+	if !rooms.activeRooms[roomID] {
+		t.Fatal("expected host join to create the LiveKit room")
+	}
+	// Guest with password can now join as non-admin.
+	resp, guestRes := doJSON(app, "POST", "/api/v1/meetings/join", guestTok, map[string]any{"room_id": roomID, "password": "pw-123"})
+	if resp.StatusCode != 200 {
+		t.Fatalf("guest join after host start failed: %d %+v", resp.StatusCode, guestRes)
+	}
+}
+
 func TestProductJoinAuthPasswordHostKeyAndCancel(t *testing.T) {
 	env := newProductControllerTestApp(t)
 	app, appCfg, rooms := env.app, env.cfg, env.rooms

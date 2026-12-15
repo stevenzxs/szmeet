@@ -113,9 +113,11 @@ func (mc *ProductMeetingController) HandleJoinMeeting(c fiber.Ctx) error {
 	}
 
 	isHost := false
+	var scheduled *dbmodels.ScheduledMeeting
 	if mc.schedule != nil {
 		mtg, err := mc.schedule.GetByRoomID(c.RequestCtx(), roomID)
 		if err == nil {
+			scheduled = mtg
 			if mtg.Status == dbmodels.MeetingStatusCancelled {
 				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": models.ErrMeetingCancelled.Error()})
 			}
@@ -127,12 +129,21 @@ func (mc *ProductMeetingController) HandleJoinMeeting(c fiber.Ctx) error {
 			} else if !mc.schedule.VerifyPassword(mtg, req.Password) {
 				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": models.ErrMeetingPasswordRequired.Error()})
 			}
+			if mtg.HostUserID == user.ID {
+				isHost = true
+			}
 		}
 	}
 
 	active, _, _ := mc.rooms.IsRoomActive(&plugnmeet.IsRoomActiveReq{RoomId: roomID})
 	if active == nil || !active.GetIsActive() {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"status": false, "msg": "room is not active"})
+		// Only the host (via host key or owning account) can start a scheduled room.
+		if scheduled == nil || !isHost {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"status": false, "msg": "room is not active"})
+		}
+		if err := mc.createRoom(c.RequestCtx(), roomID, scheduled.Title); err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to start scheduled meeting"})
+		}
 	}
 	if mc.schedule != nil {
 		_ = mc.schedule.MarkStatus(c.RequestCtx(), roomID, dbmodels.MeetingStatusActive)
@@ -205,6 +216,24 @@ func truncateRunes(s string, max int) string {
 	return string(r[:max])
 }
 
+func (mc *ProductMeetingController) createRoom(ctx context.Context, roomID, title string) error {
+	_, err := mc.rooms.CreateRoom(ctx, &plugnmeet.CreateRoomReq{
+		RoomId: roomID,
+		Metadata: &plugnmeet.RoomMetadata{
+			RoomTitle:   title,
+			IsRecording: false,
+			RoomFeatures: &plugnmeet.RoomCreateFeatures{
+				AllowWebcams:            true,
+				AllowScreenShare:        true,
+				AllowViewOtherWebcams:   true,
+				AllowViewOtherUsersList: true,
+				RoomDuration:            new(uint64(0)),
+			},
+		},
+	})
+	return err
+}
+
 func (mc *ProductMeetingController) allocateRoomID(ctx context.Context, title string) (string, error) {
 	for attempt := 0; attempt < 5; attempt++ {
 		roomID := newProductRoomID()
@@ -212,21 +241,7 @@ func (mc *ProductMeetingController) allocateRoomID(ctx context.Context, title st
 		if active != nil && active.GetIsActive() {
 			continue
 		}
-		reqRoom := &plugnmeet.CreateRoomReq{
-			RoomId: roomID,
-			Metadata: &plugnmeet.RoomMetadata{
-				RoomTitle:   title,
-				IsRecording: false,
-				RoomFeatures: &plugnmeet.RoomCreateFeatures{
-					AllowWebcams:            true,
-					AllowScreenShare:        true,
-					AllowViewOtherWebcams:   true,
-					AllowViewOtherUsersList: true,
-					RoomDuration:            new(uint64(0)),
-				},
-			},
-		}
-		if _, err := mc.rooms.CreateRoom(ctx, reqRoom); err != nil {
+		if err := mc.createRoom(ctx, roomID, title); err != nil {
 			return "", err
 		}
 		return roomID, nil

@@ -49,6 +49,14 @@ func (s *DatabaseService) AutoMigrate() error {
 		log.WithError(err).Error("Failed to migrate database")
 		return err
 	}
+	// Upstream install.sql creates tables with utf8mb4_unicode_ci, whereas newer
+	// MariaDB servers default to utf8mb4_uca1400_ai_ci. Align product tables so
+	// cross-table joins on room_id never fail with Error 1267 (illegal mix of collations).
+	if s.db.Dialector.Name() == "mysql" {
+		if err := s.alignProductTableCollations(log); err != nil {
+			return err
+		}
+	}
 	var userCount int64
 	if err := s.db.Model(&dbmodels.ProductUser{}).Count(&userCount).Error; err != nil {
 		return err
@@ -59,6 +67,35 @@ func (s *DatabaseService) AutoMigrate() error {
 	}).Error; err != nil {
 		log.WithError(err).Error("Failed to seed system_state singleton")
 		return err
+	}
+	return nil
+}
+
+func (s *DatabaseService) alignProductTableCollations(log *logrus.Entry) error {
+	tables := []string{
+		(&dbmodels.ProductUser{}).TableName(),
+		(&dbmodels.SystemState{}).TableName(),
+		(&dbmodels.EmailVerificationCode{}).TableName(),
+		(&dbmodels.ScheduledMeeting{}).TableName(),
+	}
+	for _, table := range tables {
+		var collation string
+		err := s.db.Raw(
+			"SELECT TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
+			table,
+		).Scan(&collation).Error
+		if err != nil {
+			return err
+		}
+		if collation == "" || collation == "utf8mb4_unicode_ci" {
+			continue
+		}
+		log.WithFields(logrus.Fields{"table": table, "from": collation}).Info("Aligning table collation to utf8mb4_unicode_ci")
+		if err := s.db.Exec(
+			"ALTER TABLE `" + table + "` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
+		).Error; err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -15,6 +15,7 @@
     "dev:down": "docker compose -f deploy/dev/compose.yaml down",
     "smoke:meeting": "node scripts/smoke-meeting.mjs",
     "smoke:auth": "node scripts/smoke-auth-meeting.mjs",
-    "smoke:portal": "node scripts/smoke-portal.mjs"
+    "smoke:portal": "node scripts/smoke-portal.mjs",
+    "smoke:ui": "node scripts/smoke-meetings-ui.mjs"
   }
 }

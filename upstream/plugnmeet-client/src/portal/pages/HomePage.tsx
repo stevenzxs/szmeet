@@ -133,7 +133,10 @@ const HomePage: React.FC = () => {
           <div className="mt-8 grid grid-cols-2 gap-x-6 gap-y-6">
             {quickActions.map((a) => (
               <button key={a.label} type="button" onClick={a.onClick} disabled={a.loading} className="group flex flex-col items-center gap-2.5">
-                <span className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#1478F0] text-3xl font-bold text-white shadow-sm transition group-hover:-translate-y-0.5 group-hover:shadow-md dark:bg-[#3B8DFF]">
+                <span
+                  aria-hidden="true"
+                  className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#1478F0] text-3xl font-bold text-white shadow-sm transition group-hover:-translate-y-0.5 group-hover:shadow-md dark:bg-[#3B8DFF]"
+                >
                   {a.loading ? '…' : a.icon}
                 </span>
                 <span className="text-sm font-medium text-slate-800 dark:text-slate-200">{a.label}</span>

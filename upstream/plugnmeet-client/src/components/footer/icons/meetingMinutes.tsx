@@ -42,6 +42,7 @@ const MeetingMinutesButton = () => {
 
   return (
     <ToolbarButton
+      toolbarKey="minutes"
       label={t('productRoom.toolbar.minutes')}
       icon={<MeetingMinutesIconSVG />}
       active={isActive}

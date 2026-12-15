@@ -29,6 +29,7 @@ const InviteButton = () => {
   return (
     <>
       <ToolbarButton
+        toolbarKey="invite"
         label={t('productRoom.toolbar.invite')}
         icon={<InviteIconSVG />}
         active={open}
