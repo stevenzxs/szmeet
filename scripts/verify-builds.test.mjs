@@ -59,4 +59,5 @@ test('server runtime entrypoint selects the Speech SDK library directory for the
   assert.match(dockerfile, /COPY upstream\/plugnmeet-server\/docker-build\/docker-entrypoint\.sh \/usr\/local\/bin\//);
   assert.match(entrypoint, /"amd64"\) SPEECHSDK_ARCH_DIR="x64"/);
   assert.match(entrypoint, /export LD_LIBRARY_PATH="\/opt\/speechsdk\/lib\/\$\{SPEECHSDK_ARCH_DIR\}:/);
+  assert.match(dockerfile, /chmod \+x \/usr\/local\/bin\/docker-entrypoint\.sh/);
 });

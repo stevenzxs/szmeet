@@ -27,6 +27,7 @@ COPY --from=server-build /go/src/app/plugnmeet-server /usr/bin/plugnmeet-server
 COPY --from=server-build /usr/local/bin/mutool /usr/bin/mutool
 COPY --from=server-build /opt/speechsdk /opt/speechsdk
 COPY upstream/plugnmeet-server/docker-build/docker-entrypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 COPY --from=client-build /client/dist /app/client/dist
 ARG TARGETARCH
 ENV SPEECHSDK_ROOT=/opt/speechsdk
