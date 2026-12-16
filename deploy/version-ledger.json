@@ -1,5 +1,5 @@
 {
-  "currentVersion": "0.3.3",
+  "currentVersion": "0.3.4",
   "allocations": [
     {
       "runId": "49517951800",
@@ -15,6 +15,11 @@
       "runId": "49522385499",
       "version": "0.3.3",
       "commitSha": "8ae06a1c881f3770825e6a8d4c55a73e07b725b2"
+    },
+    {
+      "runId": "49697963983",
+      "version": "0.3.4",
+      "commitSha": "ff9652b3dcda58b473497dbc08f9015cb74e3304"
     }
   ]
 }
