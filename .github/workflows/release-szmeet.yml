@@ -92,6 +92,15 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      - name: Verify client config and portal assets in server image
+        if: matrix.component == 'server'
+        run: |
+          docker pull "ghcr.io/${{ github.repository }}/server:${{ needs.allocate.outputs.version }}"
+          docker run --rm --entrypoint sh "ghcr.io/${{ github.repository }}/server:${{ needs.allocate.outputs.version }}" -ec '
+            test -s /app/client/dist/assets/config.js
+            test -s /app/client/dist/portal.html
+            grep -q "serverUrl: .http://localhost:8080." /app/client/dist/assets/config.js
+          '
       - id: digest-server
         if: matrix.component == 'server'
         run: echo "digest=${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"

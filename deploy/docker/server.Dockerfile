@@ -5,7 +5,7 @@ COPY upstream/plugnmeet-client/package.json upstream/plugnmeet-client/pnpm-lock.
 COPY upstream/plugnmeet-client/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY upstream/plugnmeet-client/ ./
-RUN pnpm run build
+RUN pnpm run build && cp dist/assets/config_sample.js dist/assets/config.js
 
 FROM mynaparrot/plugnmeet-server:base@sha256:0ba248499ebf4c1a8eb2a531d9529af2ff2346b09bc6cab643d16ead9d3fb3cf AS server-build
 ARG TARGETARCH

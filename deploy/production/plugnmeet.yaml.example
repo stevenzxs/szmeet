@@ -1,0 +1,133 @@
+client:
+  port: 8080
+  debug: false
+  path: "./client/dist"
+  api_key: "${PNM_API_KEY}"
+  secret: "${PNM_API_SECRET}"
+  token_validity: 10m
+  webhook_conf:
+    enable: false
+    url: ""
+    enable_for_per_meeting: false
+  prometheus:
+    enable: false
+    metrics_path: "/metrics"
+    username: ""
+    password: ""
+  copyright_conf:
+    allow_override: false
+    display: true
+    text: 'Powered by <a href="https://www.plugnmeet.org" target="_blank">plugNmeet</a>'
+  bbb_join_host: "https://szmeet.example.com"
+  auto_client_download:
+    enabled: true
+    server_url: "https://szmeet.example.com"
+    # Pin to the client release matching the server; empty selects latest.
+    from_release: ""
+
+room_default_settings:
+  max_duration: 0
+  max_participants: 0
+  max_num_breakout_rooms: 6
+  max_preloaded_wb_file_size: 5mb
+
+log_settings:
+  log_file: "./log/plugNmeet.log"
+  maxsize: 20
+  maxbackups: 4
+  maxage: 2
+  log_level: "info"
+
+livekit_info:
+  # Public WSS/HTTPS hostname served by the LiveKit reverse proxy.
+  host: "https://livekit.example.com"
+  api_key: "${LIVEKIT_API_KEY}"
+  secret: "${LIVEKIT_SECRET}"
+
+livekit_sip_info:
+  enabled: false
+  trunk_name: "pnm-inbound-trunk"
+  phone_numbers: []
+
+redis_info:
+  host: redis:6379
+  username: ""
+  password: ""
+  db: 0
+  default_ttl: 24h
+
+database_info:
+  driver_name: mysql
+  host: db
+  port: 3306
+  username: "root"
+  password: "${MARIADB_ROOT_PASSWORD}"
+  db: "plugnmeet"
+  prefix: "pnm_"
+  charset: "utf8mb4"
+  loc: "UTC"
+  conn_max_lifetime: 4m
+  max_open_conns: 10
+
+nats_info:
+  nats_urls:
+    - "nats://nats:4222"
+  nats_ws_urls:
+    - "wss://szmeet.example.com/ws"
+  account: PNM
+  nkey: "${NATS_USER_SEED}"
+  auth_callout_issuer_private: "${NATS_CALLOUT_ISSUER_PRIVATE}"
+  auth_callout_xkey_private: "${NATS_CALLOUT_XKEY_PRIVATE}"
+  num_replicas: 1
+  room_stream_name: "pnm-room-stream"
+  default_ttl: 24h
+  subjects:
+    system_api_worker: "sysApiWorker"
+    system_js_worker: "sysJsWorker"
+    system_core_worker: "sysCoreWorker"
+    system_public: "sysPublic"
+    system_private: "sysPrivate"
+    chat: "chat"
+    whiteboard: "whiteboard"
+    data_channel: "dataChannel"
+  recorder:
+    recorder_channel: "recorderChannel"
+    recorder_info_kv: "pnm-recorderInfo"
+    transcoding_jobs_subject: "pnm-RecorderTranscoderJobs"
+
+upload_file_settings:
+  path: "./upload"
+  max_size: 50
+  max_size_whiteboard_file: 30
+  keep_forever: false
+  allowed_types: ["jpg", "png", "jpeg", "svg", "pdf", "docx", "txt", "xlsx", "pptx", "zip", "mp4", "webm", "mp3"]
+
+recorder_info:
+  recording_files_path: "./recording_files"
+  token_validity: 30m
+  ping_timeout: 8s
+  enable_del_recording_backup: true
+  del_recording_backup_path: "./recording_files/del_backup"
+  del_recording_backup_duration: 72h
+
+analytics_settings:
+  enabled: true
+
+artifacts_settings:
+  storage_path: "./artifacts"
+  token_validity: 10m
+  enable_del_artifacts_backup: true
+  del_artifacts_backup_path: "./artifacts/trash"
+  del_artifacts_backup_duration: 72h
+
+insights:
+  enabled: false
+
+product_auth:
+  jwt_secret: "${PNM_PRODUCT_JWT_SECRET}"
+  jwt_ttl: 12h
+  email:
+    provider: "log"
+    return_dev_code: false
+    from_address: "noreply@example.com"
+    from_name: "SZMeet"

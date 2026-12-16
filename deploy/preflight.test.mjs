@@ -137,3 +137,10 @@ test('digest validation rejects mutable tags', async () => {
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((error) => error.includes('sha256')));
 });
+
+test('the deployed client config and externally advertised LiveKit host use public HTTPS origins', async () => {
+  const config = await readFile(new URL('./production/plugnmeet.yaml.example', import.meta.url), 'utf8');
+  assert.match(config, /auto_client_download:\s*\n\s+enabled: true\s*\n\s+server_url: "https:\/\/szmeet\.example\.com"/);
+  assert.match(config, /livekit_info:[\s\S]*?host: "https:\/\/livekit\.example\.com"/);
+  assert.doesNotMatch(config, /host\.docker\.internal|http:\/\/localhost:8080|http:\/\/livekit:7880/);
+});
