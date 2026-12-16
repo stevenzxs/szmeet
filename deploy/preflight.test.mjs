@@ -14,7 +14,7 @@ test('preflight accepts digest-pinned images and external runtime inputs', async
     image: 'ghcr.io/example/server@sha256:' + 'a'.repeat(64),
     recorderImage: 'ghcr.io/example/recorder@sha256:' + 'b'.repeat(64),
     composeFile: new URL('./production/compose.yaml', import.meta.url).pathname,
-    requiredEnv: Object.fromEntries(['PNM_CONFIG','PNM_RECORDER_CONFIG','NATS_CONFIG','LIVEKIT_CONFIG','MARIADB_ROOT_PASSWORD'].map((name) => [name, name === 'MARIADB_ROOT_PASSWORD' ? 'secret' : '/external/' + name])),
+    requiredEnv: Object.fromEntries(['PNM_CONFIG','PNM_CLIENT_CONFIG','PNM_RECORDER_CONFIG','NATS_CONFIG','LIVEKIT_CONFIG','MARIADB_ROOT_PASSWORD'].map((name) => [name, name === 'MARIADB_ROOT_PASSWORD' ? 'secret' : '/external/' + name])),
     compose,
   });
   assert.equal(result.ok, true);
@@ -55,6 +55,29 @@ test('preflight rejects missing required runtime inputs', async () => {
   assert.ok(result.errors.some((error) => error.includes('runtime')));
 });
 
+test('production Compose requires a read-only external client config.js mount', async () => {
+  const compose = await composeForValidation();
+  assert.match(compose, /\$\{PNM_CLIENT_CONFIG:\?Set PNM_CLIENT_CONFIG to an external client config\.js file\}:\/app\/client\/dist\/assets\/config\.js:ro/);
+});
+
+test('preflight rejects omitted or empty client config path', async () => {
+  const compose = await composeForValidation();
+  for (const requiredEnv of [
+    { PNM_CONFIG: '/etc/server.yaml', MARIADB_ROOT_PASSWORD: 'secret' },
+    { PNM_CONFIG: '/etc/server.yaml', PNM_CLIENT_CONFIG: '', MARIADB_ROOT_PASSWORD: 'secret' },
+  ]) {
+    const result = validateDeploymentConfig({
+      image: 'ghcr.io/example/server@sha256:' + 'a'.repeat(64),
+      recorderImage: 'ghcr.io/example/recorder@sha256:' + 'b'.repeat(64),
+      composeFile: 'deploy/production/compose.yaml',
+      requiredEnv,
+      compose,
+    });
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some((error) => error.includes('runtime')));
+  }
+});
+
 test('preflight CLI fails closed when digest and required configuration are absent', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'szmeet-preflight-'));
   const compose = path.join(dir, 'compose.yaml');
@@ -79,7 +102,7 @@ test('preflight validates external Compose env file secret interpolation', async
     recorderImage: 'ghcr.io/example/recorder@sha256:' + 'b'.repeat(64),
     composeFile: 'deploy/production/compose.yaml',
     requiredEnv: {
-      PNM_CONFIG: '/etc/config.yaml', PNM_RECORDER_CONFIG: '/etc/recorder.yaml',
+      PNM_CONFIG: '/etc/config.yaml', PNM_CLIENT_CONFIG: '/etc/client-config.js', PNM_RECORDER_CONFIG: '/etc/recorder.yaml',
       NATS_CONFIG: '/etc/nats.conf', LIVEKIT_CONFIG: '/etc/livekit.yaml', MARIADB_ROOT_PASSWORD: 'secret-from-external-env',
     },
     compose,
@@ -94,6 +117,7 @@ test('preflight CLI succeeds when all required paths and secret are supplied ext
     PNM_SERVER_IMAGE: `ghcr.io/example/server@sha256:${'a'.repeat(64)}`,
     PNM_RECORDER_IMAGE: `ghcr.io/example/recorder@sha256:${'b'.repeat(64)}`,
     PNM_CONFIG: 'deploy/production/.env.example',
+    PNM_CLIENT_CONFIG: 'deploy/production/.env.example',
     PNM_RECORDER_CONFIG: 'deploy/production/.env.example',
     NATS_CONFIG: 'deploy/production/.env.example',
     LIVEKIT_CONFIG: 'deploy/production/.env.example',
@@ -115,6 +139,7 @@ test('preflight failure does not echo externally supplied database secret', () =
       PNM_SERVER_IMAGE: 'ghcr.io/example/server:latest',
       PNM_RECORDER_IMAGE: 'ghcr.io/example/recorder:latest',
       PNM_CONFIG: 'deploy/production/.env.example',
+      PNM_CLIENT_CONFIG: 'deploy/production/.env.example',
       PNM_RECORDER_CONFIG: 'deploy/production/.env.example',
       NATS_CONFIG: 'deploy/production/.env.example',
       LIVEKIT_CONFIG: 'deploy/production/.env.example',
@@ -131,7 +156,7 @@ test('digest validation rejects mutable tags', async () => {
     image: 'ghcr.io/OWNER/REPOSITORY/server:latest',
     recorderImage: 'ghcr.io/OWNER/REPOSITORY/recorder:latest',
     composeFile: 'deploy/production/compose.yaml',
-    requiredEnv: { PNM_CONFIG: '/config', MARIADB_ROOT_PASSWORD: 'secret' },
+    requiredEnv: { PNM_CONFIG: '/config', PNM_CLIENT_CONFIG: '/client-config.js', MARIADB_ROOT_PASSWORD: 'secret' },
     compose,
   });
   assert.equal(result.ok, false);

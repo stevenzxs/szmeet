@@ -7,6 +7,7 @@ services:
       - "${PNM_HTTP_PORT:-8080}:8080/tcp"
     volumes:
       - ${PNM_CONFIG:?Set PNM_CONFIG to an external server config file}:/config.yaml:ro
+      - ${PNM_CLIENT_CONFIG:?Set PNM_CLIENT_CONFIG to an external client config.js file}:/app/client/dist/assets/config.js:ro
       - pnm-log:/app/log
       - pnm-upload:/app/upload
       - pnm-recordings:/app/recording_files
