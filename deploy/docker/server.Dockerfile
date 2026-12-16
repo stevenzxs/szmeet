@@ -29,7 +29,7 @@ COPY --from=server-build /opt/speechsdk /opt/speechsdk
 COPY upstream/plugnmeet-server/docker-build/docker-entrypoint.sh /usr/local/bin/
 COPY --from=client-build /client/dist /app/client/dist
 ARG TARGETARCH
-ENV SPEECHSDK_ROOT=/opt/speechsdk LD_LIBRARY_PATH=/opt/speechsdk/lib/${TARGETARCH}
+ENV SPEECHSDK_ROOT=/opt/speechsdk
 WORKDIR /app
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["plugnmeet-server"]

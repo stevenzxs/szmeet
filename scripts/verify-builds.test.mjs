@@ -49,3 +49,14 @@ test('server Dockerfile copies pnpm workspace build approvals before install', a
   assert.match(workspaceConfig, /^\s*esbuild:\s*true\s*$/m, 'esbuild install script must be approved for the Vite build');
   assert.match(workspaceConfig, /^\s*plugnmeet-protocol-js:\s*true\s*$/m);
 });
+
+test('server runtime entrypoint selects the Speech SDK library directory for the container architecture', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const dockerfile = await readFile(new URL('../deploy/docker/server.Dockerfile', import.meta.url), 'utf8');
+  const entrypoint = await readFile(new URL('../upstream/plugnmeet-server/docker-build/docker-entrypoint.sh', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(dockerfile, /LD_LIBRARY_PATH=\/opt\/speechsdk\/lib\/\$\{TARGETARCH\}/);
+  assert.match(dockerfile, /COPY upstream\/plugnmeet-server\/docker-build\/docker-entrypoint\.sh \/usr\/local\/bin\//);
+  assert.match(entrypoint, /"amd64"\) SPEECHSDK_ARCH_DIR="x64"/);
+  assert.match(entrypoint, /export LD_LIBRARY_PATH="\/opt\/speechsdk\/lib\/\$\{SPEECHSDK_ARCH_DIR\}:/);
+});
