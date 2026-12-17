@@ -1,14 +1,13 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { apiRequest, clearSessionToken, getSessionToken } from './api';
 import { applyPortalTheme, getPortalTheme } from './theme';
-import { getPortalRoute } from './route';
+import { getManagerSection, getPortalRoute } from './route';
+import { getProtectedRouteView } from './protectedRoute';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
-const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
-const AdminScheduledPage = lazy(() => import('./pages/AdminScheduledPage'));
-const AdminHistoryPage = lazy(() => import('./pages/AdminHistoryPage'));
+const AdminManagerPage = lazy(() => import('./pages/AdminManagerPage'));
 
 const PortalApp: React.FC = () => {
   const [location, setLocation] = useState(() => getPortalRoute(window.location.hash));
@@ -59,12 +58,19 @@ const PortalApp: React.FC = () => {
     return <div className="p-10 text-center text-sm text-slate-500">加载中…</div>;
   }
   if (route === '/register') return <RegisterPage />;
-  if (!location.isRoot && (route === '/login' || !getSessionToken())) return <LoginPage />;
+  if (route === '/login') return <LoginPage />;
+  if (getProtectedRouteView(location.isRoot, Boolean(getSessionToken())) === 'checking') {
+    return (
+      <div className="p-10 text-center text-sm text-slate-500" role="status">
+        正在验证登录状态…
+      </div>
+    );
+  }
 
   const renderPage = () => {
-    if (route.startsWith('/admin/users')) return <AdminUsersPage />;
-    if (route.startsWith('/admin/scheduled')) return <AdminScheduledPage />;
-    if (route.startsWith('/admin/history')) return <AdminHistoryPage />;
+    if (route === '/manager') {
+      return <AdminManagerPage initialSection={getManagerSection(window.location.hash)} />;
+    }
     return <HomePage />;
   };
 

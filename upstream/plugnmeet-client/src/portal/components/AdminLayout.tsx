@@ -1,26 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { apiRequest, PortalUser } from '../api';
+import React, { useState } from 'react';
 import { logoutToLogin } from '../PortalApp';
 import { Brand, ThemeToggle } from '../ui';
 
-export function useAdminUser(): PortalUser | null {
-  const [me, setMe] = useState<PortalUser | null>(null);
-  useEffect(() => {
-    apiRequest<{ user: PortalUser }>('/api/v1/auth/me', { auth: true })
-      .then((res) => {
-        if (res.user.role !== 'admin') {
-          window.location.hash = '#/home';
-          return;
-        }
-        setMe(res.user);
-      })
-      .catch(() => {});
-  }, []);
-  return me;
-}
-
 interface AdminLayoutProps {
   active: 'users' | 'scheduled' | 'history';
+  onSectionChange: (section: 'users' | 'scheduled' | 'history') => void;
   title: string;
   subtitle: string;
   actions?: React.ReactNode;
@@ -29,6 +13,7 @@ interface AdminLayoutProps {
 
 const AdminLayout: React.FC<AdminLayoutProps> = ({
   active,
+  onSectionChange,
   title,
   subtitle,
   actions,
@@ -36,51 +21,58 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
 }) => {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const navItems = [
-    { key: 'users', label: '用户管理', href: '#/admin/users' },
-    { key: 'scheduled', label: '会议预定', href: '#/admin/scheduled' },
-    { key: 'history', label: '会议历史', href: '#/admin/history' },
+    { key: 'users', label: '用户管理' },
+    { key: 'scheduled', label: '会议预定' },
+    { key: 'history', label: '会议历史' },
   ];
   return (
-    <div className="flex min-h-screen bg-[#F4F7FB] dark:bg-[#171A20]">
+    <div
+      data-admin-shell
+      className="flex h-dvh flex-col overflow-hidden bg-[#F4F7FB] dark:bg-[#171A20] md:flex-row"
+    >
       <div
         role="complementary"
-        className="flex w-56 shrink-0 flex-col border-r border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-[#1D2129]"
+        data-admin-sidebar
+        className="flex w-full shrink-0 flex-col border-b border-slate-200/80 bg-white p-4 dark:border-slate-800 dark:bg-[#1D2129] md:h-full md:w-[220px] md:border-b-0 md:border-r md:p-6"
       >
-        <div className="mb-6">
+        <div className="mb-3 md:mb-6">
           <Brand subtitle="管理后台" />
         </div>
-        <nav className="flex flex-1 flex-col gap-2">
+        <nav className="flex flex-row gap-2 overflow-x-auto md:flex-1 md:flex-col">
           {navItems.map((item) => (
-            <a
+            <button
+              type="button"
               key={item.key}
-              href={item.href}
+              onClick={() => onSectionChange(item.key as 'users' | 'scheduled' | 'history')}
               aria-current={active === item.key ? 'page' : undefined}
-              className={`rounded-lg px-3.5 py-2.5 text-sm transition ${
+              className={`shrink-0 rounded-lg px-3.5 py-2.5 text-left text-sm transition md:shrink ${
                 active === item.key
                   ? 'bg-[#E5F0FF] font-semibold text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]'
                   : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
               {item.label}
-            </a>
+            </button>
           ))}
         </nav>
-        <div className="mt-auto flex flex-col gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-          <ThemeToggle />
+        <div className="mt-3 flex flex-row gap-2 border-t border-slate-100 pt-3 dark:border-slate-800 md:mt-auto md:flex-col md:pt-4">
+          <div className="flex-1 md:flex-none">
+            <ThemeToggle />
+          </div>
           <button
             type="button"
             onClick={() => setShowLogoutConfirm(true)}
-            className="h-10 rounded-lg px-3.5 text-left text-sm text-slate-600 transition hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="h-10 rounded-lg px-3.5 text-left text-sm text-slate-600 transition hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800 md:w-full"
           >
             退出登录
           </button>
         </div>
       </div>
 
-      <main className="min-w-0 flex-1 p-8">
+      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 md:h-full md:p-9">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{title}</h1>
+            <h1 className="text-[28px] font-bold text-slate-900 dark:text-slate-100">{title}</h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>
           </div>
         </div>
