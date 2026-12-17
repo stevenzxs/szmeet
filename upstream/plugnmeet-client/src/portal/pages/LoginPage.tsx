@@ -33,17 +33,20 @@ const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F4F7FB] px-4 py-8 dark:bg-[#171A20]">
-      <header className="mx-auto flex max-w-6xl items-center justify-between">
-        <Brand subtitle="让每一次沟通，都更清晰、更高效" />
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between">
+        <Brand />
         <ThemeToggle />
       </header>
-      <main className="mx-auto flex max-w-md flex-col justify-center py-16">
+      <main className="mx-auto flex w-full flex-col items-center py-10 sm:py-14">
+        <h1 className="mb-7 text-center text-2xl font-bold text-slate-900 dark:text-slate-100 sm:text-[28px]">
+          让每一次沟通，都更清晰、更高效
+        </h1>
         <form
           onSubmit={onSubmit}
-          className="flex flex-col gap-5 rounded-2xl border border-slate-100 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-[#22262E]"
+          className="flex w-full max-w-[520px] flex-col gap-5 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#22262E] sm:p-9"
         >
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">登录</h1>
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">登录</h2>
             <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">登录会聚会议，开始或加入视频会议</p>
           </div>
           <ErrorBanner message={error} />
@@ -52,7 +55,7 @@ const LoginPage: React.FC = () => {
             label="账户"
             required
             autoComplete="username"
-            placeholder="输入账户名"
+            placeholder="输入账户名或邮箱"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
           />
@@ -90,10 +93,13 @@ const LoginPage: React.FC = () => {
           <p className="text-center text-sm text-slate-500 dark:text-slate-400">
             还没有账户？{' '}
             <a href="#/register" className="font-medium text-[#1478F0] hover:underline dark:text-[#3B8DFF]">
-              邮箱验证码注册
+              注册
             </a>
           </p>
         </form>
+        <p className="mt-7 text-center text-xs text-slate-500 dark:text-slate-400">
+          登录卡片沿用参考布局 · 蓝色品牌视觉 · 支持浅色 / 深色
+        </p>
       </main>
     </div>
   );

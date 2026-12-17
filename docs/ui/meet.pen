@@ -262,7 +262,7 @@
                   "id": "f3rcIz",
                   "name": "注册链接 light",
                   "fill": "$t-primary",
-                  "content": "邮箱验证码注册",
+                  "content": "注册",
                   "fontFamily": "Geist",
                   "fontSize": 13,
                   "fontWeight": "bold"
@@ -544,7 +544,7 @@
                   "id": "mFFpF",
                   "name": "注册链接 dark",
                   "fill": "$t-primary",
-                  "content": "邮箱验证码注册",
+                  "content": "注册",
                   "fontFamily": "Geist",
                   "fontSize": 13,
                   "fontWeight": "bold"
@@ -587,7 +587,6 @@
           "height": "fill_container",
           "fill": "$t-surface",
           "layout": "vertical",
-          "gap": 28,
           "padding": 18,
           "justifyContent": "space_between",
           "alignItems": "center",
@@ -618,7 +617,10 @@
             {
               "type": "frame",
               "id": "lLTRI",
+              "x": 23.5,
+              "y": 86.16666666666667,
               "name": "会议导航 light",
+              "enabled": false,
               "fill": "$t-primary-soft",
               "cornerRadius": 8,
               "layout": "vertical",
@@ -651,7 +653,10 @@
             {
               "type": "frame",
               "id": "TqYmY",
+              "x": 23.5,
+              "y": 171.33333333333334,
               "name": "历史导航 light",
+              "enabled": false,
               "fill": "$t-surface",
               "cornerRadius": 8,
               "layout": "vertical",
@@ -684,7 +689,10 @@
             {
               "type": "frame",
               "id": "XrmBh",
+              "x": 23.5,
+              "y": 256.5,
               "name": "纪要导航 light",
+              "enabled": false,
               "fill": "$t-surface",
               "cornerRadius": 8,
               "layout": "vertical",
@@ -717,7 +725,10 @@
             {
               "type": "frame",
               "id": "U5mTl",
+              "x": 23.5,
+              "y": 341.6666666666667,
               "name": "后台导航 light",
+              "enabled": false,
               "fill": "$t-surface",
               "cornerRadius": 8,
               "layout": "vertical",
@@ -752,15 +763,15 @@
               "id": "smifu",
               "name": "导航弹性空间 light",
               "width": 40,
-              "height": 370
+              "height": "fill_container"
             },
             {
               "type": "frame",
               "id": "fmT9x",
               "name": "主题切换 light",
               "layout": "vertical",
-              "gap": 6,
-              "padding": 8,
+              "gap": 2,
+              "padding": 6,
               "alignItems": "center",
               "children": [
                 {
@@ -768,7 +779,7 @@
                   "id": "SGyqP",
                   "name": "主题图标 light",
                   "fill": "$t-muted",
-                  "content": "☾",
+                  "content": "☀",
                   "fontFamily": "Geist",
                   "fontSize": 18,
                   "fontWeight": "normal"
@@ -778,9 +789,41 @@
                   "id": "l4XANq",
                   "name": "主题切换字 light",
                   "fill": "$t-muted",
-                  "content": "主题",
+                  "content": "浅色",
                   "fontFamily": "Geist",
                   "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "R0Zj1",
+              "name": "退出登录入口 light",
+              "fill": "$t-surface",
+              "layout": "vertical",
+              "gap": 2,
+              "padding": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "p7KXP",
+                  "name": "登出图标 light",
+                  "fill": "$t-danger",
+                  "content": "↪",
+                  "fontFamily": "Geist",
+                  "fontSize": 18,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "z5LQJq",
+                  "name": "登出文字 light",
+                  "fill": "$t-muted",
+                  "content": "登出",
+                  "fontFamily": "Geist",
+                  "fontSize": 11,
                   "fontWeight": "normal"
                 }
               ]
@@ -791,7 +834,7 @@
           "type": "frame",
           "id": "O7PQII",
           "name": "会议操作区 light",
-          "width": 600,
+          "width": 520,
           "height": "fill_container",
           "fill": "$t-surface",
           "layout": "vertical",
@@ -803,7 +846,7 @@
               "id": "cl7wC",
               "name": "操作区标题 light",
               "fill": "$t-text",
-              "content": "会议",
+              "content": "我的会议",
               "fontFamily": "Geist",
               "fontSize": 24,
               "fontWeight": "bold"
@@ -1100,84 +1143,104 @@
               "id": "xFmT4",
               "name": "日程头部 light",
               "width": "fill_container",
-              "gap": 24,
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "vAOkJ",
-                  "name": "日期标题 light",
-                  "fill": "$t-text",
-                  "content": "12月13日",
-                  "fontFamily": "Geist",
-                  "fontSize": 32,
-                  "fontWeight": "bold"
-                },
-                {
-                  "type": "text",
-                  "id": "ADRd5",
-                  "name": "星期 light",
-                  "fill": "$t-muted",
-                  "content": "星期日",
-                  "fontFamily": "Geist",
-                  "fontSize": 14,
-                  "fontWeight": "normal"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "d7Xf9",
-              "name": "日程标签页 light",
-              "width": "fill_container",
-              "fill": "$t-elevated",
-              "cornerRadius": 10,
-              "gap": 8,
-              "padding": 4,
+              "layout": "vertical",
+              "gap": 10,
               "children": [
                 {
                   "type": "frame",
-                  "id": "qK92x",
-                  "name": "预定会议标签 light",
-                  "width": 104,
-                  "height": 36,
-                  "fill": "$t-primary-soft",
-                  "cornerRadius": 8,
-                  "justifyContent": "center",
+                  "id": "z5Ybiy",
+                  "name": "日期星期组合 light",
+                  "gap": 12,
                   "alignItems": "center",
                   "children": [
                     {
                       "type": "text",
-                      "id": "QjbbH",
-                      "name": "预定会议标签字 light",
-                      "fill": "$t-primary",
-                      "content": "预定会议",
+                      "id": "vAOkJ",
+                      "name": "日期标题 light",
+                      "fill": "$t-text",
+                      "content": "12月13日",
                       "fontFamily": "Geist",
-                      "fontSize": 13,
+                      "fontSize": 32,
                       "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ADRd5",
+                      "name": "星期 light",
+                      "fill": "$t-muted",
+                      "content": "星期日",
+                      "fontFamily": "Geist",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
                 {
                   "type": "frame",
-                  "id": "w1T6hm",
-                  "name": "历史会议标签 light",
-                  "width": 104,
-                  "height": 36,
-                  "fill": "$t-elevated",
-                  "cornerRadius": 8,
-                  "justifyContent": "center",
+                  "id": "dicsX",
+                  "name": "日期与标签第二行 light",
+                  "width": "fill_container",
+                  "justifyContent": "end",
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "FghzJ",
-                      "name": "会议历史标签",
-                      "fill": "$t-muted",
-                      "content": "会议历史",
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
+                      "type": "frame",
+                      "id": "d7Xf9",
+                      "name": "日程标签页 light",
+                      "width": 220,
+                      "fill": "$t-elevated",
+                      "cornerRadius": 10,
+                      "gap": 8,
+                      "padding": 4,
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qK92x",
+                          "name": "预定会议标签 light",
+                          "width": 104,
+                          "height": 36,
+                          "fill": "$t-primary-soft",
+                          "cornerRadius": 8,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "QjbbH",
+                              "name": "预定会议标签字 light",
+                              "fill": "$t-primary",
+                              "content": "预定会议",
+                              "fontFamily": "Geist",
+                              "fontSize": 13,
+                              "fontWeight": "bold"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "w1T6hm",
+                          "name": "历史会议标签 light",
+                          "width": 104,
+                          "height": 36,
+                          "fill": "$t-elevated",
+                          "cornerRadius": 8,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "FghzJ",
+                              "name": "会议历史标签",
+                              "fill": "$t-muted",
+                              "content": "会议历史",
+                              "fontFamily": "Geist",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
                     }
                   ]
                 }
@@ -1200,6 +1263,7 @@
                   "cornerRadius": 12,
                   "gap": 16,
                   "padding": 18,
+                  "justifyContent": "space_between",
                   "alignItems": "center",
                   "children": [
                     {
@@ -1272,6 +1336,7 @@
                   "cornerRadius": 12,
                   "gap": 16,
                   "padding": 18,
+                  "justifyContent": "space_between",
                   "alignItems": "center",
                   "children": [
                     {
@@ -1344,6 +1409,7 @@
                   "cornerRadius": 12,
                   "gap": 16,
                   "padding": 18,
+                  "justifyContent": "space_between",
                   "alignItems": "center",
                   "children": [
                     {
@@ -1477,7 +1543,10 @@
                 {
                   "type": "text",
                   "id": "HgVI1",
+                  "x": 12.5,
+                  "y": 8,
                   "name": "会议图标 dark",
+                  "enabled": false,
                   "fill": "$t-primary",
                   "content": "▣",
                   "fontFamily": "Geist",
@@ -1500,6 +1569,8 @@
               "type": "frame",
               "id": "JfVXs",
               "name": "历史导航 dark",
+              "width": "fit_content(41)",
+              "height": "fit_content(61)",
               "fill": "$t-surface",
               "cornerRadius": 8,
               "layout": "vertical",
@@ -1510,7 +1581,10 @@
                 {
                   "type": "text",
                   "id": "UXZh6",
+                  "x": 12.5,
+                  "y": 8,
                   "name": "历史图标 dark",
+                  "enabled": false,
                   "fill": "$t-muted",
                   "content": "□",
                   "fontFamily": "Geist",
@@ -1520,7 +1594,10 @@
                 {
                   "type": "text",
                   "id": "zjTIe",
+                  "x": 8,
+                  "y": 37,
                   "name": "历史标签",
+                  "enabled": false,
                   "fill": "$t-muted",
                   "content": "历史",
                   "fontFamily": "Geist",
@@ -1533,6 +1610,8 @@
               "type": "frame",
               "id": "umFhC",
               "name": "纪要导航 dark",
+              "width": "fit_content(41)",
+              "height": "fit_content(61)",
               "fill": "$t-surface",
               "cornerRadius": 8,
               "layout": "vertical",
@@ -1543,7 +1622,10 @@
                 {
                   "type": "text",
                   "id": "a3JSL",
+                  "x": 12.5,
+                  "y": 8,
                   "name": "纪要图标 dark",
+                  "enabled": false,
                   "fill": "$t-muted",
                   "content": "□",
                   "fontFamily": "Geist",
@@ -1553,7 +1635,10 @@
                 {
                   "type": "text",
                   "id": "Mch8t",
+                  "x": 8,
+                  "y": 37,
                   "name": "纪要导航字 dark",
+                  "enabled": false,
                   "fill": "$t-muted",
                   "content": "纪要",
                   "fontFamily": "Geist",
@@ -1566,6 +1651,8 @@
               "type": "frame",
               "id": "Qy3jO",
               "name": "后台导航 dark",
+              "width": "fit_content(41)",
+              "height": "fit_content(61)",
               "fill": "$t-surface",
               "cornerRadius": 8,
               "layout": "vertical",
@@ -1576,7 +1663,10 @@
                 {
                   "type": "text",
                   "id": "WvlQK",
+                  "x": 12.5,
+                  "y": 8,
                   "name": "后台图标 dark",
+                  "enabled": false,
                   "fill": "$t-muted",
                   "content": "□",
                   "fontFamily": "Geist",
@@ -1586,7 +1676,10 @@
                 {
                   "type": "text",
                   "id": "t6EbbI",
+                  "x": 8,
+                  "y": 37,
                   "name": "后台导航字 dark",
+                  "enabled": false,
                   "fill": "$t-muted",
                   "content": "后台",
                   "fontFamily": "Geist",
@@ -1616,7 +1709,7 @@
                   "id": "ZaYFQ",
                   "name": "主题图标 dark",
                   "fill": "$t-muted",
-                  "content": "☀",
+                  "content": "☾",
                   "fontFamily": "Geist",
                   "fontSize": 18,
                   "fontWeight": "normal"
@@ -1626,9 +1719,41 @@
                   "id": "EkUq2",
                   "name": "主题切换字 dark",
                   "fill": "$t-muted",
-                  "content": "主题",
+                  "content": "深色",
                   "fontFamily": "Geist",
                   "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "t53oT",
+              "name": "退出登录入口 dark",
+              "fill": "$t-surface",
+              "layout": "vertical",
+              "gap": 4,
+              "padding": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qOsSV",
+                  "name": "登出图标 dark",
+                  "fill": "$t-danger",
+                  "content": "↪",
+                  "fontFamily": "Geist",
+                  "fontSize": 18,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "iiU7a",
+                  "name": "登出文字 dark",
+                  "fill": "$t-muted",
+                  "content": "登出",
+                  "fontFamily": "Geist",
+                  "fontSize": 11,
                   "fontWeight": "normal"
                 }
               ]
@@ -1948,84 +2073,104 @@
               "id": "iSUaa",
               "name": "日程头部 dark",
               "width": "fill_container",
-              "gap": 24,
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "text",
-                  "id": "p0kHm",
-                  "name": "日期标题 dark",
-                  "fill": "$t-text",
-                  "content": "12月13日",
-                  "fontFamily": "Geist",
-                  "fontSize": 32,
-                  "fontWeight": "bold"
-                },
-                {
-                  "type": "text",
-                  "id": "T3z218",
-                  "name": "星期 dark",
-                  "fill": "$t-muted",
-                  "content": "星期日",
-                  "fontFamily": "Geist",
-                  "fontSize": 14,
-                  "fontWeight": "normal"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "K2wgF",
-              "name": "日程标签页 dark",
-              "width": "fill_container",
-              "fill": "$t-elevated",
-              "cornerRadius": 10,
-              "gap": 8,
-              "padding": 4,
+              "layout": "vertical",
+              "gap": 10,
               "children": [
                 {
                   "type": "frame",
-                  "id": "gohqU",
-                  "name": "预定会议标签 dark",
-                  "width": 104,
-                  "height": 36,
-                  "fill": "$t-primary-soft",
-                  "cornerRadius": 8,
-                  "justifyContent": "center",
+                  "id": "dLORN",
+                  "name": "日期星期组合 dark",
+                  "gap": 12,
                   "alignItems": "center",
                   "children": [
                     {
                       "type": "text",
-                      "id": "xYQIq",
-                      "name": "预定会议标签字 dark",
-                      "fill": "$t-primary",
-                      "content": "预定会议",
+                      "id": "p0kHm",
+                      "name": "日期标题 dark",
+                      "fill": "$t-text",
+                      "content": "12月13日",
                       "fontFamily": "Geist",
-                      "fontSize": 13,
+                      "fontSize": 32,
                       "fontWeight": "bold"
+                    },
+                    {
+                      "type": "text",
+                      "id": "T3z218",
+                      "name": "星期 dark",
+                      "fill": "$t-muted",
+                      "content": "星期日",
+                      "fontFamily": "Geist",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
                 {
                   "type": "frame",
-                  "id": "Rre2o",
-                  "name": "历史会议标签 dark",
-                  "width": 104,
-                  "height": 36,
-                  "fill": "$t-elevated",
-                  "cornerRadius": 8,
-                  "justifyContent": "center",
+                  "id": "JuHMi",
+                  "name": "日期与标签第二行 dark",
+                  "width": "fill_container",
+                  "justifyContent": "end",
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "u2A1j1",
-                      "name": "会议历史标签",
-                      "fill": "$t-muted",
-                      "content": "会议历史",
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
+                      "type": "frame",
+                      "id": "K2wgF",
+                      "name": "日程标签页 dark",
+                      "width": 220,
+                      "fill": "$t-elevated",
+                      "cornerRadius": 10,
+                      "gap": 8,
+                      "padding": 4,
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "gohqU",
+                          "name": "预定会议标签 dark",
+                          "width": 104,
+                          "height": 36,
+                          "fill": "$t-primary-soft",
+                          "cornerRadius": 8,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "xYQIq",
+                              "name": "预定会议标签字 dark",
+                              "fill": "$t-primary",
+                              "content": "预定会议",
+                              "fontFamily": "Geist",
+                              "fontSize": 13,
+                              "fontWeight": "bold"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Rre2o",
+                          "name": "历史会议标签 dark",
+                          "width": 104,
+                          "height": 36,
+                          "fill": "$t-elevated",
+                          "cornerRadius": 8,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "u2A1j1",
+                              "name": "会议历史标签",
+                              "fill": "$t-muted",
+                              "content": "会议历史",
+                              "fontFamily": "Geist",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
                     }
                   ]
                 }
@@ -2048,6 +2193,7 @@
                   "cornerRadius": 12,
                   "gap": 16,
                   "padding": 18,
+                  "justifyContent": "space_between",
                   "alignItems": "center",
                   "children": [
                     {
@@ -2120,6 +2266,7 @@
                   "cornerRadius": 12,
                   "gap": 16,
                   "padding": 18,
+                  "justifyContent": "space_between",
                   "alignItems": "center",
                   "children": [
                     {
@@ -2192,6 +2339,7 @@
                   "cornerRadius": 12,
                   "gap": 16,
                   "padding": 18,
+                  "justifyContent": "space_between",
                   "alignItems": "center",
                   "children": [
                     {
@@ -2283,79 +2431,169 @@
           "height": 900,
           "fill": "$t-surface",
           "layout": "vertical",
-          "gap": 12,
           "padding": 24,
+          "justifyContent": "space_between",
           "children": [
             {
-              "type": "text",
-              "id": "lLxTQ",
-              "name": "后台品牌 light",
-              "fill": "$t-primary",
-              "content": "会聚 · 管理后台",
-              "fontFamily": "Geist",
-              "fontSize": 18,
-              "fontWeight": "bold"
-            },
-            {
               "type": "frame",
-              "id": "GzsYM",
-              "name": "用户管理菜单 light",
+              "id": "xyVPX",
+              "name": "管理导航组 light",
               "width": "fill_container",
-              "fill": "$t-primary-soft",
-              "cornerRadius": 8,
-              "padding": 12,
+              "layout": "vertical",
+              "gap": 12,
               "children": [
                 {
                   "type": "text",
-                  "id": "RQYQH",
-                  "name": "用户管理菜单字 light",
+                  "id": "lLxTQ",
+                  "name": "后台品牌 light",
                   "fill": "$t-primary",
-                  "content": "用户管理",
+                  "content": "会聚 · 管理后台",
                   "fontFamily": "Geist",
-                  "fontSize": 14,
+                  "fontSize": 18,
                   "fontWeight": "bold"
+                },
+                {
+                  "type": "frame",
+                  "id": "GzsYM",
+                  "name": "用户管理菜单 light",
+                  "width": "fill_container",
+                  "fill": "$t-primary-soft",
+                  "cornerRadius": 8,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "RQYQH",
+                      "name": "用户管理菜单字 light",
+                      "fill": "$t-primary",
+                      "content": "用户管理",
+                      "fontFamily": "Geist",
+                      "fontSize": 14,
+                      "fontWeight": "bold"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "h3tihq",
+                  "name": "会议预定菜单 light",
+                  "width": "fill_container",
+                  "fill": "$t-surface",
+                  "cornerRadius": 8,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Sruu2",
+                      "name": "会议预定菜单字 light",
+                      "fill": "$t-muted",
+                      "content": "会议预定",
+                      "fontFamily": "Geist",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "doFxb",
+                  "name": "历史会议菜单 light",
+                  "width": "fill_container",
+                  "fill": "$t-surface",
+                  "cornerRadius": 8,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "y41Lqx",
+                      "name": "会议历史标签",
+                      "fill": "$t-muted",
+                      "content": "会议历史",
+                      "fontFamily": "Geist",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    }
+                  ]
                 }
               ]
             },
             {
               "type": "frame",
-              "id": "h3tihq",
-              "name": "会议预定菜单 light",
+              "id": "LEqRa",
+              "name": "管理侧栏底部操作 light",
               "width": "fill_container",
-              "fill": "$t-surface",
-              "cornerRadius": 8,
-              "padding": 12,
+              "height": 100,
+              "layout": "vertical",
+              "gap": 10,
+              "justifyContent": "end",
               "children": [
                 {
-                  "type": "text",
-                  "id": "Sruu2",
-                  "name": "会议预定菜单字 light",
-                  "fill": "$t-muted",
-                  "content": "会议预定",
-                  "fontFamily": "Geist",
-                  "fontSize": 14,
-                  "fontWeight": "normal"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "doFxb",
-              "name": "历史会议菜单 light",
-              "width": "fill_container",
-              "fill": "$t-surface",
-              "cornerRadius": 8,
-              "padding": 12,
-              "children": [
+                  "type": "frame",
+                  "id": "x5nUB",
+                  "name": "主题切换入口 light",
+                  "width": 172,
+                  "height": 40,
+                  "fill": "$t-elevated",
+                  "cornerRadius": 8,
+                  "gap": 10,
+                  "padding": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "UqgvP",
+                      "name": "月亮太阳图标 light",
+                      "fill": "$t-muted",
+                      "content": "☀",
+                      "fontFamily": "Geist",
+                      "fontSize": 18,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "QQSqY",
+                      "name": "主题切换标签 light",
+                      "fill": "$t-text",
+                      "content": "浅色",
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
                 {
-                  "type": "text",
-                  "id": "y41Lqx",
-                  "name": "会议历史标签",
-                  "fill": "$t-muted",
-                  "content": "会议历史",
-                  "fontFamily": "Geist",
-                  "fontSize": 14,
-                  "fontWeight": "normal"
+                  "type": "frame",
+                  "id": "G8jBlQ",
+                  "name": "退出登录入口 light",
+                  "width": 172,
+                  "height": 40,
+                  "fill": "$t-surface",
+                  "cornerRadius": 8,
+                  "gap": 10,
+                  "padding": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Nw0uF",
+                      "name": "退出登录图标 light",
+                      "fill": "$t-danger",
+                      "content": "↪",
+                      "fontFamily": "Geist",
+                      "fontSize": 16,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "YK6KX",
+                      "name": "退出登录文字 light",
+                      "fill": "$t-muted",
+                      "content": "登出",
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
                 }
               ]
             }
@@ -2826,7 +3064,10 @@
             {
               "type": "frame",
               "id": "Rid53",
+              "x": 36,
+              "y": 470,
               "name": "主题状态 light",
+              "enabled": false,
               "gap": 10,
               "alignItems": "center",
               "children": [
@@ -2841,6 +3082,16 @@
                   "fontWeight": "normal"
                 }
               ]
+            },
+            {
+              "type": "text",
+              "id": "fYnQA",
+              "name": "菜单切换稳定说明 light",
+              "fill": "$t-muted",
+              "content": "切换用户管理 / 会议预定 / 会议历史时，仅更新主内容区，侧栏与后台框架保持稳定",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "normal"
             }
           ]
         }
@@ -2868,79 +3119,169 @@
           "height": 900,
           "fill": "$t-surface",
           "layout": "vertical",
-          "gap": 12,
           "padding": 24,
+          "justifyContent": "space_between",
           "children": [
             {
-              "type": "text",
-              "id": "yqlce",
-              "name": "后台品牌 dark",
-              "fill": "$t-primary",
-              "content": "会聚 · 管理后台",
-              "fontFamily": "Geist",
-              "fontSize": 18,
-              "fontWeight": "bold"
-            },
-            {
               "type": "frame",
-              "id": "oDNsq",
-              "name": "用户管理菜单 dark",
+              "id": "NtrOo",
+              "name": "管理导航组 dark",
               "width": "fill_container",
-              "fill": "$t-primary-soft",
-              "cornerRadius": 8,
-              "padding": 12,
+              "layout": "vertical",
+              "gap": 12,
               "children": [
                 {
                   "type": "text",
-                  "id": "hJLGd",
-                  "name": "用户管理菜单字 dark",
+                  "id": "yqlce",
+                  "name": "后台品牌 dark",
                   "fill": "$t-primary",
-                  "content": "用户管理",
+                  "content": "会聚 · 管理后台",
                   "fontFamily": "Geist",
-                  "fontSize": 14,
+                  "fontSize": 18,
                   "fontWeight": "bold"
+                },
+                {
+                  "type": "frame",
+                  "id": "oDNsq",
+                  "name": "用户管理菜单 dark",
+                  "width": "fill_container",
+                  "fill": "$t-primary-soft",
+                  "cornerRadius": 8,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "hJLGd",
+                      "name": "用户管理菜单字 dark",
+                      "fill": "$t-primary",
+                      "content": "用户管理",
+                      "fontFamily": "Geist",
+                      "fontSize": 14,
+                      "fontWeight": "bold"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qZSn4",
+                  "name": "会议预定菜单 dark",
+                  "width": "fill_container",
+                  "fill": "$t-surface",
+                  "cornerRadius": 8,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "lL2va",
+                      "name": "会议预定菜单字 dark",
+                      "fill": "$t-muted",
+                      "content": "会议预定",
+                      "fontFamily": "Geist",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ArCM4",
+                  "name": "历史会议菜单 dark",
+                  "width": "fill_container",
+                  "fill": "$t-surface",
+                  "cornerRadius": 8,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "MWXo9",
+                      "name": "会议历史标签",
+                      "fill": "$t-muted",
+                      "content": "会议历史",
+                      "fontFamily": "Geist",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    }
+                  ]
                 }
               ]
             },
             {
               "type": "frame",
-              "id": "qZSn4",
-              "name": "会议预定菜单 dark",
+              "id": "fEHKl",
+              "name": "管理侧栏底部操作 dark",
               "width": "fill_container",
-              "fill": "$t-surface",
-              "cornerRadius": 8,
-              "padding": 12,
+              "height": 100,
+              "layout": "vertical",
+              "gap": 10,
+              "justifyContent": "end",
               "children": [
                 {
-                  "type": "text",
-                  "id": "lL2va",
-                  "name": "会议预定菜单字 dark",
-                  "fill": "$t-muted",
-                  "content": "会议预定",
-                  "fontFamily": "Geist",
-                  "fontSize": 14,
-                  "fontWeight": "normal"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "ArCM4",
-              "name": "历史会议菜单 dark",
-              "width": "fill_container",
-              "fill": "$t-surface",
-              "cornerRadius": 8,
-              "padding": 12,
-              "children": [
+                  "type": "frame",
+                  "id": "xn5sV",
+                  "name": "主题切换入口 dark",
+                  "width": 172,
+                  "height": 40,
+                  "fill": "$t-elevated",
+                  "cornerRadius": 8,
+                  "gap": 10,
+                  "padding": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "nezc6",
+                      "name": "月亮太阳图标 dark",
+                      "fill": "$t-muted",
+                      "content": "☾",
+                      "fontFamily": "Geist",
+                      "fontSize": 18,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "vPN6x",
+                      "name": "主题切换标签 dark",
+                      "fill": "$t-text",
+                      "content": "深色",
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
                 {
-                  "type": "text",
-                  "id": "MWXo9",
-                  "name": "会议历史标签",
-                  "fill": "$t-muted",
-                  "content": "会议历史",
-                  "fontFamily": "Geist",
-                  "fontSize": 14,
-                  "fontWeight": "normal"
+                  "type": "frame",
+                  "id": "MC5Aq",
+                  "name": "退出登录入口 dark",
+                  "width": 172,
+                  "height": 40,
+                  "fill": "$t-surface",
+                  "cornerRadius": 8,
+                  "gap": 10,
+                  "padding": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "HwoKB",
+                      "name": "退出登录图标 dark",
+                      "fill": "$t-danger",
+                      "content": "↪",
+                      "fontFamily": "Geist",
+                      "fontSize": 16,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "pWCzC",
+                      "name": "退出登录文字 dark",
+                      "fill": "$t-muted",
+                      "content": "登出",
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
                 }
               ]
             }
@@ -2980,6 +3321,16 @@
                   "name": "管理员身份 dark",
                   "fill": "$t-muted",
                   "content": "管理员 · 系统管理",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "ypHcZ",
+                  "name": "菜单切换稳定说明 dark",
+                  "fill": "$t-muted",
+                  "content": "菜单切换仅更新主内容区 · 后台框架与左侧导航保持稳定",
                   "fontFamily": "Geist",
                   "fontSize": 13,
                   "fontWeight": "normal"
@@ -3411,7 +3762,10 @@
             {
               "type": "frame",
               "id": "aFddg",
+              "x": 36,
+              "y": 470,
               "name": "主题状态 dark",
+              "enabled": false,
               "gap": 10,
               "alignItems": "center",
               "children": [
@@ -8052,7 +8406,7 @@
           "id": "QnrYg",
           "name": "会议主舞台 dark",
           "width": "fill_container",
-          "height": 690,
+          "height": "fill_container",
           "justifyContent": "center",
           "alignItems": "center",
           "children": [
@@ -8110,7 +8464,7 @@
         {
           "type": "frame",
           "id": "DKZXT",
-          "name": "纵向会议控制栏 dark",
+          "name": "底部会议控制栏 dark",
           "width": "fill_container",
           "height": 108,
           "fill": "#111827",
@@ -8515,7 +8869,7 @@
           "id": "E8Sp3m",
           "name": "会议主舞台 light",
           "width": "fill_container",
-          "height": 690,
+          "height": "fill_container",
           "justifyContent": "center",
           "alignItems": "center",
           "children": [
@@ -8573,7 +8927,7 @@
         {
           "type": "frame",
           "id": "MNfD6",
-          "name": "纵向会议控制栏 light",
+          "name": "底部会议控制栏 light",
           "width": "fill_container",
           "height": 108,
           "fill": "#FFFFFF",
@@ -10868,98 +11222,6 @@
           "children": [
             {
               "type": "frame",
-              "id": "G50IK",
-              "name": "纪要舞台顶栏 light",
-              "width": "fill_container",
-              "height": 56,
-              "fill": "#FFFFFF",
-              "gap": 16,
-              "padding": 16,
-              "justifyContent": "space_between",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "Zr8M4",
-                  "name": "舞台状态左 light",
-                  "gap": 12,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "vG7Hu",
-                      "name": "会议详情 light",
-                      "fill": "$t-text",
-                      "content": "会议详情",
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "bold"
-                    },
-                    {
-                      "type": "text",
-                      "id": "HTcIq",
-                      "name": "会议计时 light",
-                      "fill": "$t-muted",
-                      "content": "28:16",
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "CwF4z",
-                      "name": "网络信号 light",
-                      "fill": "$t-success",
-                      "content": "▂▄▆",
-                      "fontFamily": "Geist",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "VqF4M",
-                  "name": "舞台工具右 light",
-                  "gap": 16,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "yXCSu",
-                      "name": "宫格布局 ▾ light",
-                      "fill": "$t-text",
-                      "content": "宫格布局 ▾",
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "XzQgr",
-                      "name": "主持人工具 ▾ light",
-                      "fill": "$t-text",
-                      "content": "主持人工具 ▾",
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "zLReM",
-                      "name": "⚙ 设置 light",
-                      "fill": "$t-text",
-                      "content": "⚙ 设置",
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
               "id": "hkPln",
               "layoutPosition": "absolute",
               "x": 390,
@@ -10989,7 +11251,7 @@
               "id": "mgkEC",
               "name": "纪要舞台中央 light",
               "width": "fill_container",
-              "height": 660,
+              "height": "fill_container",
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -11045,8 +11307,8 @@
                       "type": "text",
                       "id": "Z10oar",
                       "name": "舞台静音图标 light",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#F87171",
+                      "content": "🎙",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -11078,8 +11340,8 @@
                       "type": "text",
                       "id": "i9tYAs",
                       "name": "舞台开启视频图标 light",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#F87171",
+                      "content": "📷",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -11111,8 +11373,8 @@
                       "type": "text",
                       "id": "VHLSO",
                       "name": "舞台共享屏幕图标 light",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#374151",
+                      "content": "🖥",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -11144,8 +11406,8 @@
                       "type": "text",
                       "id": "Xtgnq",
                       "name": "舞台邀请图标 light",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#374151",
+                      "content": "👤",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -11177,8 +11439,8 @@
                       "type": "text",
                       "id": "t3m0tp",
                       "name": "舞台成员(1)图标 light",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#374151",
+                      "content": "👥",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -11210,8 +11472,8 @@
                       "type": "text",
                       "id": "FKyFI",
                       "name": "舞台聊天图标 light",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#374151",
+                      "content": "💬",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -11243,8 +11505,8 @@
                       "type": "text",
                       "id": "cFxm4",
                       "name": "舞台布局图标 light",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#374151",
+                      "content": "▦",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -11276,8 +11538,8 @@
                       "type": "text",
                       "id": "AjXaf",
                       "name": "舞台电子屏图标 light",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#38BDF8",
+                      "content": "🗂",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -11309,8 +11571,8 @@
                       "type": "text",
                       "id": "eJ9VP",
                       "name": "舞台轮询图标 light",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#374151",
+                      "content": "☑",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -11375,8 +11637,8 @@
                       "type": "text",
                       "id": "INuIY",
                       "name": "舞台结束会议图标 light",
-                      "fill": "$t-danger",
-                      "content": "•",
+                      "fill": "#F87171",
+                      "content": "↪",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -11407,6 +11669,7 @@
           "layout": "vertical",
           "gap": 14,
           "padding": 16,
+          "justifyContent": "space_between",
           "children": [
             {
               "type": "frame",
@@ -11705,7 +11968,7 @@
             {
               "type": "frame",
               "id": "j8G8cl",
-              "name": "纪要底部助手栏 light",
+              "name": "右侧底部会议助手栏 light",
               "width": "fill_container",
               "height": 64,
               "fill": "$t-elevated",
@@ -11808,98 +12071,6 @@
           "children": [
             {
               "type": "frame",
-              "id": "lQfOF",
-              "name": "纪要舞台顶栏 dark",
-              "width": "fill_container",
-              "height": 56,
-              "fill": "#111827",
-              "gap": 16,
-              "padding": 16,
-              "justifyContent": "space_between",
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "u7K2pr",
-                  "name": "舞台状态左 dark",
-                  "gap": 12,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "JH0hC",
-                      "name": "会议详情 dark",
-                      "fill": "$t-text",
-                      "content": "会议详情",
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "bold"
-                    },
-                    {
-                      "type": "text",
-                      "id": "M8zB73",
-                      "name": "会议计时 dark",
-                      "fill": "$t-muted",
-                      "content": "28:16",
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "LLRnu",
-                      "name": "网络信号 dark",
-                      "fill": "$t-success",
-                      "content": "▂▄▆",
-                      "fontFamily": "Geist",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "wiARL",
-                  "name": "舞台工具右 dark",
-                  "gap": 16,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "jSXCB",
-                      "name": "宫格布局 ▾ dark",
-                      "fill": "$t-text",
-                      "content": "宫格布局 ▾",
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "fRDiJ",
-                      "name": "主持人工具 ▾ dark",
-                      "fill": "$t-text",
-                      "content": "主持人工具 ▾",
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "t8FMT",
-                      "name": "⚙ 设置 dark",
-                      "fill": "$t-text",
-                      "content": "⚙ 设置",
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
               "id": "q6HWvb",
               "layoutPosition": "absolute",
               "x": 390,
@@ -11929,7 +12100,7 @@
               "id": "vONPG",
               "name": "纪要舞台中央 dark",
               "width": "fill_container",
-              "height": 660,
+              "height": "fill_container",
               "justifyContent": "center",
               "alignItems": "center",
               "children": [
@@ -11985,8 +12156,8 @@
                       "type": "text",
                       "id": "aAqrx",
                       "name": "舞台静音图标 dark",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#F87171",
+                      "content": "🎙",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -12018,8 +12189,8 @@
                       "type": "text",
                       "id": "b8fZEL",
                       "name": "舞台开启视频图标 dark",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#F87171",
+                      "content": "📷",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -12051,8 +12222,8 @@
                       "type": "text",
                       "id": "ca7AX",
                       "name": "舞台共享屏幕图标 dark",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#E5E7EB",
+                      "content": "🖥",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -12084,8 +12255,8 @@
                       "type": "text",
                       "id": "qBxUb",
                       "name": "舞台邀请图标 dark",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#E5E7EB",
+                      "content": "👤",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -12117,8 +12288,8 @@
                       "type": "text",
                       "id": "sz90N",
                       "name": "舞台成员(1)图标 dark",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#E5E7EB",
+                      "content": "👥",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -12150,8 +12321,8 @@
                       "type": "text",
                       "id": "y3cekL",
                       "name": "舞台聊天图标 dark",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#E5E7EB",
+                      "content": "💬",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -12183,8 +12354,8 @@
                       "type": "text",
                       "id": "qIPBT",
                       "name": "舞台布局图标 dark",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#E5E7EB",
+                      "content": "▦",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -12216,8 +12387,8 @@
                       "type": "text",
                       "id": "G1djAJ",
                       "name": "舞台电子屏图标 dark",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#38BDF8",
+                      "content": "🗂",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -12249,8 +12420,8 @@
                       "type": "text",
                       "id": "DYowk",
                       "name": "舞台轮询图标 dark",
-                      "fill": "$t-text",
-                      "content": "•",
+                      "fill": "#E5E7EB",
+                      "content": "☑",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -12315,8 +12486,8 @@
                       "type": "text",
                       "id": "e2Rxbe",
                       "name": "舞台结束会议图标 dark",
-                      "fill": "$t-danger",
-                      "content": "•",
+                      "fill": "#F87171",
+                      "content": "↪",
                       "fontFamily": "Geist",
                       "fontSize": 18,
                       "fontWeight": "normal"
@@ -12347,6 +12518,7 @@
           "layout": "vertical",
           "gap": 14,
           "padding": 16,
+          "justifyContent": "space_between",
           "children": [
             {
               "type": "frame",
@@ -12645,7 +12817,7 @@
             {
               "type": "frame",
               "id": "Da0wb",
-              "name": "纪要底部助手栏 dark",
+              "name": "右侧底部会议助手栏 dark",
               "width": "fill_container",
               "height": 64,
               "fill": "$t-elevated",
@@ -12718,6 +12890,780 @@
                   "fontWeight": "normal"
                 }
               ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "HxBS8",
+      "x": 3060,
+      "y": 0,
+      "name": "11 注册对话框 · 首次管理员 · light",
+      "theme": {
+        "mode": "light"
+      },
+      "width": 1440,
+      "height": 900,
+      "fill": "$t-bg",
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 180,
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "J0ronP",
+          "name": "首次管理员注册卡片 light",
+          "width": 520,
+          "fill": "$t-surface",
+          "cornerRadius": 16,
+          "layout": "vertical",
+          "gap": 16,
+          "padding": 32,
+          "children": [
+            {
+              "type": "text",
+              "id": "o9TTdD",
+              "name": "首次注册标题 light",
+              "fill": "$t-text",
+              "content": "创建管理员账户",
+              "fontFamily": "Geist",
+              "fontSize": 26,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "text",
+              "id": "b6AJ7",
+              "name": "首次注册说明 light",
+              "fill": "$t-muted",
+              "content": "首次注册将创建系统管理员，无需邮箱验证码。",
+              "fontFamily": "Geist",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "tlNgc",
+              "name": "管理员用户名标签 light",
+              "fill": "$t-text",
+              "content": "账户名",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "vFyXV",
+              "name": "管理员用户名输入框 light",
+              "width": "fill_container",
+              "height": 46,
+              "fill": "$t-elevated",
+              "cornerRadius": 8,
+              "padding": 14,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "zNm0u",
+                  "name": "用户名占位 light",
+                  "fill": "$t-muted",
+                  "content": "设置管理员账户名",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "Sf4UZ",
+              "name": "管理员密码标签 light",
+              "fill": "$t-text",
+              "content": "密码",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "yO6cQ",
+              "name": "管理员密码输入框 light",
+              "width": "fill_container",
+              "height": 46,
+              "fill": "$t-elevated",
+              "cornerRadius": 8,
+              "padding": 14,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "n4AZ2F",
+                  "name": "密码占位 light",
+                  "fill": "$t-muted",
+                  "content": "设置密码",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "L9AqK",
+              "name": "管理员注册按钮 light",
+              "width": "fill_container",
+              "height": 46,
+              "fill": "$t-primary",
+              "cornerRadius": 8,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "hgG0s",
+                  "name": "管理员注册按钮文字 light",
+                  "fill": "#FFFFFF",
+                  "content": "创建管理员账户",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "bold"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "kDy34",
+              "name": "返回登录 light",
+              "fill": "$t-primary",
+              "content": "返回登录",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "tVvDK",
+      "x": 4560,
+      "y": 0,
+      "name": "12 注册对话框 · 普通用户 · light",
+      "theme": {
+        "mode": "light"
+      },
+      "width": 1440,
+      "height": 900,
+      "fill": "$t-bg",
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 180,
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "OJRkb",
+          "name": "普通用户注册卡片 light",
+          "width": 520,
+          "fill": "$t-surface",
+          "cornerRadius": 16,
+          "layout": "vertical",
+          "gap": 12,
+          "padding": 32,
+          "children": [
+            {
+              "type": "text",
+              "id": "Eqw5z",
+              "name": "普通用户注册标题 light",
+              "fill": "$t-text",
+              "content": "注册普通用户",
+              "fontFamily": "Geist",
+              "fontSize": 26,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "text",
+              "id": "ACiMj",
+              "name": "普通用户注册说明 light",
+              "fill": "$t-muted",
+              "content": "填写邮箱并完成验证码验证，创建账户。",
+              "fontFamily": "Geist",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "pg8HT",
+              "name": "普通用户账户标签 light",
+              "fill": "$t-text",
+              "content": "账户名",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "euK8B",
+              "name": "普通用户账户输入框 light",
+              "width": "fill_container",
+              "height": 42,
+              "fill": "$t-elevated",
+              "cornerRadius": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "D087Me",
+                  "name": "普通账户占位 light",
+                  "fill": "$t-muted",
+                  "content": "设置账户名",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "M24nh",
+              "name": "普通用户邮箱标签 light",
+              "fill": "$t-text",
+              "content": "邮箱",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "M5eTmA",
+              "name": "普通用户邮箱输入框 light",
+              "width": "fill_container",
+              "height": 42,
+              "fill": "$t-elevated",
+              "cornerRadius": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "MgvDT",
+                  "name": "邮箱占位 light",
+                  "fill": "$t-muted",
+                  "content": "输入邮箱地址",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "U20L6H",
+              "name": "普通用户密码标签 light",
+              "fill": "$t-text",
+              "content": "密码",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "YCfVh",
+              "name": "普通用户密码输入框 light",
+              "width": "fill_container",
+              "height": 42,
+              "fill": "$t-elevated",
+              "cornerRadius": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "FgVFD",
+                  "name": "普通密码占位 light",
+                  "fill": "$t-muted",
+                  "content": "设置密码",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "MwZ4I",
+              "name": "验证码行 light",
+              "width": "fill_container",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "kEneW",
+                  "name": "验证码输入框 light",
+                  "width": "fill_container",
+                  "height": 42,
+                  "fill": "$t-elevated",
+                  "cornerRadius": 8,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "snToK",
+                      "name": "验证码占位 light",
+                      "fill": "$t-muted",
+                      "content": "邮箱验证码",
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Tvd3p",
+                  "name": "发送验证码按钮 light",
+                  "width": 132,
+                  "height": 42,
+                  "fill": "$t-primary-soft",
+                  "cornerRadius": 8,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "D5WX4",
+                      "name": "发送验证码文字 light",
+                      "fill": "$t-primary",
+                      "content": "发送验证码",
+                      "fontFamily": "Geist",
+                      "fontSize": 12,
+                      "fontWeight": "bold"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "g5Dje9",
+              "name": "普通用户注册提交 light",
+              "width": "fill_container",
+              "height": 44,
+              "fill": "$t-primary",
+              "cornerRadius": 8,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "JZ5u7",
+                  "name": "普通用户提交文字 light",
+                  "fill": "#FFFFFF",
+                  "content": "注册",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "bold"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "C3LZdO",
+              "name": "普通用户返回登录 light",
+              "fill": "$t-primary",
+              "content": "返回登录",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "eL3HQ",
+      "x": 6060,
+      "y": 0,
+      "name": "11 注册对话框 · 首次管理员 · dark",
+      "theme": {
+        "mode": "dark"
+      },
+      "width": 1440,
+      "height": 900,
+      "fill": "$t-bg",
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 180,
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "xvf0z",
+          "name": "首次管理员注册卡片 dark",
+          "width": 520,
+          "fill": "$t-surface",
+          "cornerRadius": 16,
+          "layout": "vertical",
+          "gap": 16,
+          "padding": 32,
+          "children": [
+            {
+              "type": "text",
+              "id": "PyE3l",
+              "name": "首次注册标题 dark",
+              "fill": "$t-text",
+              "content": "创建管理员账户",
+              "fontFamily": "Geist",
+              "fontSize": 26,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "text",
+              "id": "ltgk2",
+              "name": "首次注册说明 dark",
+              "fill": "$t-muted",
+              "content": "首次注册将创建系统管理员，无需邮箱验证码。",
+              "fontFamily": "Geist",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "F99qRE",
+              "name": "管理员用户名标签 dark",
+              "fill": "$t-text",
+              "content": "账户名",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "GWAAw",
+              "name": "管理员用户名输入框 dark",
+              "width": "fill_container",
+              "height": 46,
+              "fill": "$t-elevated",
+              "cornerRadius": 8,
+              "padding": 14,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "V43LF",
+                  "name": "用户名占位 dark",
+                  "fill": "$t-muted",
+                  "content": "设置管理员账户名",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "lKINB",
+              "name": "管理员密码标签 dark",
+              "fill": "$t-text",
+              "content": "密码",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "z3r4L",
+              "name": "管理员密码输入框 dark",
+              "width": "fill_container",
+              "height": 46,
+              "fill": "$t-elevated",
+              "cornerRadius": 8,
+              "padding": 14,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "W6Slv",
+                  "name": "密码占位 dark",
+                  "fill": "$t-muted",
+                  "content": "设置密码",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "YKkf6",
+              "name": "管理员注册按钮 dark",
+              "width": "fill_container",
+              "height": 46,
+              "fill": "$t-primary",
+              "cornerRadius": 8,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "z1B3Ap",
+                  "name": "管理员注册按钮文字 dark",
+                  "fill": "#FFFFFF",
+                  "content": "创建管理员账户",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "bold"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "jH6Qj",
+              "name": "返回登录 dark",
+              "fill": "$t-primary",
+              "content": "返回登录",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "P4374",
+      "x": 7560,
+      "y": 0,
+      "name": "12 注册对话框 · 普通用户 · dark",
+      "theme": {
+        "mode": "dark"
+      },
+      "width": 1440,
+      "height": 900,
+      "fill": "$t-bg",
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 180,
+      "justifyContent": "center",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "fU9dB",
+          "name": "普通用户注册卡片 dark",
+          "width": 520,
+          "fill": "$t-surface",
+          "cornerRadius": 16,
+          "layout": "vertical",
+          "gap": 12,
+          "padding": 32,
+          "children": [
+            {
+              "type": "text",
+              "id": "STM27",
+              "name": "普通用户注册标题 dark",
+              "fill": "$t-text",
+              "content": "注册普通用户",
+              "fontFamily": "Geist",
+              "fontSize": 26,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "text",
+              "id": "mr8K9",
+              "name": "普通用户注册说明 dark",
+              "fill": "$t-muted",
+              "content": "填写邮箱并完成验证码验证，创建账户。",
+              "fontFamily": "Geist",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "EaxoZ",
+              "name": "普通用户账户标签 dark",
+              "fill": "$t-text",
+              "content": "账户名",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "AOZhT",
+              "name": "普通用户账户输入框 dark",
+              "width": "fill_container",
+              "height": 42,
+              "fill": "$t-elevated",
+              "cornerRadius": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "MUhd3",
+                  "name": "普通账户占位 dark",
+                  "fill": "$t-muted",
+                  "content": "设置账户名",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "Up1By",
+              "name": "普通用户邮箱标签 dark",
+              "fill": "$t-text",
+              "content": "邮箱",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "okqND",
+              "name": "普通用户邮箱输入框 dark",
+              "width": "fill_container",
+              "height": 42,
+              "fill": "$t-elevated",
+              "cornerRadius": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "jwKyT",
+                  "name": "邮箱占位 dark",
+                  "fill": "$t-muted",
+                  "content": "输入邮箱地址",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "F1vxe",
+              "name": "普通用户密码标签 dark",
+              "fill": "$t-text",
+              "content": "密码",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "bold"
+            },
+            {
+              "type": "frame",
+              "id": "t3E5e6",
+              "name": "普通用户密码输入框 dark",
+              "width": "fill_container",
+              "height": 42,
+              "fill": "$t-elevated",
+              "cornerRadius": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "kwroJ",
+                  "name": "普通密码占位 dark",
+                  "fill": "$t-muted",
+                  "content": "设置密码",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "I4Wdwj",
+              "name": "验证码行 dark",
+              "width": "fill_container",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "WMXaE",
+                  "name": "验证码输入框 dark",
+                  "width": "fill_container",
+                  "height": 42,
+                  "fill": "$t-elevated",
+                  "cornerRadius": 8,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "W07jnz",
+                      "name": "验证码占位 dark",
+                      "fill": "$t-muted",
+                      "content": "邮箱验证码",
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "IwUY5",
+                  "name": "发送验证码按钮 dark",
+                  "width": 132,
+                  "height": 42,
+                  "fill": "$t-primary-soft",
+                  "cornerRadius": 8,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "KPm5V",
+                      "name": "发送验证码文字 dark",
+                      "fill": "$t-primary",
+                      "content": "发送验证码",
+                      "fontFamily": "Geist",
+                      "fontSize": 12,
+                      "fontWeight": "bold"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "GVBwt",
+              "name": "普通用户注册提交 dark",
+              "width": "fill_container",
+              "height": 44,
+              "fill": "$t-primary",
+              "cornerRadius": 8,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "VVINi",
+                  "name": "普通用户提交文字 dark",
+                  "fill": "#FFFFFF",
+                  "content": "注册",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "bold"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "wiOEB",
+              "name": "普通用户返回登录 dark",
+              "fill": "$t-primary",
+              "content": "返回登录",
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "normal"
             }
           ]
         }
