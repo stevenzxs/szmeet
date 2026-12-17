@@ -10,3 +10,4 @@ upstream/plugnmeet-client/dist/
 upstream/plugnmeet-client/node_modules/
 tools/e2e/node_modules/
 *.log
+*.png
