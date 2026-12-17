@@ -1,0 +1,5 @@
+http://meet.localhost {
+	@root path /
+	rewrite @root /portal.html
+	reverse_proxy static:80
+}

@@ -98,6 +98,18 @@ services:
       retries: 30
       start_period: 90s
 
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:80:80/tcp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../upstream/plugnmeet-client/dist:/srv/client:ro
+    depends_on:
+      plugnmeet-api:
+        condition: service_started
+
 volumes:
   server-log:
   server-upload:

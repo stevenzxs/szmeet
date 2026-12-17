@@ -1,0 +1,8 @@
+http://meet.localhost {
+	@root path /
+	rewrite @root /portal.html
+	handle {
+		root * /srv/client
+		file_server
+	}
+}

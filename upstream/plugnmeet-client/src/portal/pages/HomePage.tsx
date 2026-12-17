@@ -4,6 +4,7 @@ import JoinMeetingDialog from '../components/JoinMeetingDialog';
 import PortalRail from '../components/PortalRail';
 import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleMeetingDialog';
 import { buildMeetingLink, formatFullDateTime, formatMeetingTime } from '../scheduleUtils';
+import { getHomeTab } from '../route';
 import { ErrorBanner } from '../ui';
 
 interface HistoryMeeting {
@@ -25,9 +26,7 @@ const statusLabel: Record<string, string> = {
 
 const HomePage: React.FC = () => {
   const [user, setUser] = useState<PortalUser | null>(null);
-  const [tab, setTab] = useState<'scheduled' | 'history'>(
-    window.location.hash.includes('tab=history') ? 'history' : 'scheduled',
-  );
+  const [tab, setTab] = useState<'scheduled' | 'history'>(() => getHomeTab(window.location.hash));
   const [scheduled, setScheduled] = useState<ScheduledMeeting[]>([]);
   const [history, setHistory] = useState<HistoryMeeting[]>([]);
   const [roomId, setRoomId] = useState('');
@@ -132,16 +131,11 @@ const HomePage: React.FC = () => {
 
   return (
     <div className="flex min-h-screen bg-[#F4F7FB] dark:bg-[#171A20]">
-      <PortalRail
-        isAdmin={user?.role === 'admin'}
-        active={tab === 'history' ? 'history' : 'home'}
-      />
+      <PortalRail className="min-h-screen" />
 
-      <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
-        <section className="w-full shrink-0 border-b border-slate-200/80 bg-white p-8 dark:border-slate-800 dark:bg-[#1D2129] lg:w-[460px] lg:border-b-0 lg:border-r">
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            你好，{user?.username ?? '…'}
-          </h1>
+      <div className="flex min-w-0 flex-1 flex-col md:flex-row">
+        <section className="w-full shrink-0 border-b border-slate-200/80 bg-white p-8 dark:border-slate-800 dark:bg-[#1D2129] md:w-[520px] md:border-b-0 md:border-r lg:w-[520px]">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">我的会议</h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             开始一场新的交流，或加入已有会议
           </p>
@@ -207,7 +201,7 @@ const HomePage: React.FC = () => {
           </form>
         </section>
 
-        <section className="min-w-0 flex-1 p-8">
+        <section className="min-w-0 flex-1 p-8 lg:p-14">
           <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
             <div>
               <h2 className="text-3xl font-bold text-slate-900 dark:text-slate-100">
@@ -249,7 +243,7 @@ const HomePage: React.FC = () => {
           {tab === 'scheduled' ? (
             <div className="mt-4 flex flex-col gap-3">
               {scheduled.length === 0 ? (
-                <EmptyState text="暂无预定会议" hint="点击左侧“预定会议”创建一场会议" />
+                <EmptyState text="暂无预定会议" hint="点击快捷操作区“预定会议”创建一场会议" />
               ) : (
                 scheduled.map((m) => (
                   <div
@@ -324,13 +318,19 @@ const HomePage: React.FC = () => {
                       </p>
                     </div>
                     <div className="flex items-center gap-2 text-sm">
-                      {h.has_summary ? (
-                        <span className="text-xs text-emerald-600 dark:text-emerald-400">
-                          纪要已生成
-                        </span>
-                      ) : (
-                        <span className="text-xs text-slate-400">暂无纪要</span>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNotice(
+                            h.has_summary
+                              ? `会议 ${h.room_id} 纪要已生成，可在会议室“会议纪要”面板查看`
+                              : `会议 ${h.room_id} 暂无 AI 纪要`,
+                          )
+                        }
+                        className="rounded-lg bg-[#E5F0FF] px-3 py-1.5 text-xs font-semibold text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]"
+                      >
+                        查看纪要
+                      </button>
                     </div>
                   </div>
                 ))

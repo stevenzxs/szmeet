@@ -1,23 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { logoutToLogin } from '../PortalApp';
-import { togglePortalTheme } from '../theme';
+import { getPortalTheme, togglePortalTheme } from '../theme';
 
 interface PortalRailProps {
-  isAdmin?: boolean;
-  active?: 'home' | 'history' | 'admin';
+  className?: string;
 }
 
-const PortalRail: React.FC<PortalRailProps> = ({ isAdmin, active = 'home' }) => {
+const PortalRail: React.FC<PortalRailProps> = ({ className }) => {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const items = [
-    { key: 'home', label: '会议', href: '#/home', icon: '▣', show: true },
-    { key: 'history', label: '历史', href: '#/home?tab=history', icon: '◷', show: true },
-    { key: 'admin', label: '后台', href: '#/admin/users', icon: '⚙', show: Boolean(isAdmin) },
-  ];
+  const theme = useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener('storage', onChange);
+      window.addEventListener('portal-theme-change', onChange);
+      return () => {
+        window.removeEventListener('storage', onChange);
+        window.removeEventListener('portal-theme-change', onChange);
+      };
+    },
+    () => getPortalTheme(),
+    () => 'light',
+  );
   return (
     <nav
       aria-label="主导航"
-      className="flex w-[76px] shrink-0 flex-col items-center border-r border-slate-200/80 bg-white py-4 dark:border-slate-800 dark:bg-[#1D2129]"
+      className={`flex w-[88px] shrink-0 flex-col items-center justify-between border-r border-slate-200/80 bg-white px-[18px] py-4 dark:border-slate-800 dark:bg-[#1D2129] ${className ?? ''}`}
     >
       <a
         href="#/home"
@@ -25,41 +31,20 @@ const PortalRail: React.FC<PortalRailProps> = ({ isAdmin, active = 'home' }) => 
       >
         会
       </a>
-      <div className="flex flex-1 flex-col items-center gap-3">
-        {items
-          .filter((i) => i.show)
-          .map((item) => {
-            const isActive = active === item.key;
-            return (
-              <a
-                key={item.key}
-                href={item.href}
-                aria-label={item.key === 'admin' ? '管理后台' : item.label}
-                className={`flex w-14 flex-col items-center gap-1 rounded-xl py-2.5 text-xs transition ${
-                  isActive
-                    ? 'bg-[#E5F0FF] font-semibold text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]'
-                    : 'text-slate-500 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span aria-hidden className="text-base">
-                  {item.icon}
-                </span>
-                {item.label}
-              </a>
-            );
-          })}
-      </div>
       <div className="flex flex-col items-center gap-3">
         <button
           type="button"
           aria-label="切换主题"
-          onClick={() => togglePortalTheme()}
+          onClick={() => {
+            togglePortalTheme();
+            window.dispatchEvent(new Event('portal-theme-change'));
+          }}
           className="flex w-14 flex-col items-center gap-1 rounded-xl py-2.5 text-xs text-slate-500 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"
         >
           <span aria-hidden className="text-base">
-            ☾
+            {theme === 'dark' ? '☾' : '☀'}
           </span>
-          主题
+          {theme === 'dark' ? '深色' : '浅色'}
         </button>
         <button
           type="button"
