@@ -183,9 +183,9 @@ const Footer = () => {
     <footer
       id="main-footer"
       aria-label={t('footer.aria-label').toString()}
-      className={`px-2 md:px-3 flex items-center justify-center bg-white dark:border-Gray-800 dark:bg-dark-primary ${APP_LAYOUT_CLASSES.footerHeight} border-t border-Gray-200 relative z-[100]`}
+      className={`px-1 md:px-3 flex items-center justify-center bg-white dark:border-Gray-800 dark:bg-dark-primary ${APP_LAYOUT_CLASSES.footerHeight} border-t border-Gray-200 relative z-[100]`}
     >
-      <div className="footer-inner flex w-full max-w-full items-center justify-center gap-0.5 md:gap-1.5 overflow-x-auto">
+      <div className="footer-inner flex w-full max-w-full items-center justify-start gap-0.5 overflow-x-auto md:justify-center md:gap-1.5">
         {visibleItems.map(renderItem)}
         <div className="mx-1 hidden h-9 w-px shrink-0 bg-Gray-200 dark:bg-Gray-700 md:block" />
         <ToolbarButton label={t('footer.icons.menu')} className="hidden md:flex" toolbarKey="more">

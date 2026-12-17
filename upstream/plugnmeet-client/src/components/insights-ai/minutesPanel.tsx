@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useAppDispatch, useAppSelector } from '../../store';
 import {
-  setActiveSidePanel,
+  closeActiveSidePanel,
   updateDisplayInsightsAISettingsModal,
 } from '../../store/slices/bottomIconsActivitySlice';
 import MeetingSummarization from './meeting-summarization/settings';
@@ -16,9 +16,7 @@ const StatusPill: React.FC<{ active: boolean; label: string }> = ({ active, labe
         : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
     }`}
   >
-    <span
-      className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-slate-400'}`}
-    />
+    <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-slate-400'}`} />
     {label}
   </span>
 );
@@ -42,7 +40,7 @@ const MinutesPanel: React.FC = () => {
     summarizationAllowed && !!insights?.aiFeatures?.meetingSummarizationFeatures?.isEnabled;
 
   const closePanel = useCallback(() => {
-    dispatch(setActiveSidePanel('MINUTES'));
+    dispatch(closeActiveSidePanel());
   }, [dispatch]);
 
   const openAiSettings = useCallback(() => {
@@ -137,7 +135,9 @@ const MinutesPanel: React.FC = () => {
                   <span className="rounded-md bg-[#E5F0FF] px-2 py-0.5 text-xs font-medium text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]">
                     {t('productRoom.minutes.assistantName')}
                   </span>
-                  <span className="text-[11px] text-Gray-400">{t('productRoom.minutes.justNow')}</span>
+                  <span className="text-[11px] text-Gray-400">
+                    {t('productRoom.minutes.justNow')}
+                  </span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-Gray-700 dark:text-Gray-300">
                   {t('productRoom.minutes.timelineHint')}

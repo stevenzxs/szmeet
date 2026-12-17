@@ -66,6 +66,9 @@ const bottomIconsSlice = createSlice({
         state.activeSidePanel = action.payload;
       }
     },
+    closeActiveSidePanel: (state) => {
+      state.activeSidePanel = null;
+    },
     updateIsActiveMicrophone: (state, action: PayloadAction<boolean>) => {
       state.isActiveMicrophone = action.payload;
     },
@@ -162,6 +165,7 @@ const bottomIconsSlice = createSlice({
 
 export const {
   setActiveSidePanel,
+  closeActiveSidePanel,
   updateIsActiveMicrophone,
   updateIsMicMuted,
   updateIsActiveWebcam,

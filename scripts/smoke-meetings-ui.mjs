@@ -168,6 +168,32 @@ if (isMain) {
       throw new Error(`expected 参会者(1), got: ${participantsLabel}`);
     }
     await page.screenshot({ path: path.join(evidenceDir, 'p3-room-toolbar-light.png') });
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForFunction(() => {
+        const footer = document.querySelector('#main-footer');
+        const inner = footer?.querySelector('.footer-inner');
+        if (!footer || !inner) return false;
+        const bounds = footer.getBoundingClientRect();
+        return Math.abs(bounds.bottom - window.innerHeight) <= 2 && inner.clientWidth > 0;
+      });
+      const reachability = await page.locator('.footer-inner').evaluate((rail) => {
+        const leave = rail.querySelector('[data-toolbar-key="leave"]');
+        if (!leave) return { found: false };
+        rail.scrollLeft = rail.scrollWidth;
+        const item = leave.getBoundingClientRect();
+        const bounds = rail.getBoundingClientRect();
+        return {
+          found: true,
+          visible: item.right <= bounds.right + 1 && item.left >= bounds.left - 1,
+          scrollable: rail.scrollWidth > rail.clientWidth,
+        };
+      });
+      if (!reachability.found || (width < 500 && (!reachability.scrollable || !reachability.visible))) {
+        throw new Error(`toolbar leave action is unreachable at ${width}px: ${JSON.stringify(reachability)}`);
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // Invite dialog: large room id + copy.
     await page.locator('#main-footer [data-toolbar-key="invite"]').click();
@@ -211,11 +237,27 @@ if (isMain) {
     await page.locator('.minutes-panel').getByRole('heading', { name: '会议概览' }).waitFor({ timeout: 10000 });
     await page.locator('.minutes-panel').getByText('未开启 AI 会议纪要服务', { exact: true }).waitFor({ timeout: 10000 });
     await page.screenshot({ path: path.join(evidenceDir, 'p3-room-minutes-light.png') });
+    const minutesGeometry = await page.locator('.minutes-panel').evaluate((panel) => {
+      const scroll = panel.querySelector('.overflow-y-auto');
+      const footer = panel.lastElementChild;
+      const pr = panel.getBoundingClientRect();
+      const fr = footer.getBoundingClientRect();
+      return {
+        panelBottom: pr.bottom,
+        footerBottom: fr.bottom,
+        footerTop: fr.top,
+        scrollHeight: scroll?.scrollHeight ?? 0,
+        clientHeight: scroll?.clientHeight ?? 0,
+      };
+    });
+    if (Math.abs(minutesGeometry.footerBottom - minutesGeometry.panelBottom) > 2) {
+      throw new Error(`minutes assistant footer is not pinned to panel bottom: ${JSON.stringify(minutesGeometry)}`);
+    }
 
     await page.locator('#main-header button[aria-label="切换主题"]').click();
     await page.waitForFunction(() => document.body.classList.contains('dark'), null, { timeout: 10000 });
     await page.screenshot({ path: path.join(evidenceDir, 'p3-room-minutes-dark.png') });
-    await page.locator('#main-footer [data-toolbar-key="minutes"]').click();
+    await page.locator('.minutes-panel').getByRole('button', { name: '关闭会议纪要' }).click();
     await page.locator('.minutes-panel').waitFor({ state: 'hidden', timeout: 10000 });
     await page.screenshot({ path: path.join(evidenceDir, 'p3-room-toolbar-dark.png') });
 
@@ -235,11 +277,13 @@ if (isMain) {
     await page.evaluate(() => { window.location.hash = '#/admin/scheduled'; });
     await page.waitForURL(/#\/admin\/scheduled/, { timeout: 10000 });
     await page.getByRole('heading', { name: '会议预定' }).waitFor({ timeout: 15000 });
-    const adminCard = page.locator('div.rounded-xl', { hasText: mainTitle }).first();
+    // The primary room was ended by the leave-flow above, so the admin
+    // scheduled list should contain the still-scheduled cancellation fixture.
+    const adminCard = page.locator('div.rounded-xl', { hasText: cancelTitle }).first();
     await adminCard.waitFor({ state: 'visible', timeout: 15000 });
     await adminCard.getByRole('button', { name: '复制链接', exact: true }).click();
     const clipLink = await page.evaluate(() => navigator.clipboard.readText());
-    if (!clipLink.includes(`#/join/${roomId}`)) throw new Error(`unexpected meeting link: ${clipLink}`);
+    if (!clipLink.includes('#/join/')) throw new Error(`unexpected meeting link: ${clipLink}`);
     await page.screenshot({ path: path.join(evidenceDir, 'p3-admin-scheduled-light.png') });
 
     const deleteCard = page.locator('div.rounded-xl', { hasText: cancelTitle }).first();

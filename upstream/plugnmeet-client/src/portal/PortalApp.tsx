@@ -49,7 +49,8 @@ const PortalApp: React.FC = () => {
   );
 };
 
-export function logoutToLogin(): void {
+export function logoutToLogin(confirm = true): void {
+  if (confirm && !window.confirm('确定要退出当前账户吗？')) return;
   clearSessionToken();
   window.location.hash = '#/login';
 }

@@ -112,6 +112,7 @@ if (isMain) {
 
     // 4. Logout, login as generated member, verify no admin access.
     await page.getByRole('button', { name: '退出登录' }).click();
+    await page.getByRole('button', { name: '确认退出', exact: true }).click();
     await page.waitForURL(/#\/login/);
     await page.locator('#login-username').fill(memberUser);
     await page.locator('#login-password').fill(memberPwd);
@@ -121,6 +122,7 @@ if (isMain) {
       throw new Error('generated normal user should not see admin link');
     }
     await page.getByRole('button', { name: '退出登录' }).click();
+    await page.getByRole('button', { name: '确认退出', exact: true }).click();
     await page.waitForURL(/#\/login/);
 
     // 5. Admin disables member; member login is rejected.
@@ -134,6 +136,7 @@ if (isMain) {
     await row.getByText('已禁用').waitFor({ timeout: 15000 });
 
     await page.getByRole('button', { name: '退出登录' }).click();
+    await page.getByRole('button', { name: '确认退出', exact: true }).click();
     await page.waitForURL(/#\/login/);
     await page.locator('#login-username').fill(memberUser);
     await page.locator('#login-password').fill(memberPwd);
