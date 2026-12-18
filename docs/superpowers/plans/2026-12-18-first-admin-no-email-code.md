@@ -107,10 +107,10 @@
 - Modify: `docs/superpowers/plans/evidence/meet-op-0-12-gap-inventory.md` (画板 11 两行与第 1 条冲突说明)
 - Modify: `docs/frontend/meeting-web-design.md` (§4.1 首管理员说明)
 
-- [ ] **Step 1: Update docs**
+- [x] **Step 1: Update docs**
   - Record that first admin on an empty/uninitialized system registers via `/api/v1/auth/register-admin` without email code (valid unique email still required); all subsequent users require email code; update画板 11 status from “不适用/不实现” to “已按 2026-12-18 主人决策实现”.
-- [ ] **Step 2: Run repo-level verification**
+- [x] **Step 2: Run repo-level verification**
   - Run: `npm test` (root) and `git diff --check`.
   - Expected: PASS.
-- [ ] **Step 3: Commit docs and tick plan checkboxes**
+- [x] **Step 3: Commit docs and tick plan checkboxes**
   - `git commit -m "docs(auth): align first-admin bootstrap contract"`

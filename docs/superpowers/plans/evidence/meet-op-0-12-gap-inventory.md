@@ -34,14 +34,14 @@
 | 09 会议室·聊天与参会者 dark | `ifjea` | 同上 | 与 light 相同 330/780/330 布局及输入高度、dark tokens | 候选映射；待浏览器验收 | 同 light | 同上 |
 | 10 会议室·会议纪要 light | `T6fwNn` | `insights-ai/minutesPanel.tsx`, `main-area/index.tsx`, `sidePanel.tsx` | 1000px 舞台 + 440px panel；底栏 108px；右面板 16px padding/14px gap；面板头高 36px；会议概览卡 padding 16/gap 10 | 候选映射；记录内容为 AI 示例，不得写进 runtime；滚动容器/底栏/close 待浏览器确认 | 保留真实转录/纪要、feature gating、加载/无数据/错误 | 两主题；panel content scroll、bottom bar geometry、关闭语义 |
 | 10 会议室·会议纪要 dark | `wJZ0l` | 同上 | 与 light 同舞台/面板/底栏几何、dark tokens | 候选映射；待浏览器验收 | 同 light | 同上 |
-| 11 首次管理员注册 light | `HxBS8` | 候选：`RegisterPage.tsx`；服务端 `pkg/controllers/product_auth.go`, `pkg/models/product_auth.go` | 520px 卡片、32px padding/16px gap；用户名/密码/提交控件 46px；免邮箱验证码 | **不适用：不按稿新增独立流程。** 现有 `/api/v1/auth/register` 必须提供 email/email_code；服务端首位注册用户会成为 admin，但无独立免验证码 endpoint/UI。稿件描述不符合现有契约 | 保留服务端首用户角色逻辑及邮箱验证码注册；不得绕过验证码 | 已查 RegisterPage、controller DTO 与 `ProductAuthModel.Register`；不得添加 auth flow |
-| 11 首次管理员注册 dark | `eL3HQ` | 同上 | 与 11 light 同尺寸，dark tokens | 不适用，理由同 light | 不新增 endpoint 或流程 | 同 light |
+| 11 首次管理员注册 light | `HxBS8` | `portal/pages/RegisterPage.tsx`, `portal/registerForm.ts`, `portal/api.ts`；服务端 `pkg/controllers/product_auth.go`, `pkg/models/product_auth.go` | 520px 卡片、32px padding/16px gap；用户名/密码/提交控件 46px；免邮箱验证码 | **已按 2026-12-18 主人决策实现。** `RegisterPage` 挂载探测 `GET /api/v1/auth/bootstrap-status`，`needs_admin_setup=true` 时渲染“初始化管理员账户”表单（账户/密码/确认密码/有效唯一邮箱，无验证码输入框），提交 `POST /api/v1/auth/register-admin`；403 时提示“管理员已初始化，请使用普通注册或登录”并切回普通表单。画板 46px 控件/520px 卡片与现有 44px 控件的几何差异仍待浏览器验收 | 免验证码仅限未初始化系统首管理员；普通 `/api/v1/auth/register` 仍强制 `email_code`；探测失败回退普通表单并提供重试 | Go `-race` 单测/HTTP 测试与前端 Vitest 已覆盖契约与 403 降级；light/dark 浏览器视觉比对仍待验收 |
+| 11 首次管理员注册 dark | `eL3HQ` | 同上 | 与 11 light 同尺寸，dark tokens | 已按 2026-12-18 主人决策实现，理由同 light；复用 Portal dark tokens，视觉几何待浏览器验收 | 同 light；不绕过普通注册验证码 | 同 light |
 | 12 普通用户注册 light | `tVvDK` | `portal/pages/RegisterPage.tsx`, `portal/ui.tsx`, `portal/theme.ts` | 1440×900 根画板 padding 180/gap 16；520px 卡片/padding 32/gap 12；账户/邮箱/密码/验证码输入 42px；验证码按钮 132×42；submit 44px | 候选映射；当前还含确认密码字段，属于真实校验行为；画板未显示确认密码，不因此删除。与运行时尺寸/间距差异待浏览器验收 | 保留邮箱码 cooldown、dev hint、password confirm/validation、auth session | 两主题、窄屏、验证码发送/倒计时/错误状态 |
 | 12 普通用户注册 dark | `P4374` | 同上 | 与 light 同尺寸，dark tokens | 候选映射；待浏览器验收；不删除确认密码 | dark token；行为同 light | 同上 |
 
 ## 明确的产品差异/范围裁定
 
-1. **首次管理员稿与认证契约冲突**：画板 11 明示“不需要邮箱验证码”；现有客户注册调用 `/api/v1/auth/register` 并要求 `email_code`，服务端 controller 同样读取 `email_code`，模型在事务中授予第一个注册用户 admin 角色。故仅记录为“页面不适用/流程未实现”，不实现免验证码登录/注册。
+1. **首次管理员稿与认证契约冲突（已于 2026-12-18 裁定并实现）**：画板 11 明示“不需要邮箱验证码”。主人于 2026-12-18 明确决策“首管理员无需邮箱验证码”，采用独立 `GET /api/v1/auth/bootstrap-status` + `POST /api/v1/auth/register-admin` 契约：仅 `pnm_system_state.admin_initialized=false` 时可在事务内原子抢占创建首位 admin（仍需有效唯一邮箱，`email_verified_at` 为 `NULL`）；初始化完成后 `/register-admin` 恒返回 403，前端降级为普通注册表单。现有 `/api/v1/auth/register` 保持必须提供 `email_code` 不变。剩余差异仅为画板几何/双主题浏览器视觉验收。
 2. **画板包含非产品级入口**：02 rail 的“纪要”等入口、04 设计说明的后台框架稳定文案不完全对应当前路由；只保留真实存在的 feature/route，不增加占位入口或为视觉模仿改路由架构。
 3. **主题几何待核验**：02 light/dark 内部区域尺寸尚未通过完整节点子树比较，当前不以特定宽度差异作为结论；运行时不应无证据地因主题切换改变布局。
 4. **画板示例内容**：所有静态用户/会议/消息/纪要/二维码仅用作结构参考，保持 API/store 真实状态。
@@ -54,6 +54,6 @@
 
 ## 当前结论与后续
 
-- 本审计阶段不提出无证据的产品代码修复；01–12 已记录候选代码映射，11 明确不适用。完整节点几何提取和浏览器渲染比对尚未全部完成，不能将候选映射视为视觉匹配。后续逐条把有证据项目标为 `fix` 或 `met`，并保存双主题/窄屏验收证据。
+- 本审计阶段不提出无证据的产品代码修复；01–12 已记录候选代码映射，其中 11 已于 2026-12-18 经主人决策实现免验证码首管理员初始化（契约与降级逻辑已有自动化测试），其余画板维持候选映射。完整节点几何提取和浏览器渲染比对尚未全部完成，不能将候选映射或接口实现视为视觉匹配。后续逐条把有证据项目标为 `fix` 或 `met`，并保存双主题/窄屏验收证据。
 - 必须继续执行的验收：所有对应 Portal 路由及会议组件的 light/dark 浏览器验证；Portal/admin modal 与两侧 panel 的窄视口溢出检查；空/加载/错误、权限和关闭语义检查。通过前不能宣称视觉对齐完成。
 - 本清单是结构审计，不代表提交或产品代码变更；没有修改 API、服务端、部署文件或设计稿。
