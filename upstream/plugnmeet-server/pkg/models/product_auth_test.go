@@ -204,3 +204,146 @@ func TestDummyBcryptHashIsValidCost12(t *testing.T) {
 		t.Fatalf("dummy hash must be valid bcrypt (ErrMismatchedHashAndPassword), got %v", err)
 	}
 }
+
+func TestBootstrapStatusAndRegisterFirstAdmin(t *testing.T) {
+	auth, _, gdb := newProductAuthTestEnv(t)
+	ctx := context.Background()
+
+	needs, err := auth.NeedsAdminSetup(ctx)
+	if err != nil || !needs {
+		t.Fatalf("expected NeedsAdminSetup=true on fresh DB, got %v, %v", needs, err)
+	}
+
+	admin, err := auth.RegisterFirstAdmin(ctx, ProductAdminRegisterInput{
+		Username: "RootAdmin",
+		Password: "Password123!",
+		Email:    "Root@Example.com",
+	})
+	if err != nil {
+		t.Fatalf("RegisterFirstAdmin failed: %v", err)
+	}
+	if admin.Role != dbmodels.RoleAdmin || admin.Username != "rootadmin" || admin.Email != "root@example.com" {
+		t.Fatalf("unexpected admin user: %+v", admin)
+	}
+	if admin.EmailVerifiedAt != nil {
+		t.Fatalf("expected EmailVerifiedAt to be nil, got %v", admin.EmailVerifiedAt)
+	}
+	var persisted dbmodels.ProductUser
+	if err := gdb.First(&persisted, admin.ID).Error; err != nil {
+		t.Fatalf("load persisted admin: %v", err)
+	}
+	if persisted.EmailVerifiedAt != nil {
+		t.Fatalf("expected persisted email_verified_at to be NULL, got %v", persisted.EmailVerifiedAt)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(persisted.PasswordHash), []byte("Password123!")); err != nil {
+		t.Fatalf("expected valid bcrypt password hash: %v", err)
+	}
+
+	needs, err = auth.NeedsAdminSetup(ctx)
+	if err != nil || needs {
+		t.Fatalf("expected NeedsAdminSetup=false after init, got %v, %v", needs, err)
+	}
+
+	_, err = auth.RegisterFirstAdmin(ctx, ProductAdminRegisterInput{
+		Username: "secondadmin",
+		Password: "Password123!",
+		Email:    "second@example.com",
+	})
+	if !errors.Is(err, ErrAdminAlreadyInitialized) {
+		t.Fatalf("expected ErrAdminAlreadyInitialized on second call, got %v", err)
+	}
+}
+
+func TestRegisterFirstAdminConcurrent(t *testing.T) {
+	auth, _, gdb := newProductAuthTestEnv(t)
+	ctx := context.Background()
+
+	const n = 16
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	users := make([]*dbmodels.ProductUser, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			users[i], errs[i] = auth.RegisterFirstAdmin(ctx, ProductAdminRegisterInput{
+				Username: fmt.Sprintf("admin%d", i),
+				Password: "Password123!",
+				Email:    fmt.Sprintf("admin%d@example.com", i),
+			})
+		}(i)
+	}
+	wg.Wait()
+
+	var succeeded, alreadyInitialized int
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			succeeded++
+			if users[i] == nil || users[i].Role != dbmodels.RoleAdmin {
+				t.Fatalf("goroutine %d succeeded without admin role: %+v", i, users[i])
+			}
+		case errors.Is(err, ErrAdminAlreadyInitialized):
+			alreadyInitialized++
+		default:
+			t.Fatalf("goroutine %d unexpected error: %v", i, err)
+		}
+	}
+	if succeeded != 1 || alreadyInitialized != n-1 {
+		t.Fatalf("expected 1 success and %d ErrAdminAlreadyInitialized, got %d and %d", n-1, succeeded, alreadyInitialized)
+	}
+
+	var adminCount int64
+	if err := gdb.Model(&dbmodels.ProductUser{}).Where("role = ?", dbmodels.RoleAdmin).Count(&adminCount).Error; err != nil {
+		t.Fatalf("count admins: %v", err)
+	}
+	if adminCount != 1 {
+		t.Fatalf("expected exactly 1 admin in DB, got %d", adminCount)
+	}
+	if needs, err := auth.NeedsAdminSetup(ctx); err != nil || needs {
+		t.Fatalf("expected NeedsAdminSetup=false after concurrent claim, got %v, %v", needs, err)
+	}
+}
+
+func TestRegisterFirstAdminRejectsDuplicateBeforeInit(t *testing.T) {
+	auth, _, gdb := newProductAuthTestEnv(t)
+	ctx := context.Background()
+
+	preexisting := dbmodels.ProductUser{
+		Username:     "takenname",
+		Email:        "dup@example.com",
+		PasswordHash: "unused",
+		Role:         dbmodels.RoleUser,
+		Status:       dbmodels.UserStatusActive,
+	}
+	if err := gdb.Create(&preexisting).Error; err != nil {
+		t.Fatalf("seed preexisting user: %v", err)
+	}
+
+	if _, err := auth.RegisterFirstAdmin(ctx, ProductAdminRegisterInput{
+		Username: "newadmin", Password: "Password123!", Email: "DUP@example.com",
+	}); !errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("expected ErrEmailTaken, got %v", err)
+	}
+	if _, err := auth.RegisterFirstAdmin(ctx, ProductAdminRegisterInput{
+		Username: "TAKENNAME", Password: "Password123!", Email: "fresh@example.com",
+	}); !errors.Is(err, ErrUsernameTaken) {
+		t.Fatalf("expected ErrUsernameTaken, got %v", err)
+	}
+	if _, err := auth.RegisterFirstAdmin(ctx, ProductAdminRegisterInput{
+		Username: "ab", Password: "short", Email: "not-an-email",
+	}); !errors.Is(err, ErrInvalidRegister) {
+		t.Fatalf("expected ErrInvalidRegister, got %v", err)
+	}
+
+	if needs, err := auth.NeedsAdminSetup(ctx); err != nil || !needs {
+		t.Fatalf("failed attempts must not initialize admin state, got needs=%v err=%v", needs, err)
+	}
+
+	admin, err := auth.RegisterFirstAdmin(ctx, ProductAdminRegisterInput{
+		Username: "realadmin", Password: "Password123!", Email: "real@example.com",
+	})
+	if err != nil || admin.Role != dbmodels.RoleAdmin {
+		t.Fatalf("expected valid RegisterFirstAdmin to succeed after rejected attempts, got %+v, %v", admin, err)
+	}
+}

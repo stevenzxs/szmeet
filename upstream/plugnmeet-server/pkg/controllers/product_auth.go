@@ -90,6 +90,36 @@ func (pc *ProductAuthController) HandleRegister(c fiber.Ctx) error {
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{"status": true, "user": toProductUserDTO(user), "token": token})
 }
 
+func (pc *ProductAuthController) HandleBootstrapStatus(c fiber.Ctx) error {
+	needs, err := pc.AuthModel.NeedsAdminSetup(c.RequestCtx())
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to load bootstrap status"})
+	}
+	return c.JSON(fiber.Map{"status": true, "needs_admin_setup": needs})
+}
+
+func (pc *ProductAuthController) HandleRegisterAdmin(c fiber.Ctx) error {
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+		Email    string `json:"email"`
+	}
+	if err := c.Bind().JSON(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "invalid request body"})
+	}
+	user, err := pc.AuthModel.RegisterFirstAdmin(c.RequestCtx(), models.ProductAdminRegisterInput{
+		Username: req.Username, Password: req.Password, Email: req.Email,
+	})
+	if err != nil {
+		return writeProductAuthError(c, err)
+	}
+	token, err := pc.AuthModel.IssueSession(user)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to issue session"})
+	}
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{"status": true, "user": toProductUserDTO(user), "token": token})
+}
+
 func (pc *ProductAuthController) HandleLogin(c fiber.Ctx) error {
 	var req struct {
 		Username string `json:"username"`
@@ -145,6 +175,8 @@ func writeProductAuthError(c fiber.Ctx, err error) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"status": false, "msg": models.ErrInvalidCredentials.Error()})
 	case errors.Is(err, models.ErrUsernameTaken), errors.Is(err, models.ErrEmailTaken):
 		return c.Status(fiber.StatusConflict).JSON(fiber.Map{"status": false, "msg": err.Error()})
+	case errors.Is(err, models.ErrAdminAlreadyInitialized):
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": models.ErrAdminAlreadyInitialized.Error()})
 	case errors.Is(err, models.ErrInvalidRegister), errors.Is(err, models.ErrEmailCodeInvalid):
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": err.Error()})
 	default:

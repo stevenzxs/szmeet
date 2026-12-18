@@ -27,12 +27,13 @@ const (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid username or password")
-	ErrUsernameTaken      = errors.New("username already exists")
-	ErrEmailTaken         = errors.New("email already registered")
-	ErrUserDisabled       = errors.New("user account is disabled")
-	ErrInvalidSession     = errors.New("invalid or expired session")
-	ErrInvalidRegister    = errors.New("invalid registration parameters")
+	ErrInvalidCredentials      = errors.New("invalid username or password")
+	ErrUsernameTaken           = errors.New("username already exists")
+	ErrEmailTaken              = errors.New("email already registered")
+	ErrUserDisabled            = errors.New("user account is disabled")
+	ErrInvalidSession          = errors.New("invalid or expired session")
+	ErrInvalidRegister         = errors.New("invalid registration parameters")
+	ErrAdminAlreadyInitialized = errors.New("administrator already initialized")
 
 	usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{3,32}$`)
 	emailPattern    = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
@@ -43,6 +44,12 @@ type ProductRegisterInput struct {
 	Password  string
 	Email     string
 	EmailCode string
+}
+
+type ProductAdminRegisterInput struct {
+	Username string
+	Password string
+	Email    string
 }
 
 type productSessionClaims struct {
@@ -125,6 +132,80 @@ func (m *ProductAuthModel) Register(ctx context.Context, in ProductRegisterInput
 			Role:            role,
 			Status:          dbmodels.UserStatusActive,
 			EmailVerifiedAt: &now,
+		}
+		if err := tx.Create(&user).Error; err != nil {
+			if strings.Contains(strings.ToLower(err.Error()), "unique") || strings.Contains(strings.ToLower(err.Error()), "duplicate") {
+				return ErrUsernameTaken
+			}
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+func (m *ProductAuthModel) NeedsAdminSetup(ctx context.Context) (bool, error) {
+	var state dbmodels.SystemState
+	err := m.db.WithContext(ctx).First(&state, systemStateSingleton).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !state.AdminInitialized, nil
+}
+
+// RegisterFirstAdmin atomically claims the uninitialized system state and
+// creates the first administrator without requiring an email verification code.
+func (m *ProductAuthModel) RegisterFirstAdmin(ctx context.Context, in ProductAdminRegisterInput) (*dbmodels.ProductUser, error) {
+	username := strings.ToLower(strings.TrimSpace(in.Username))
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	if !usernamePattern.MatchString(username) || !emailPattern.MatchString(email) || len(in.Password) < 8 || len(in.Password) > 72 {
+		return nil, ErrInvalidRegister
+	}
+
+	var existing int64
+	if err := m.db.WithContext(ctx).Model(&dbmodels.ProductUser{}).Where("username = ?", username).Count(&existing).Error; err != nil {
+		return nil, err
+	}
+	if existing > 0 {
+		return nil, ErrUsernameTaken
+	}
+	if err := m.db.WithContext(ctx).Model(&dbmodels.ProductUser{}).Where("email = ?", email).Count(&existing).Error; err != nil {
+		return nil, err
+	}
+	if existing > 0 {
+		return nil, ErrEmailTaken
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcryptCost)
+	if err != nil {
+		return nil, err
+	}
+
+	var user dbmodels.ProductUser
+	err = m.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&dbmodels.SystemState{}).
+			Where("id = ? AND admin_initialized = ?", systemStateSingleton, false).
+			Update("admin_initialized", true)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrAdminAlreadyInitialized
+		}
+
+		user = dbmodels.ProductUser{
+			Username:        username,
+			Email:           email,
+			PasswordHash:    string(hash),
+			Role:            dbmodels.RoleAdmin,
+			Status:          dbmodels.UserStatusActive,
+			EmailVerifiedAt: nil,
 		}
 		if err := tx.Create(&user).Error; err != nil {
 			if strings.Contains(strings.ToLower(err.Error()), "unique") || strings.Contains(strings.ToLower(err.Error()), "duplicate") {

@@ -25,6 +25,8 @@ func RegisterProductRoutes(app *fiber.App, authCtrl *ProductAuthController, meet
 		},
 	})
 
+	v1.Get("/auth/bootstrap-status", credentialLimiter, authCtrl.HandleBootstrapStatus)
+	v1.Post("/auth/register-admin", credentialLimiter, authCtrl.HandleRegisterAdmin)
 	v1.Post("/auth/email-code", emailLimiter, authCtrl.HandleSendEmailCode)
 	v1.Post("/auth/register", credentialLimiter, authCtrl.HandleRegister)
 	v1.Post("/auth/login", credentialLimiter, authCtrl.HandleLogin)

@@ -63,13 +63,13 @@ func (f *fakeRoomService) GetPNMJoinToken(ctx context.Context, g *plugnmeet.Gene
 }
 
 type productTestEnv struct {
-	app        *fiber.App
-	cfg        *config.AppConfig
-	rooms      *fakeRoomService
-	db         *gorm.DB
-	recordings *fakeRecordingIssuer
-	adminMeetCtrl  *ProductAdminMeetingController
-	scheduleModel  *models.ProductScheduleModel
+	app           *fiber.App
+	cfg           *config.AppConfig
+	rooms         *fakeRoomService
+	db            *gorm.DB
+	recordings    *fakeRecordingIssuer
+	adminMeetCtrl *ProductAdminMeetingController
+	scheduleModel *models.ProductScheduleModel
 }
 
 func newProductControllerTestApp(t *testing.T) *productTestEnv {
@@ -179,6 +179,94 @@ func TestProductAuthHTTPFlow(t *testing.T) {
 		t.Fatalf("me failed: %d %+v", resp.StatusCode, meRes)
 	}
 	_ = adminToken
+}
+
+func TestBootstrapStatusAndRegisterAdminHTTP(t *testing.T) {
+	env := newProductControllerTestApp(t)
+	app := env.app
+
+	resp, statusRes := doJSON(app, "GET", "/api/v1/auth/bootstrap-status", "", nil)
+	if resp.StatusCode != 200 || statusRes["status"] != true || statusRes["needs_admin_setup"] != true {
+		t.Fatalf("expected initial needs_admin_setup=true, got %d %+v", resp.StatusCode, statusRes)
+	}
+
+	resp, regRes := doJSON(app, "POST", "/api/v1/auth/register-admin", "", map[string]any{
+		"username": "RootAdmin", "password": "Password123!", "email": "root@example.com",
+	})
+	if resp.StatusCode != 200 || regRes["status"] != true {
+		t.Fatalf("register-admin failed: %d %+v", resp.StatusCode, regRes)
+	}
+	userObj, ok := regRes["user"].(map[string]any)
+	if !ok || userObj["role"] != "admin" || userObj["username"] != "rootadmin" {
+		t.Fatalf("expected admin user DTO, got %+v", regRes["user"])
+	}
+	token, ok := regRes["token"].(string)
+	if !ok || token == "" {
+		t.Fatalf("expected session token, got %+v", regRes)
+	}
+	if meResp, meRes := doJSON(app, "GET", "/api/v1/auth/me", token, nil); meResp.StatusCode != 200 || meRes["user"].(map[string]any)["role"] != "admin" {
+		t.Fatalf("issued admin token failed /me: %d %+v", meResp.StatusCode, meRes)
+	}
+
+	resp, dupRes := doJSON(app, "POST", "/api/v1/auth/register-admin", "", map[string]any{
+		"username": "secondadmin", "password": "Password123!", "email": "second@example.com",
+	})
+	if resp.StatusCode != 403 || dupRes["status"] != false || dupRes["msg"] != "administrator already initialized" {
+		t.Fatalf("expected 403 administrator already initialized, got %d %+v", resp.StatusCode, dupRes)
+	}
+
+	resp, statusRes = doJSON(app, "GET", "/api/v1/auth/bootstrap-status", "", nil)
+	if resp.StatusCode != 200 || statusRes["needs_admin_setup"] != false {
+		t.Fatalf("expected needs_admin_setup=false after init, got %d %+v", resp.StatusCode, statusRes)
+	}
+
+	var userCount int64
+	if err := env.db.Model(&dbmodels.ProductUser{}).Count(&userCount).Error; err != nil || userCount != 1 {
+		t.Fatalf("expected exactly 1 user after rejected replay, got count=%d err=%v", userCount, err)
+	}
+}
+
+func TestRegisterAdminValidationAndNormalRegisterStillRequiresCode(t *testing.T) {
+	env := newProductControllerTestApp(t)
+	app := env.app
+
+	for _, tc := range []struct {
+		name string
+		body map[string]any
+	}{
+		{"invalid email", map[string]any{"username": "admin1", "password": "Password123!", "email": "not-an-email"}},
+		{"short password", map[string]any{"username": "admin1", "password": "short", "email": "admin1@example.com"}},
+		{"short username", map[string]any{"username": "ab", "password": "Password123!", "email": "admin1@example.com"}},
+	} {
+		resp, body := doJSON(app, "POST", "/api/v1/auth/register-admin", "", tc.body)
+		if resp.StatusCode != 400 || body["status"] != false {
+			t.Fatalf("%s: expected 400, got %d %+v", tc.name, resp.StatusCode, body)
+		}
+	}
+
+	if err := env.db.Create(&dbmodels.ProductUser{
+		Username: "existing", Email: "taken@example.com", PasswordHash: "unused", Role: dbmodels.RoleUser, Status: dbmodels.UserStatusActive,
+	}).Error; err != nil {
+		t.Fatalf("seed existing user: %v", err)
+	}
+	resp, dupRes := doJSON(app, "POST", "/api/v1/auth/register-admin", "", map[string]any{
+		"username": "newadmin", "password": "Password123!", "email": "TAKEN@example.com",
+	})
+	if resp.StatusCode != 409 || dupRes["msg"] != "email already registered" {
+		t.Fatalf("expected 409 for duplicate email, got %d %+v", resp.StatusCode, dupRes)
+	}
+
+	resp, statusRes := doJSON(app, "GET", "/api/v1/auth/bootstrap-status", "", nil)
+	if resp.StatusCode != 200 || statusRes["needs_admin_setup"] != true {
+		t.Fatalf("rejected attempts must not consume admin claim, got %d %+v", resp.StatusCode, statusRes)
+	}
+
+	resp, noCodeRes := doJSON(app, "POST", "/api/v1/auth/register", "", map[string]any{
+		"username": "normaluser", "password": "Password123!", "email": "normal@example.com",
+	})
+	if resp.StatusCode != 400 || noCodeRes["status"] != false {
+		t.Fatalf("expected normal register without email_code to return 400, got %d %+v", resp.StatusCode, noCodeRes)
+	}
 }
 
 func TestProductMeetingBridgeHTTP(t *testing.T) {
