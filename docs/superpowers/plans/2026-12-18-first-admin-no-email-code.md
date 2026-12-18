@@ -84,20 +84,20 @@
 - Consumes: `GET /api/v1/auth/bootstrap-status` → `{status: boolean; needs_admin_setup: boolean}`; `POST /api/v1/auth/register-admin` `{username, password, email}` → `AuthResponse`.
 - Produces: `api.ts` exports `getBootstrapStatus(): Promise<{status: boolean; needs_admin_setup: boolean}>` and `registerFirstAdmin(input: {username: string; password: string; email: string}): Promise<AuthResponse>`.
 
-- [ ] **Step 1: Write failing frontend tests**
+- [x] **Step 1: Write failing frontend tests**
   - Test pure form-mode/submit helper or source contract consistent with repo test setup (`vitest.config.ts` is node-only; extract a small testable helper `registerForm.ts` for mode resolution + payload building if needed):
     - `needs_admin_setup=true` → mode `first-admin`, payload excludes `email_code`, posts to `/api/v1/auth/register-admin`.
     - `needs_admin_setup=false` or probe failure → mode `user`, requires `email_code`, posts to `/api/v1/auth/register`.
     - 403 from `registerFirstAdmin` → switches to `user` mode with message `管理员已初始化，请使用普通注册或登录`.
-- [ ] **Step 2: Run Vitest and confirm failure**
+- [x] **Step 2: Run Vitest and confirm failure**
   - Run: `corepack pnpm --dir upstream/plugnmeet-client exec vitest run src/portal/__tests__/registerPage.test.ts`
   - Expected: FAIL (exports/component behavior missing).
-- [ ] **Step 3: Implement API helpers and RegisterPage mode**
+- [x] **Step 3: Implement API helpers and RegisterPage mode**
   - Add `getBootstrapStatus` / `registerFirstAdmin` in `api.ts`; in `RegisterPage.tsx` probe on mount (`checking` state avoids flashing wrong form), render first-admin copy (“初始化管理员账户”, no code input) when `mode==='first-admin'`, otherwise existing form; handle 403 fallback.
-- [ ] **Step 4: Run full frontend checks**
+- [x] **Step 4: Run full frontend checks**
   - Run: `corepack pnpm --dir upstream/plugnmeet-client exec vitest run`, typecheck, Oxlint, and `corepack pnpm --dir upstream/plugnmeet-client run build`.
   - Expected: PASS.
-- [ ] **Step 5: Commit frontend**
+- [x] **Step 5: Commit frontend**
   - `git commit -m "feat(portal): add first-admin setup mode to registration"`
 
 ### Task 3: Architecture docs alignment and final verification

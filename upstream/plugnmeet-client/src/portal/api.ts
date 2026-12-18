@@ -14,6 +14,11 @@ export interface AuthResponse {
   user: PortalUser;
 }
 
+export interface BootstrapStatusResponse {
+  status: boolean;
+  needs_admin_setup: boolean;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -68,4 +73,19 @@ export async function apiRequest<T>(
     throw new ApiError(res.status, data.msg || `request failed (${res.status})`);
   }
   return data;
+}
+
+export function getBootstrapStatus(): Promise<BootstrapStatusResponse> {
+  return apiRequest<BootstrapStatusResponse>('/api/v1/auth/bootstrap-status');
+}
+
+export function registerFirstAdmin(input: {
+  username: string;
+  password: string;
+  email: string;
+}): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/api/v1/auth/register-admin', {
+    method: 'POST',
+    body: input,
+  });
 }
