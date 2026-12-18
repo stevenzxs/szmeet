@@ -24,8 +24,15 @@ func RegisterProductRoutes(app *fiber.App, authCtrl *ProductAuthController, meet
 			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{"status": false, "msg": "too many requests, please try again later"})
 		},
 	})
+	bootstrapLimiter := limiter.New(limiter.Config{
+		Max:        60,
+		Expiration: time.Minute,
+		LimitReached: func(c fiber.Ctx) error {
+			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{"status": false, "msg": "too many requests, please try again later"})
+		},
+	})
 
-	v1.Get("/auth/bootstrap-status", credentialLimiter, authCtrl.HandleBootstrapStatus)
+	v1.Get("/auth/bootstrap-status", bootstrapLimiter, authCtrl.HandleBootstrapStatus)
 	v1.Post("/auth/register-admin", credentialLimiter, authCtrl.HandleRegisterAdmin)
 	v1.Post("/auth/email-code", emailLimiter, authCtrl.HandleSendEmailCode)
 	v1.Post("/auth/register", credentialLimiter, authCtrl.HandleRegister)

@@ -7,8 +7,6 @@ import { parseEnv } from './render-dev-config.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
-const require = createRequire(path.join(rootDir, 'tools/e2e/package.json'));
-const { chromium } = require('playwright');
 
 const baseUrl = process.env.PNM_BASE_URL || 'http://localhost:8080';
 const suffix = Date.now().toString(36);
@@ -53,12 +51,19 @@ function promoteToAdmin(env, username) {
   ]);
 }
 
-async function registerViaUi(page, username, email) {
+export async function registerViaUi(page, username, email, userPassword = password) {
   await page.goto(`${baseUrl}/portal.html#/register`, { waitUntil: 'domcontentloaded' });
+  // #reg-username only mounts after the bootstrap-status probe leaves 'checking'.
+  await page.locator('#reg-username').waitFor({ state: 'visible', timeout: 15000 });
   await page.locator('#reg-username').fill(username);
-  await page.locator('#reg-password').fill(password);
-  await page.locator('#reg-confirm').fill(password);
+  await page.locator('#reg-password').fill(userPassword);
+  await page.locator('#reg-confirm').fill(userPassword);
   await page.locator('#reg-email').fill(email);
+  if ((await page.locator('#reg-code').count()) === 0) {
+    await page.getByRole('button', { name: '初始化并登录' }).click();
+    await page.waitForURL(/#\/home/, { timeout: 15000 });
+    return 'first-admin';
+  }
   await page.getByRole('button', { name: '发送验证码' }).click();
   const hint = page.locator('text=开发模式验证码：');
   await hint.waitFor({ state: 'visible', timeout: 15000 });
@@ -66,6 +71,7 @@ async function registerViaUi(page, username, email) {
   await page.locator('#reg-code').fill(code);
   await page.getByRole('button', { name: '注册并登录' }).click();
   await page.waitForURL(/#\/home/, { timeout: 15000 });
+  return 'user';
 }
 
 async function scheduleMeeting(page, title, withPassword = false) {
@@ -98,6 +104,8 @@ async function waitPanelSettled(page, selector) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
+  const require = createRequire(path.join(rootDir, 'tools/e2e/package.json'));
+  const { chromium } = require('playwright');
   const envText = await readFile(path.join(rootDir, 'deploy/dev/.env'), 'utf8');
   const env = parseEnv(envText);
   await mkdir(evidenceDir, { recursive: true });

@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -74,7 +76,7 @@ type productTestEnv struct {
 
 func newProductControllerTestApp(t *testing.T) *productTestEnv {
 	t.Helper()
-	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "ctrl.db")), &gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
+	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "ctrl.db")+"?_busy_timeout=10000&_txlock=immediate"), &gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
@@ -204,7 +206,9 @@ func TestBootstrapStatusAndRegisterAdminHTTP(t *testing.T) {
 	if !ok || token == "" {
 		t.Fatalf("expected session token, got %+v", regRes)
 	}
-	if meResp, meRes := doJSON(app, "GET", "/api/v1/auth/me", token, nil); meResp.StatusCode != 200 || meRes["user"].(map[string]any)["role"] != "admin" {
+	meResp, meRes := doJSON(app, "GET", "/api/v1/auth/me", token, nil)
+	meUser, ok := meRes["user"].(map[string]any)
+	if meResp.StatusCode != 200 || !ok || meUser["role"] != "admin" {
 		t.Fatalf("issued admin token failed /me: %d %+v", meResp.StatusCode, meRes)
 	}
 
@@ -266,6 +270,93 @@ func TestRegisterAdminValidationAndNormalRegisterStillRequiresCode(t *testing.T)
 	})
 	if resp.StatusCode != 400 || noCodeRes["status"] != false {
 		t.Fatalf("expected normal register without email_code to return 400, got %d %+v", resp.StatusCode, noCodeRes)
+	}
+}
+
+func TestRegisterAdminHTTPAfterInitWithTakenEmailReturns403(t *testing.T) {
+	app := newProductControllerTestApp(t).app
+
+	resp, _ := doJSON(app, "POST", "/api/v1/auth/register-admin", "", map[string]any{
+		"username": "rootadmin", "password": "Password123!", "email": "root@example.com",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("init first admin failed: %d", resp.StatusCode)
+	}
+
+	resp, body := doJSON(app, "POST", "/api/v1/auth/register-admin", "", map[string]any{
+		"username": "rootadmin", "password": "Password123!", "email": "root@example.com",
+	})
+	if resp.StatusCode != 403 || body["msg"] != "administrator already initialized" {
+		t.Fatalf("expected 403 with taken email after init, got %d %+v", resp.StatusCode, body)
+	}
+}
+
+func TestRegisterAdminHTTPConcurrent(t *testing.T) {
+	env := newProductControllerTestApp(t)
+	app := env.app
+
+	const n = 8
+	var wg sync.WaitGroup
+	statuses := make([]int, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			resp, _ := doJSON(app, "POST", "/api/v1/auth/register-admin", "", map[string]any{
+				"username": fmt.Sprintf("httpadmin%d", i),
+				"password": "Password123!",
+				"email":    fmt.Sprintf("httpadmin%d@example.com", i),
+			})
+			statuses[i] = resp.StatusCode
+		}(i)
+	}
+	wg.Wait()
+
+	var okCount, forbiddenCount int
+	for _, code := range statuses {
+		switch code {
+		case 200:
+			okCount++
+		case 403:
+			forbiddenCount++
+		}
+	}
+	if okCount != 1 || forbiddenCount != n-1 {
+		t.Fatalf("expected 1x200 and %dx403, got statuses=%v", n-1, statuses)
+	}
+	var adminCount int64
+	if err := env.db.Model(&dbmodels.ProductUser{}).Where("role = ?", dbmodels.RoleAdmin).Count(&adminCount).Error; err != nil || adminCount != 1 {
+		t.Fatalf("expected 1 admin in DB, got %d err=%v", adminCount, err)
+	}
+}
+
+func TestBootstrapStatusRateLimitIndependent(t *testing.T) {
+	app := newProductControllerTestApp(t).app
+
+	for i := 0; i < 30; i++ {
+		resp, _ := doJSON(app, "POST", "/api/v1/auth/register", "", map[string]any{
+			"username": "a", "password": "short", "email": "bad",
+		})
+		if resp.StatusCode != 400 {
+			t.Fatalf("register %d: expected 400, got %d", i+1, resp.StatusCode)
+		}
+	}
+	resp, _ := doJSON(app, "POST", "/api/v1/auth/register", "", map[string]any{
+		"username": "a", "password": "short", "email": "bad",
+	})
+	if resp.StatusCode != 429 {
+		t.Fatalf("expected 31st register to hit credentialLimiter (429), got %d", resp.StatusCode)
+	}
+
+	for i := 0; i < 60; i++ {
+		resp, body := doJSON(app, "GET", "/api/v1/auth/bootstrap-status", "", nil)
+		if resp.StatusCode != 200 || body["needs_admin_setup"] != true {
+			t.Fatalf("bootstrap-status %d: expected independent 200, got %d %+v", i+1, resp.StatusCode, body)
+		}
+	}
+	resp, _ = doJSON(app, "GET", "/api/v1/auth/bootstrap-status", "", nil)
+	if resp.StatusCode != 429 {
+		t.Fatalf("expected 61st bootstrap-status to return 429, got %d", resp.StatusCode)
 	}
 }
 

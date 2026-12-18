@@ -149,11 +149,7 @@ func (m *ProductAuthModel) Register(ctx context.Context, in ProductRegisterInput
 
 func (m *ProductAuthModel) NeedsAdminSetup(ctx context.Context) (bool, error) {
 	var state dbmodels.SystemState
-	err := m.db.WithContext(ctx).First(&state, systemStateSingleton).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return true, nil
-	}
-	if err != nil {
+	if err := m.db.WithContext(ctx).First(&state, systemStateSingleton).Error; err != nil {
 		return false, err
 	}
 	return !state.AdminInitialized, nil
@@ -168,18 +164,15 @@ func (m *ProductAuthModel) RegisterFirstAdmin(ctx context.Context, in ProductAdm
 		return nil, ErrInvalidRegister
 	}
 
-	var existing int64
-	if err := m.db.WithContext(ctx).Model(&dbmodels.ProductUser{}).Where("username = ?", username).Count(&existing).Error; err != nil {
+	// Fast-path: once initialized, always return ErrAdminAlreadyInitialized
+	// before uniqueness checks or bcrypt to avoid account enumeration and to
+	// let clients reliably fall back to normal registration on 403.
+	needs, err := m.NeedsAdminSetup(ctx)
+	if err != nil {
 		return nil, err
 	}
-	if existing > 0 {
-		return nil, ErrUsernameTaken
-	}
-	if err := m.db.WithContext(ctx).Model(&dbmodels.ProductUser{}).Where("email = ?", email).Count(&existing).Error; err != nil {
-		return nil, err
-	}
-	if existing > 0 {
-		return nil, ErrEmailTaken
+	if !needs {
+		return nil, ErrAdminAlreadyInitialized
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcryptCost)
@@ -197,6 +190,22 @@ func (m *ProductAuthModel) RegisterFirstAdmin(ctx context.Context, in ProductAdm
 		}
 		if res.RowsAffected != 1 {
 			return ErrAdminAlreadyInitialized
+		}
+
+		// Check uniqueness inside the transaction after claiming the state so
+		// any conflict rolls back admin_initialized to false.
+		var existing int64
+		if err := tx.Model(&dbmodels.ProductUser{}).Where("username = ?", username).Count(&existing).Error; err != nil {
+			return err
+		}
+		if existing > 0 {
+			return ErrUsernameTaken
+		}
+		if err := tx.Model(&dbmodels.ProductUser{}).Where("email = ?", email).Count(&existing).Error; err != nil {
+			return err
+		}
+		if existing > 0 {
+			return ErrEmailTaken
 		}
 
 		user = dbmodels.ProductUser{

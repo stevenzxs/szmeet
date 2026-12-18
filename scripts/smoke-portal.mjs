@@ -7,12 +7,11 @@ import { parseEnv } from './render-dev-config.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
-const require = createRequire(path.join(rootDir, 'tools/e2e/package.json'));
-const { chromium } = require('playwright');
 
 const baseUrl = process.env.PNM_BASE_URL || 'http://localhost:8080';
 const suffix = Date.now().toString(36);
 const adminUser = `e2eadmin_${suffix}`.slice(0, 30);
+const normalUser = `e2enormal_${suffix}`.slice(0, 30);
 const memberUser = `e2emember_${suffix}`.slice(0, 30);
 const password = 'Password123!';
 
@@ -33,12 +32,19 @@ function await_read_env() {
 }
 let cachedEnvText = '';
 
-async function registerViaUi(page, username, email) {
+export async function registerViaUi(page, username, email, userPassword = password) {
   await page.goto(`${baseUrl}/portal.html#/register`, { waitUntil: 'domcontentloaded' });
+  // #reg-username only mounts after the bootstrap-status probe leaves 'checking'.
+  await page.locator('#reg-username').waitFor({ state: 'visible', timeout: 15000 });
   await page.locator('#reg-username').fill(username);
-  await page.locator('#reg-password').fill(password);
-  await page.locator('#reg-confirm').fill(password);
+  await page.locator('#reg-password').fill(userPassword);
+  await page.locator('#reg-confirm').fill(userPassword);
   await page.locator('#reg-email').fill(email);
+  if ((await page.locator('#reg-code').count()) === 0) {
+    await page.getByRole('button', { name: '初始化并登录' }).click();
+    await page.waitForURL(/#\/home/, { timeout: 15000 });
+    return 'first-admin';
+  }
   await page.getByRole('button', { name: '发送验证码' }).click();
   await page.locator('#reg-code').fill('000000');
   // Read the dev code returned by the log mailer from the page hint.
@@ -49,10 +55,24 @@ async function registerViaUi(page, username, email) {
   await page.locator('#reg-code').fill(code);
   await page.getByRole('button', { name: '注册并登录' }).click();
   await page.waitForURL(/#\/home/, { timeout: 15000 });
+  return 'user';
+}
+
+async function assertNormalUserCannotAccessAdmin(page) {
+  await page.getByRole('heading', { name: /你好/ }).waitFor({ timeout: 15000 });
+  if ((await page.getByRole('link', { name: '管理后台' }).count()) !== 0) {
+    throw new Error('normal user should not see admin link');
+  }
+  await page.evaluate(() => {
+    window.location.hash = '#/manager';
+  });
+  await page.waitForURL(/#\/home/, { timeout: 10000 });
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
+  const require = createRequire(path.join(rootDir, 'tools/e2e/package.json'));
+  const { chromium } = require('playwright');
   cachedEnvText = await readFile(path.join(rootDir, 'deploy/dev/.env'), 'utf8');
   const browser = await chromium.launch({
     headless: true,
@@ -65,14 +85,31 @@ if (isMain) {
     page.on('console', (m) => { if (m.type() === 'error') console.error('[portal console]', m.text(), m.location()?.url); });
     page.on('response', (r) => { if (r.status() >= 400) console.error('[portal http]', r.status(), r.url()); });
 
-    // 1. Register normal user via UI, verify no admin link, start quick meeting.
-    await registerViaUi(page, adminUser, `${adminUser}@example.com`);
-    await page.getByRole('heading', { name: /你好/ }).waitFor({ timeout: 15000 });
-    if (await page.getByRole('link', { name: '管理后台' }).count() !== 0) {
-      throw new Error('normal user should not see admin link');
+    // 1. Register via UI (adapts to first-admin setup on empty DB), verify normal
+    // users have no admin entry and are redirected away from /manager.
+    const initialMode = await registerViaUi(page, adminUser, `${adminUser}@example.com`);
+    if (initialMode === 'first-admin') {
+      // Empty DB: adminUser is now the initialized administrator. Register a
+      // separate normal user to verify non-admin restrictions.
+      await page.getByRole('heading', { name: /你好/ }).waitFor({ timeout: 15000 });
+      await page.getByRole('button', { name: '退出登录' }).click();
+      await page.getByRole('button', { name: '确认退出', exact: true }).click();
+      await page.waitForURL(/#\/login/);
+      const normalMode = await registerViaUi(page, normalUser, `${normalUser}@example.com`);
+      if (normalMode !== 'user') {
+        throw new Error(`expected normal registration after admin init, got ${normalMode}`);
+      }
+      await assertNormalUserCannotAccessAdmin(page);
+      await page.getByRole('button', { name: '退出登录' }).click();
+      await page.getByRole('button', { name: '确认退出', exact: true }).click();
+      await page.waitForURL(/#\/login/);
+      await page.locator('#login-username').fill(adminUser);
+      await page.locator('#login-password').fill(password);
+      await page.getByRole('button', { name: '登录', exact: true }).click();
+      await page.waitForURL(/#\/home/);
+    } else {
+      await assertNormalUserCannotAccessAdmin(page);
     }
-    await page.evaluate(() => { window.location.hash = '#/admin/users'; });
-    await page.waitForURL(/#\/home/, { timeout: 10000 });
 
     await page.getByRole('button', { name: '快速会议' }).click();
     await page.waitForURL(/\?access_token=/, { timeout: 20000 });
@@ -83,8 +120,8 @@ if (isMain) {
     // 2. Promote to admin in local dev DB, verify admin users page + light/dark screenshots.
     promoteToAdmin(adminUser);
     await page.goto(`${baseUrl}/portal.html#/home`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('link', { name: '管理后台' }).click();
-    await page.waitForURL(/#\/admin\/users/);
+    await page.evaluate(() => { window.location.hash = '#/manager'; });
+    await page.waitForURL(/#\/manager/);
     await page.getByRole('heading', { name: '用户管理' }).waitFor({ timeout: 15000 });
     await page.locator('td', { hasText: adminUser }).first().waitFor({ timeout: 15000 });
 
@@ -129,7 +166,9 @@ if (isMain) {
     await page.locator('#login-username').fill(adminUser);
     await page.locator('#login-password').fill(password);
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await page.getByRole('link', { name: '管理后台' }).click();
+    await page.waitForURL(/#\/home/);
+    await page.evaluate(() => { window.location.hash = '#/manager'; });
+    await page.getByRole('heading', { name: '用户管理' }).waitFor({ timeout: 15000 });
     const row = page.locator('tr', { hasText: memberUser });
     await row.getByRole('button', { name: '禁用' }).click();
     await page.getByRole('button', { name: '确认禁用' }).click();

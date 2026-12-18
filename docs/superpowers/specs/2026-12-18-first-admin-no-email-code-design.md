@@ -24,8 +24,8 @@
 - **B. 在 `/register` 中将 `email_code` 改为按 `admin_initialized` 动态可选**：单接口双契约，检查与事务分离易产生竞态歧义，且削弱普通注册强校验的可审计性，拒绝。
 
 ## Security & Concurrency
-- 两个新接口均挂 `credentialLimiter`（30 次/分钟/IP）。
-- 并发抢注：`register-admin` 与 `register` 并发或 16 路 `register-admin` 并发时，数据库条件更新保证恰好 1 个 admin，其余返回 403；初始化完成后调用 `register-admin` 一律 403。
+- `register-admin` 挂 `credentialLimiter`（30 次/分钟/IP）；`bootstrap-status` 挂独立的 `bootstrapLimiter`（60 次/分钟/IP），避免页面探测耗尽登录/注册限频额度。
+- 并发抢注：`register-admin` 与 `register` 并发或 16 路 `register-admin` 并发时，数据库条件更新保证恰好 1 个 admin，其余返回 403；初始化完成后调用 `register-admin` 在唯一性预检与 bcrypt 之前一律返回 403（防账户枚举，并保证前端同邮箱重试可触发 403 降级）；事务内唯一冲突回滚 `admin_initialized` 为 `false`。
 - 不记录明文密码、验证码或完整邮箱验证码内容。
 
 ## Verification

@@ -347,3 +347,104 @@ func TestRegisterFirstAdminRejectsDuplicateBeforeInit(t *testing.T) {
 		t.Fatalf("expected valid RegisterFirstAdmin to succeed after rejected attempts, got %+v, %v", admin, err)
 	}
 }
+
+func TestRegisterFirstAdminAfterInitReturnsAlreadyInitialized(t *testing.T) {
+	auth, _, _ := newProductAuthTestEnv(t)
+	ctx := context.Background()
+
+	if _, err := auth.RegisterFirstAdmin(ctx, ProductAdminRegisterInput{
+		Username: "firstadmin", Password: "Password123!", Email: "first@example.com",
+	}); err != nil {
+		t.Fatalf("init first admin: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		in   ProductAdminRegisterInput
+	}{
+		{"same username and email", ProductAdminRegisterInput{Username: "firstadmin", Password: "Password123!", Email: "first@example.com"}},
+		{"taken email only", ProductAdminRegisterInput{Username: "otheradmin", Password: "Password123!", Email: "FIRST@example.com"}},
+		{"taken username only", ProductAdminRegisterInput{Username: "FIRSTADMIN", Password: "Password123!", Email: "other@example.com"}},
+	} {
+		if _, err := auth.RegisterFirstAdmin(ctx, tc.in); !errors.Is(err, ErrAdminAlreadyInitialized) {
+			t.Fatalf("%s: expected ErrAdminAlreadyInitialized after init, got %v", tc.name, err)
+		}
+	}
+}
+
+func TestNeedsAdminSetupMissingSingleton(t *testing.T) {
+	auth, _, gdb := newProductAuthTestEnv(t)
+	ctx := context.Background()
+
+	if err := gdb.Where("id = ?", 1).Delete(&dbmodels.SystemState{}).Error; err != nil {
+		t.Fatalf("delete system_state: %v", err)
+	}
+	if _, err := auth.NeedsAdminSetup(ctx); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("expected gorm.ErrRecordNotFound when singleton missing, got %v", err)
+	}
+	if _, err := auth.RegisterFirstAdmin(ctx, ProductAdminRegisterInput{
+		Username: "admin1", Password: "Password123!", Email: "admin1@example.com",
+	}); err == nil {
+		t.Fatal("expected RegisterFirstAdmin to fail when singleton missing")
+	}
+	var count int64
+	if err := gdb.Model(&dbmodels.ProductUser{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("expected no users created when singleton missing, count=%d err=%v", count, err)
+	}
+}
+
+func TestRegisterMixedConcurrentFirstAdmin(t *testing.T) {
+	auth, codes, gdb := newProductAuthTestEnv(t)
+	ctx := context.Background()
+
+	const n = 8
+	var wg sync.WaitGroup
+	normalErrs := make([]error, n)
+	adminErrs := make([]error, n)
+	for i := 0; i < n; i++ {
+		wg.Add(2)
+		go func(i int) {
+			defer wg.Done()
+			email := fmt.Sprintf("mixed-normal%d@example.com", i)
+			code, err := codes.SendCode(ctx, email)
+			if err != nil {
+				normalErrs[i] = err
+				return
+			}
+			_, normalErrs[i] = auth.Register(ctx, ProductRegisterInput{
+				Username:  fmt.Sprintf("mixednormal%d", i),
+				Password:  "Password123!",
+				Email:     email,
+				EmailCode: code,
+			})
+		}(i)
+		go func(i int) {
+			defer wg.Done()
+			_, adminErrs[i] = auth.RegisterFirstAdmin(ctx, ProductAdminRegisterInput{
+				Username: fmt.Sprintf("mixedadmin%d", i),
+				Password: "Password123!",
+				Email:    fmt.Sprintf("mixedadmin%d@example.com", i),
+			})
+		}(i)
+	}
+	wg.Wait()
+
+	for i := 0; i < n; i++ {
+		if normalErrs[i] != nil {
+			t.Fatalf("normal register %d failed: %v", i, normalErrs[i])
+		}
+		if adminErrs[i] != nil && !errors.Is(adminErrs[i], ErrAdminAlreadyInitialized) {
+			t.Fatalf("RegisterFirstAdmin %d unexpected error: %v", i, adminErrs[i])
+		}
+	}
+	var adminCount int64
+	if err := gdb.Model(&dbmodels.ProductUser{}).Where("role = ?", dbmodels.RoleAdmin).Count(&adminCount).Error; err != nil {
+		t.Fatalf("count admins: %v", err)
+	}
+	if adminCount != 1 {
+		t.Fatalf("expected exactly 1 admin across mixed race, got %d", adminCount)
+	}
+	if needs, err := auth.NeedsAdminSetup(ctx); err != nil || needs {
+		t.Fatalf("expected NeedsAdminSetup=false after mixed race, got %v, %v", needs, err)
+	}
+}
