@@ -2,6 +2,29 @@
 
 > 本文件是 `meeting-web-design.md` 第 4.6 节管理后台的唯一实施与变更记录。设计规范以主设计文档及 `docs/ui/meet.op` 为准。
 
+## 2026-12-18 — ThemeToggle 去除边框样式
+
+- **修改目标**：让共享主题切换控件在视觉上去除边框、白底与阴影，与相邻的无边框“退出登录”按钮保持一致。
+- **修改文件**：`ui.tsx`、`adminLayout.test.ts`、本记录及对应 spec/plan。
+- **对应设计**：[`meeting-web-design.md`](../meeting-web-design.md) 第 4.2.1、4.6 节；[`2026-12-18-theme-toggle-plain-style-design.md`](../../superpowers/specs/2026-12-18-theme-toggle-plain-style-design.md)。
+- **实现**：仅移除共享 `ThemeToggle` 的 `border`、`bg-white`、`shadow-sm` 及深色边框/底色类，保留 `inline-flex h-10 items-center gap-2`、padding、文字颜色、过渡与 hover 背景反馈；18px 太阳/月亮图标与“浅色/深色”文案及主题切换逻辑不变。
+- **验证**（2026-12-18 实际执行）：全量 Vitest 35 个文件/521 项通过；`tsc --noEmit` 通过；Oxlint 通过（0 错误/0 警告）；Vite 生产构建通过，仍保留既有 `config.js` 未打包提示及 LightningCSS `video:media-controls` 警告；根目录 `npm test` 41 项通过；`git diff --check` 通过。本次未执行本地 Caddy 浏览器 DOM/视觉复核。
+
+## 2026-12-17 — 管理后台退出登录图标与共享主题图标
+
+- **修改目标**：为管理后台“退出登录”增加前置图标，并将共享 `ThemeToggle` 的文字符号替换为与模式对应的 Tabler 图标。
+- **修改文件**：`AdminLayout.tsx`、`ui.tsx`、`adminLayout.test.ts`、本记录及对应 spec/plan。
+- **对应设计**：[`meeting-web-design.md`](../meeting-web-design.md) 第 4.6 节；[`2026-12-17-manager-footer-icons-design.md`](../../superpowers/specs/2026-12-17-manager-footer-icons-design.md)。
+- **实现**：退出登录按钮使用 `inline-flex h-10 items-center gap-2` 对齐，前置 18px 装饰性 `Logout` 图标；共享 `ThemeToggle` 在深色模式显示 `Sun` + “浅色”，浅色模式显示 `Moon` + “深色”，图标均为 18px 且 `aria-hidden="true"`，登录/注册页共享同一控件。
+- **验证**（2026-12-18 收尾复核）：全量 Vitest 35 个文件/521 项通过（含菜单、退出与主题图标契约断言）；`tsc --noEmit` 与 Oxlint 通过；Vite 生产构建通过（保留既有 `config.js` 未打包提示及 LightningCSS `video:media-controls` 警告）；根目录 `npm test` 41 项通过；`git diff --check` 通过。未执行本地 Caddy 浏览器 DOM/视觉复核。
+
+## 2026-12-17 — 为管理菜单添加 Tabler 图标
+
+- **修改目标**：在桌面侧栏和窄屏顶部菜单中，为三个管理分区增加与菜单文字一致的图标。
+- **修改文件**：`AdminLayout.tsx`、管理后台布局测试、前端依赖与 pnpm lockfile、主设计文档及本记录。
+- **实现**：使用 xicons React 包 `@ricons/tabler`，用户管理使用 `Users`、会议预定使用 `CalendarEvent`、会议历史使用 `History`；图标尺寸统一 18px 且为装饰元素，菜单文字、分区选择及响应式布局不变。
+- **验证**：全量 Vitest 35 个文件/518 项通过；TypeScript 与 Oxlint 通过；Vite 生产构建通过。构建仍提示现有 `config.js` 未打包说明及 LightningCSS `video:media-controls` 警告。`git diff --check` 通过。
+
 ## 2026-12-17 — 收敛后台入口与内部分区
 
 - **修改目标**：落实统一 `/#/manager` 入口、旧后台深链接兼容、固定后台框架内分区切换和管理员身份校验反馈。

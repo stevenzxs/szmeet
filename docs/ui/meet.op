@@ -4364,7 +4364,8 @@
               "id": "KZivY",
               "name": "参会者弹性区 light",
               "width": 40.0,
-              "height": 480.0
+              "height": 480.0,
+              "children": []
             },
             {
               "type": "frame",
@@ -5098,7 +5099,8 @@
               "id": "P0S0We",
               "name": "参会者弹性区 dark",
               "width": 40.0,
-              "height": 480.0
+              "height": 480.0,
+              "children": []
             },
             {
               "type": "frame",
@@ -5563,7 +5565,8 @@
                                   "type": "solid",
                                   "color": "#111827"
                                 }
-                              ]
+                              ],
+                              "children": []
                             },
                             {
                               "type": "frame",
@@ -5576,7 +5579,8 @@
                                   "type": "solid",
                                   "color": "#111827"
                                 }
-                              ]
+                              ],
+                              "children": []
                             }
                           ]
                         },
@@ -5599,7 +5603,8 @@
                                   "type": "solid",
                                   "color": "#111827"
                                 }
-                              ]
+                              ],
+                              "children": []
                             },
                             {
                               "type": "frame",
@@ -5612,7 +5617,8 @@
                                   "type": "solid",
                                   "color": "#111827"
                                 }
-                              ]
+                              ],
+                              "children": []
                             }
                           ]
                         }
@@ -6125,7 +6131,8 @@
                                   "type": "solid",
                                   "color": "#111827"
                                 }
-                              ]
+                              ],
+                              "children": []
                             },
                             {
                               "type": "frame",
@@ -6138,7 +6145,8 @@
                                   "type": "solid",
                                   "color": "#111827"
                                 }
-                              ]
+                              ],
+                              "children": []
                             }
                           ]
                         },
@@ -6161,7 +6169,8 @@
                                   "type": "solid",
                                   "color": "#111827"
                                 }
-                              ]
+                              ],
+                              "children": []
                             },
                             {
                               "type": "frame",
@@ -6174,7 +6183,8 @@
                                   "type": "solid",
                                   "color": "#111827"
                                 }
-                              ]
+                              ],
+                              "children": []
                             }
                           ]
                         }
@@ -7580,7 +7590,10 @@
               "id": "a4HpdD",
               "name": "历史侧栏用户管理 dark",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -7589,6 +7602,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n35",
+                  "name": "users 图标 dark",
+                  "iconFontName": "users",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#64748B"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "ZvvJL",
@@ -7611,7 +7639,10 @@
               "id": "Wj9cJ",
               "name": "历史侧栏会议预定 dark",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -7620,6 +7651,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n36",
+                  "name": "calendar-days 图标 dark",
+                  "iconFontName": "calendar-days",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#64748B"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "xZ3AP",
@@ -7642,7 +7688,10 @@
               "id": "sdWRg",
               "name": "历史侧栏会议历史 dark",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -7651,6 +7700,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n37",
+                  "name": "history 图标 dark",
+                  "iconFontName": "history",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#1478F0"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "npr1v",
@@ -8729,7 +8793,10 @@
               "id": "lYUZW",
               "name": "历史侧栏用户管理 light",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -8738,6 +8805,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n26",
+                  "name": "users 图标",
+                  "iconFontName": "users",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#64748B"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "MT5KZ",
@@ -8760,7 +8842,10 @@
               "id": "YHxr2",
               "name": "历史侧栏会议预定 light",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -8769,6 +8854,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n27",
+                  "name": "calendar-days 图标",
+                  "iconFontName": "calendar-days",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#64748B"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "L6zPhg",
@@ -8791,7 +8891,10 @@
               "id": "B0RkeO",
               "name": "历史侧栏会议历史 light",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -8800,6 +8903,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n28",
+                  "name": "history 图标",
+                  "iconFontName": "history",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#1478F0"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "es1GB",
@@ -11320,7 +11438,10 @@
               "id": "phCrN",
               "name": "预定侧栏用户管理 dark",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -11329,6 +11450,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n23",
+                  "name": "users 图标",
+                  "iconFontName": "users",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#64748B"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "snvCh",
@@ -11351,7 +11487,10 @@
               "id": "C9W1k",
               "name": "预定侧栏会议预定 dark",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -11360,6 +11499,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n24",
+                  "name": "calendar-days 图标",
+                  "iconFontName": "calendar-days",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#1478F0"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "Qk2aX",
@@ -11382,7 +11536,10 @@
               "id": "HFyO9",
               "name": "预定侧栏历史会议 dark",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -11391,6 +11548,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n25",
+                  "name": "history 图标",
+                  "iconFontName": "history",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#64748B"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "GmhU0",
@@ -12505,7 +12677,10 @@
               "id": "UPKpI",
               "name": "预定侧栏用户管理 light",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -12514,6 +12689,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n20",
+                  "name": "users 图标",
+                  "iconFontName": "users",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#64748B"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "GjqyY",
@@ -12536,7 +12726,10 @@
               "id": "L1l2Y2",
               "name": "预定侧栏会议预定 light",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -12545,6 +12738,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n21",
+                  "name": "calendar-days 图标",
+                  "iconFontName": "calendar-days",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#1478F0"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "gF5GC",
@@ -12567,7 +12775,10 @@
               "id": "XWQSZ",
               "name": "预定侧栏历史会议 light",
               "width": "fill_container",
+              "layout": "horizontal",
+              "gap": 10.0,
               "padding": 12.0,
+              "alignItems": "center",
               "cornerRadius": 8.0,
               "fill": [
                 {
@@ -12576,6 +12787,21 @@
                 }
               ],
               "children": [
+                {
+                  "type": "icon_font",
+                  "id": "n22",
+                  "name": "history 图标",
+                  "iconFontName": "history",
+                  "iconFontFamily": "lucide",
+                  "width": 18.0,
+                  "height": 18.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#64748B"
+                    }
+                  ]
+                },
                 {
                   "type": "text",
                   "id": "j8daKt",
@@ -13698,7 +13924,10 @@
                   "id": "oDNsq",
                   "name": "用户管理菜单 dark",
                   "width": "fill_container",
+                  "layout": "horizontal",
+                  "gap": 10.0,
                   "padding": 12.0,
+                  "alignItems": "center",
                   "cornerRadius": 8.0,
                   "fill": [
                     {
@@ -13707,6 +13936,21 @@
                     }
                   ],
                   "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "n29",
+                      "name": "users 图标",
+                      "iconFontName": "users",
+                      "iconFontFamily": "lucide",
+                      "width": 18.0,
+                      "height": 18.0,
+                      "fill": [
+                        {
+                          "type": "solid",
+                          "color": "#1478F0"
+                        }
+                      ]
+                    },
                     {
                       "type": "text",
                       "id": "hJLGd",
@@ -13729,7 +13973,10 @@
                   "id": "qZSn4",
                   "name": "会议预定菜单 dark",
                   "width": "fill_container",
+                  "layout": "horizontal",
+                  "gap": 10.0,
                   "padding": 12.0,
+                  "alignItems": "center",
                   "cornerRadius": 8.0,
                   "fill": [
                     {
@@ -13738,6 +13985,21 @@
                     }
                   ],
                   "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "n30",
+                      "name": "calendar-days 图标",
+                      "iconFontName": "calendar-days",
+                      "iconFontFamily": "lucide",
+                      "width": 18.0,
+                      "height": 18.0,
+                      "fill": [
+                        {
+                          "type": "solid",
+                          "color": "#64748B"
+                        }
+                      ]
+                    },
                     {
                       "type": "text",
                       "id": "lL2va",
@@ -13760,7 +14022,10 @@
                   "id": "ArCM4",
                   "name": "历史会议菜单 dark",
                   "width": "fill_container",
+                  "layout": "horizontal",
+                  "gap": 10.0,
                   "padding": 12.0,
+                  "alignItems": "center",
                   "cornerRadius": 8.0,
                   "fill": [
                     {
@@ -13769,6 +14034,21 @@
                     }
                   ],
                   "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "n31",
+                      "name": "history 图标",
+                      "iconFontName": "history",
+                      "iconFontFamily": "lucide",
+                      "width": 18.0,
+                      "height": 18.0,
+                      "fill": [
+                        {
+                          "type": "solid",
+                          "color": "#64748B"
+                        }
+                      ]
+                    },
                     {
                       "type": "text",
                       "id": "MWXo9",
@@ -13804,6 +14084,7 @@
                   "name": "主题切换入口 dark",
                   "width": 172.0,
                   "height": 40.0,
+                  "layout": "horizontal",
                   "gap": 10.0,
                   "padding": 10.0,
                   "alignItems": "center",
@@ -13816,17 +14097,17 @@
                   ],
                   "children": [
                     {
-                      "type": "text",
-                      "id": "nezc6",
-                      "name": "月亮太阳图标 dark",
-                      "content": "☾",
-                      "fontFamily": "JetBrains Mono",
-                      "fontSize": 18.0,
-                      "fontWeight": "normal",
+                      "type": "icon_font",
+                      "id": "n16",
+                      "name": "Moon 图标",
+                      "iconFontName": "moon",
+                      "iconFontFamily": "lucide",
+                      "width": 18.0,
+                      "height": 18.0,
                       "fill": [
                         {
                           "type": "solid",
-                          "color": "$t-muted"
+                          "color": "#64748B"
                         }
                       ]
                     },
@@ -13834,6 +14115,7 @@
                       "type": "text",
                       "id": "vPN6x",
                       "name": "主题切换标签 dark",
+                      "x": 0.0,
                       "content": "深色",
                       "fontFamily": "JetBrains Mono",
                       "fontSize": 13.0,
@@ -13853,6 +14135,7 @@
                   "name": "退出登录入口 dark",
                   "width": 172.0,
                   "height": 40.0,
+                  "layout": "horizontal",
                   "gap": 10.0,
                   "padding": 10.0,
                   "alignItems": "center",
@@ -13865,17 +14148,17 @@
                   ],
                   "children": [
                     {
-                      "type": "text",
-                      "id": "HwoKB",
-                      "name": "退出登录图标 dark",
-                      "content": "↪",
-                      "fontFamily": "JetBrains Mono",
-                      "fontSize": 16.0,
-                      "fontWeight": "normal",
+                      "type": "icon_font",
+                      "id": "n17",
+                      "name": "登出图标 dark",
+                      "iconFontName": "log-out",
+                      "iconFontFamily": "lucide",
+                      "width": 18.0,
+                      "height": 18.0,
                       "fill": [
                         {
                           "type": "solid",
-                          "color": "$t-danger"
+                          "color": "#DC2626"
                         }
                       ]
                     },
@@ -13883,6 +14166,7 @@
                       "type": "text",
                       "id": "pWCzC",
                       "name": "退出登录文字 dark",
+                      "x": 0.0,
                       "content": "登出",
                       "fontFamily": "JetBrains Mono",
                       "fontSize": 13.0,
@@ -14656,7 +14940,10 @@
                   "id": "GzsYM",
                   "name": "用户管理菜单 light",
                   "width": "fill_container",
+                  "layout": "horizontal",
+                  "gap": 10.0,
                   "padding": 12.0,
+                  "alignItems": "center",
                   "cornerRadius": 8.0,
                   "fill": [
                     {
@@ -14665,6 +14952,21 @@
                     }
                   ],
                   "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "n32",
+                      "name": "users 图标",
+                      "iconFontName": "users",
+                      "iconFontFamily": "lucide",
+                      "width": 18.0,
+                      "height": 18.0,
+                      "fill": [
+                        {
+                          "type": "solid",
+                          "color": "#1478F0"
+                        }
+                      ]
+                    },
                     {
                       "type": "text",
                       "id": "RQYQH",
@@ -14687,7 +14989,10 @@
                   "id": "h3tihq",
                   "name": "会议预定菜单 light",
                   "width": "fill_container",
+                  "layout": "horizontal",
+                  "gap": 10.0,
                   "padding": 12.0,
+                  "alignItems": "center",
                   "cornerRadius": 8.0,
                   "fill": [
                     {
@@ -14696,6 +15001,21 @@
                     }
                   ],
                   "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "n33",
+                      "name": "calendar-days 图标",
+                      "iconFontName": "calendar-days",
+                      "iconFontFamily": "lucide",
+                      "width": 18.0,
+                      "height": 18.0,
+                      "fill": [
+                        {
+                          "type": "solid",
+                          "color": "#64748B"
+                        }
+                      ]
+                    },
                     {
                       "type": "text",
                       "id": "Sruu2",
@@ -14718,7 +15038,10 @@
                   "id": "doFxb",
                   "name": "历史会议菜单 light",
                   "width": "fill_container",
+                  "layout": "horizontal",
+                  "gap": 10.0,
                   "padding": 12.0,
+                  "alignItems": "center",
                   "cornerRadius": 8.0,
                   "fill": [
                     {
@@ -14727,6 +15050,21 @@
                     }
                   ],
                   "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "n34",
+                      "name": "history 图标",
+                      "iconFontName": "history",
+                      "iconFontFamily": "lucide",
+                      "width": 18.0,
+                      "height": 18.0,
+                      "fill": [
+                        {
+                          "type": "solid",
+                          "color": "#64748B"
+                        }
+                      ]
+                    },
                     {
                       "type": "text",
                       "id": "y41Lqx",
@@ -14762,6 +15100,7 @@
                   "name": "主题切换入口 light",
                   "width": 172.0,
                   "height": 40.0,
+                  "layout": "horizontal",
                   "gap": 10.0,
                   "padding": 10.0,
                   "alignItems": "center",
@@ -14774,17 +15113,17 @@
                   ],
                   "children": [
                     {
-                      "type": "text",
-                      "id": "UqgvP",
-                      "name": "月亮太阳图标 light",
-                      "content": "☀",
-                      "fontFamily": "JetBrains Mono",
-                      "fontSize": 18.0,
-                      "fontWeight": "normal",
+                      "type": "icon_font",
+                      "id": "n18",
+                      "name": "Sun 图标 light",
+                      "iconFontName": "sun",
+                      "iconFontFamily": "lucide",
+                      "width": 18.0,
+                      "height": 18.0,
                       "fill": [
                         {
                           "type": "solid",
-                          "color": "$t-muted"
+                          "color": "#64748B"
                         }
                       ]
                     },
@@ -14792,6 +15131,7 @@
                       "type": "text",
                       "id": "QQSqY",
                       "name": "主题切换标签 light",
+                      "x": 0.0,
                       "content": "浅色",
                       "fontFamily": "JetBrains Mono",
                       "fontSize": 13.0,
@@ -14811,6 +15151,7 @@
                   "name": "退出登录入口 light",
                   "width": 172.0,
                   "height": 40.0,
+                  "layout": "horizontal",
                   "gap": 10.0,
                   "padding": 10.0,
                   "alignItems": "center",
@@ -14823,17 +15164,17 @@
                   ],
                   "children": [
                     {
-                      "type": "text",
-                      "id": "Nw0uF",
-                      "name": "退出登录图标 light",
-                      "content": "↪",
-                      "fontFamily": "JetBrains Mono",
-                      "fontSize": 16.0,
-                      "fontWeight": "normal",
+                      "type": "icon_font",
+                      "id": "n19",
+                      "name": "登出图标 light",
+                      "iconFontName": "log-out",
+                      "iconFontFamily": "lucide",
+                      "width": 18.0,
+                      "height": 18.0,
                       "fill": [
                         {
                           "type": "solid",
-                          "color": "$t-danger"
+                          "color": "#DC2626"
                         }
                       ]
                     },
@@ -14841,6 +15182,7 @@
                       "type": "text",
                       "id": "YK6KX",
                       "name": "退出登录文字 light",
+                      "x": 0.0,
                       "content": "登出",
                       "fontFamily": "JetBrains Mono",
                       "fontSize": 13.0,
@@ -15845,7 +16187,8 @@
               "id": "tMaek",
               "name": "导航弹性空间 dark",
               "width": 40.0,
-              "height": 370.0
+              "height": 370.0,
+              "children": []
             },
             {
               "type": "frame",
@@ -17089,7 +17432,8 @@
               "id": "smifu",
               "name": "导航弹性空间 light",
               "width": 40.0,
-              "height": "fill_container"
+              "height": "fill_container",
+              "children": []
             },
             {
               "type": "frame",

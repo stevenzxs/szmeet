@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CalendarEvent, History, Logout, Users } from '@ricons/tabler';
 import { logoutToLogin } from '../PortalApp';
 import { Brand, ThemeToggle } from '../ui';
 
@@ -21,9 +22,9 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
 }) => {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const navItems = [
-    { key: 'users', label: '用户管理' },
-    { key: 'scheduled', label: '会议预定' },
-    { key: 'history', label: '会议历史' },
+    { key: 'users', label: '用户管理', icon: Users },
+    { key: 'scheduled', label: '会议预定', icon: CalendarEvent },
+    { key: 'history', label: '会议历史', icon: History },
   ];
   return (
     <div
@@ -45,13 +46,14 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
               key={item.key}
               onClick={() => onSectionChange(item.key as 'users' | 'scheduled' | 'history')}
               aria-current={active === item.key ? 'page' : undefined}
-              className={`shrink-0 rounded-lg px-3.5 py-2.5 text-left text-sm transition md:shrink ${
+              className={`flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2.5 text-left text-sm transition md:shrink ${
                 active === item.key
                   ? 'bg-[#E5F0FF] font-semibold text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]'
                   : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
-              {item.label}
+              <item.icon width={18} height={18} aria-hidden="true" />
+              <span>{item.label}</span>
             </button>
           ))}
         </nav>
@@ -62,8 +64,9 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
           <button
             type="button"
             onClick={() => setShowLogoutConfirm(true)}
-            className="h-10 rounded-lg px-3.5 text-left text-sm text-slate-600 transition hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800 md:w-full"
+            className="inline-flex h-10 items-center gap-2 rounded-lg px-3.5 text-left text-sm text-slate-600 transition hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800 md:w-full"
           >
+            <Logout width={18} height={18} aria-hidden="true" />
             退出登录
           </button>
         </div>

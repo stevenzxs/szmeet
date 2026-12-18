@@ -35,6 +35,9 @@ importers:
       '@reduxjs/toolkit':
         specifier: 2.13.0
         version: 2.13.0(react-redux@9.3.0(@types/react@19.3.0)(react@19.3.1)(redux@5.0.1))(react@19.3.1)
+      '@ricons/tabler':
+        specifier: ^0.13.0
+        version: 0.13.0
       '@sapphi-red/web-noise-suppressor':
         specifier: 0.4.1
         version: 0.4.1
@@ -1596,6 +1599,9 @@ packages:
         optional: true
       react-redux:
         optional: true
+
+  '@ricons/tabler@0.13.0':
+    resolution: {integrity: sha512-AHcZduVFCTEBBw9bEI1xlwEmW+fU9eMlgYX/ycn6hhF2x9e+ycXsGdx0/07L2vIUL53D50QWH1v6Ns2qBiQS+w==}
 
   '@rolldown/binding-android-arm-eabi@1.2.15':
     resolution: {integrity: sha512-aLcgK9gIJ3YRvrrtfSBbRa27F5WrpiTaPulnFpsHPxpUHgFlSgnU4854MHwoRGEBhfRJDWCS2WQ7lIjskE9Olw==}
@@ -5509,6 +5515,8 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
       react-redux: 9.3.0(@types/react@19.3.0)(react@19.3.1)(redux@5.0.1)
+
+  '@ricons/tabler@0.13.0': {}
 
   '@rolldown/binding-android-arm-eabi@1.2.15':
     optional: true

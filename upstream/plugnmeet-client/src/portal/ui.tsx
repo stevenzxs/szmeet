@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Moon, Sun } from '@ricons/tabler';
 import { getPortalTheme, togglePortalTheme } from './theme';
 
 export const ThemeToggle: React.FC = () => {
@@ -11,9 +12,9 @@ export const ThemeToggle: React.FC = () => {
       type="button"
       aria-label={dark ? '切换为浅色主题' : '切换为深色主题'}
       onClick={() => setDark(togglePortalTheme() === 'dark')}
-      className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+      className="inline-flex h-10 items-center gap-2 rounded-lg px-3 text-sm text-slate-600 transition hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
     >
-      <span aria-hidden>{dark ? '☀' : '☾'}</span>
+      {dark ? <Sun width={18} height={18} aria-hidden="true" /> : <Moon width={18} height={18} aria-hidden="true" />}
       <span>{dark ? '浅色' : '深色'}</span>
     </button>
   );
