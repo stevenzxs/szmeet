@@ -1,0 +1,38 @@
+# SZMeet production Caddy reverse proxy example (no secrets in this file).
+# Copy outside the repository (e.g. /etc/caddy/Caddyfile on the edge proxy)
+# and replace the domains below, or set SZMEET_DOMAIN / LIVEKIT_DOMAIN in the
+# Caddy container environment (e.g. szmeet.stevenzxs.cn / livekit.stevenzxs.cn).
+# Upstream names match deploy/production/compose.yaml service names; attach the
+# Caddy container to the Compose network when Caddy runs in Docker.
+# Optional: uncomment and set a real contact email for ACME certificate notices.
+# {
+# 	email admin@example.com
+# }
+
+{$SZMEET_DOMAIN:szmeet.example.com} {
+	# Portal uses hash routing (/#/register, /#/login, /#/home, /#/manager), so the
+	# browser requests GET /. Rewrite / to /portal.html only when access_token is
+	# absent; /?access_token=... must reach plugNmeet to join the meeting room.
+	@portalRoot {
+		path /
+		not {
+			query access_token=*
+		}
+	}
+	rewrite @portalRoot /portal.html
+
+	# Browser NATS WebSocket endpoint (nats_info.nats_ws_urls -> wss://<domain>/ws).
+	# handle_path strips the /ws prefix because NATS WebSocket serves at /.
+	handle_path /ws* {
+		reverse_proxy nats:8222
+	}
+
+	# API, Portal (/portal.html, /assets/*), and meeting room (/?access_token=...).
+	handle {
+		reverse_proxy plugnmeet-api:8080
+	}
+}
+
+{$LIVEKIT_DOMAIN:livekit.example.com} {
+	reverse_proxy livekit:7880
+}

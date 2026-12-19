@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { validatePortalRootRouting } from './verify-caddy-portal-routing.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
@@ -18,10 +19,8 @@ test('Caddy serves the root and Portal assets from the mounted client build', as
   const caddy = await read('deploy/dev/Caddyfile');
   const compose = await read('deploy/dev/compose.yaml');
 
-  assert.match(caddy, /meet\.localhost/);
-  assert.match(caddy, /@root\s+path\s+\/\s*\n\s*rewrite\s+@root\s+\/portal\.html/s);
+  assert.deepEqual(validatePortalRootRouting(caddy, { site: 'meet.localhost', staticRoot: '/srv/client' }), []);
   assert.match(compose, /\.\.\/\.\.\/upstream\/plugnmeet-client\/dist:\/srv\/client:ro/);
-  assert.match(caddy, /root\s+\*\s+\/srv\/client[\s\S]*?file_server/);
 });
 
 test('production deployment files do not reference the local Caddy setup', async () => {

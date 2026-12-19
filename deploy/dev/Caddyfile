@@ -1,6 +1,11 @@
 http://meet.localhost {
-	@root path /
-	rewrite @root /portal.html
+	@portalRoot {
+		path /
+		not {
+			query access_token=*
+		}
+	}
+	rewrite @portalRoot /portal.html
 	handle {
 		root * /srv/client
 		file_server
