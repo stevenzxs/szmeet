@@ -9,17 +9,20 @@ describe('AdminUsersPage dual view contract', () => {
     expect(usersPage).toContain("useAdminViewPreference('users')");
     expect(usersPage).toContain('<AdminViewToggle');
     expect(usersPage).toContain("view === 'table'");
-    expect(usersPage).toContain('users.map');
-    expect(usersPage).toContain('overflow-x-auto');
-    expect(usersPage).toContain('管理员 · 系统管理');
-    expect(usersPage).toContain('侧栏与后台框架保持稳定');
+    expect(usersPage).toContain('filteredUsers.map');
     expect(toggle).toContain('aria-pressed={value === view}');
     expect(toggle).toContain("view === 'table' ? '表格' : '卡片'");
   });
 
   it('retains existing user management operations in both presentations', () => {
-    for (const operation of ['setShowCreate(true)', 'setConfirmTarget(u)', 'setResetTarget(u)']) {
-      expect(usersPage).toContain(operation);
-    }
+    expect(usersPage).toContain('setShowCreate(true)');
+    expect(usersPage.match(/setConfirmTarget\(u\)/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(usersPage.match(/setResetTarget\(u\)/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('renders 32x32 icon actions for edit/reset and enable/disable in table rows', () => {
+    expect(usersPage).toContain('TableIconButton');
+    expect(usersPage).toContain('编辑 ${u.username}（重置密码）');
+    expect(usersPage).toContain('disabled ? Check : Ban');
   });
 });

@@ -18,7 +18,7 @@ interface ToolbarButtonProps {
 }
 
 /**
- * Product meeting toolbar item: icon on top, label below.
+ * Product meeting toolbar item: icon on top, label below (108px control bar).
  * Supports active, danger and disabled states for both light and dark themes.
  * When wrapping an upstream icon button, clicking the label or padding
  * forwards the click to the inner button so the whole item is interactive.
@@ -40,11 +40,15 @@ const ToolbarButton = ({
   const innerRef = useRef<HTMLDivElement>(null);
 
   const wrapperClasses = clsx(
-    'product-toolbar-item group relative flex w-[62px] md:w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-colors',
+    'product-toolbar-item group relative flex w-[68px] md:w-[72px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg px-1 py-2 transition-colors',
     {
-      'bg-[#E5F0FF] text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]': active && !danger,
-      'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400': danger,
-      'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800':
+      'bg-suite-primary-soft text-suite-primary dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark':
+        active && !danger,
+      'text-suite-danger hover:bg-red-50 dark:text-suite-danger-dark dark:hover:bg-red-950/30':
+        danger && !active,
+      'bg-red-50 text-suite-danger dark:bg-red-950/40 dark:text-suite-danger-dark':
+        danger && active,
+      'text-suite-text hover:bg-suite-subtle dark:text-suite-text-dark dark:hover:bg-suite-subtle-dark':
         !active && !danger && !disabled,
       'cursor-not-allowed opacity-45': disabled,
       'cursor-pointer': !disabled,
@@ -53,7 +57,7 @@ const ToolbarButton = ({
   );
 
   const labelEl = (
-    <span className="pointer-events-none max-w-full truncate text-[11px] font-medium leading-4 tracking-tight">
+    <span className="pointer-events-none max-w-full truncate text-xs leading-4 font-medium whitespace-nowrap">
       {label}
     </span>
   );
@@ -80,7 +84,15 @@ const ToolbarButton = ({
       >
         <div
           ref={innerRef}
-          className="relative flex h-10 w-11 items-center justify-center [&_.footer-icon]:!m-0 [&_.footer-icon]:!block [&_.footer-icon]:!border-0 [&_.footer-icon]:!shadow-none [&_.footer-icon-bg]:!shadow-none [&_.tooltip]:hidden"
+          className={clsx(
+            'pointer-events-none relative flex h-6 w-8 items-center justify-center [&_svg]:!h-[18px] [&_svg]:!w-[18px]',
+            '[&_.footer-icon]:!pointer-events-auto [&_.footer-icon]:!relative [&_.footer-icon]:!m-0 [&_.footer-icon]:!flex [&_.footer-icon]:!h-6 [&_.footer-icon]:!w-7 [&_.footer-icon]:!min-w-0 [&_.footer-icon]:!rounded-none [&_.footer-icon]:!border-0 [&_.footer-icon]:!bg-transparent [&_.footer-icon]:!shadow-none',
+            '[&_.footer-icon-bg]:!h-6 [&_.footer-icon-bg]:!w-full [&_.footer-icon-bg]:!rounded-none [&_.footer-icon-bg]:!border-0 [&_.footer-icon-bg]:!bg-transparent [&_.footer-icon-bg]:!shadow-none [&_.footer-icon-bg]:!text-current',
+            '[&_.whiteboard]:!pointer-events-auto [&_.whiteboard]:!block [&_.whiteboard]:!h-6 [&_.whiteboard]:!w-7 [&_.whiteboard]:!min-w-0',
+            '[&_.tooltip]:!hidden [&_button]:!text-current',
+            '[&_.menu]:!pointer-events-auto [&_.menu]:!absolute [&_.menu]:-top-1.5 [&_.menu]:-right-3.5',
+            '[&_.device-menu-trigger]:!h-4 [&_.device-menu-trigger]:!w-4 [&_.device-menu-trigger]:!min-w-0 [&_.device-menu-trigger]:!border-0 [&_.device-menu-trigger]:!bg-transparent [&_.device-menu-trigger]:!p-0 [&_.device-menu-trigger_svg]:!h-3 [&_.device-menu-trigger_svg]:!w-3',
+          )}
         >
           {children}
           {badge}
@@ -102,7 +114,7 @@ const ToolbarButton = ({
       data-active={active ? 'true' : 'false'}
       className={wrapperClasses}
     >
-      <span className="pointer-events-none relative flex h-9 w-9 items-center justify-center">
+      <span className="pointer-events-none relative flex h-6 w-6 items-center justify-center [&_svg]:h-[18px] [&_svg]:w-[18px]">
         {icon}
         {badge}
       </span>

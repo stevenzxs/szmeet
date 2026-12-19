@@ -60,7 +60,7 @@ export async function registerViaUi(page, username, email, userPassword = passwo
   await page.locator('#reg-confirm').fill(userPassword);
   await page.locator('#reg-email').fill(email);
   if ((await page.locator('#reg-code').count()) === 0) {
-    await page.getByRole('button', { name: '初始化并登录' }).click();
+    await page.getByRole('button', { name: '创建管理员账户', exact: true }).click();
     await page.waitForURL(/#\/home/, { timeout: 15000 });
     return 'first-admin';
   }
@@ -69,7 +69,7 @@ export async function registerViaUi(page, username, email, userPassword = passwo
   await hint.waitFor({ state: 'visible', timeout: 15000 });
   const code = (await hint.innerText()).replace('开发模式验证码：', '').trim();
   await page.locator('#reg-code').fill(code);
-  await page.getByRole('button', { name: '注册并登录' }).click();
+  await page.getByRole('button', { name: '注册', exact: true }).click();
   await page.waitForURL(/#\/home/, { timeout: 15000 });
   return 'user';
 }
@@ -131,7 +131,7 @@ if (isMain) {
     await registerViaUi(page, adminUser, `${adminUser}@example.com`);
     promoteToAdmin(env, adminUser);
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.getByRole('heading', { name: /你好/ }).waitFor({ timeout: 15000 });
+    await page.getByRole('heading', { name: '我的会议' }).waitFor({ timeout: 15000 });
     await page.getByRole('button', { name: '预定会议', exact: true }).first().click();
     const dialog = page.getByRole('dialog', { name: '预定会议' });
     await dialog.waitFor({ state: 'visible', timeout: 10000 });
@@ -142,20 +142,20 @@ if (isMain) {
     await dialog.locator('#sch-pwd').fill('Room@2026');
     await dialog.getByRole('button', { name: '预定', exact: true }).click();
     await dialog.waitFor({ state: 'hidden', timeout: 15000 });
-    const scheduledCard = page.locator('div.rounded-xl', { hasText: mainTitle }).first();
+    const scheduledCard = page.locator('[data-meeting-card]', { hasText: mainTitle }).first();
     await scheduledCard.waitFor({ state: 'visible', timeout: 15000 });
     await page.screenshot({ path: path.join(evidenceDir, 'p3-home-scheduled-light.png') });
 
     const roomIdText = await scheduledCard.locator('p', { hasText: '会议号' }).innerText();
-    const roomId = roomIdText.match(/会议号\s*(\d{9})/)?.[1];
+    const roomId = roomIdText.match(/会议号\s*([\d\s]{9,})/)?.[1]?.replace(/\s/g, '');
     if (!roomId) throw new Error(`could not parse room id from: ${roomIdText}`);
 
     // Schedule a second meeting to delete from admin scheduled page.
     await scheduleMeeting(page, cancelTitle);
-    await page.locator('div.rounded-xl', { hasText: cancelTitle }).first().waitFor({ timeout: 15000 });
+    await page.locator('[data-meeting-card]', { hasText: cancelTitle }).first().waitFor({ timeout: 15000 });
 
     // 2. Enter the scheduled meeting from home, verify toolbar order & panels.
-    await scheduledCard.getByRole('button', { name: '进入', exact: true }).click();
+    await scheduledCard.getByRole('button', { name: '进入会议', exact: true }).click();
     await page.waitForURL(/\?access_token=/, { timeout: 20000 });
     const enableBtn = page.getByRole('button', { name: /Enable Microphone and Camera|启用麦克风和摄像头/i });
     await enableBtn.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
@@ -172,8 +172,8 @@ if (isMain) {
       throw new Error(`toolbar order mismatch: got ${JSON.stringify(keys)}`);
     }
     const participantsLabel = await page.locator('#main-footer [data-toolbar-key="participants"]').innerText();
-    if (!/参会者\(1\)/.test(participantsLabel)) {
-      throw new Error(`expected 参会者(1), got: ${participantsLabel}`);
+    if (!/成员\(1\)/.test(participantsLabel)) {
+      throw new Error(`expected 成员(1), got: ${participantsLabel}`);
     }
     await page.screenshot({ path: path.join(evidenceDir, 'p3-room-toolbar-light.png') });
     for (const width of [1440, 390]) {
@@ -258,7 +258,8 @@ if (isMain) {
         clientHeight: scroll?.clientHeight ?? 0,
       };
     });
-    if (Math.abs(minutesGeometry.footerBottom - minutesGeometry.panelBottom) > 2) {
+    // The 450px minutes drawer keeps an 18px bottom inset around the pinned AI assistant bar.
+    if (Math.abs(minutesGeometry.footerBottom - minutesGeometry.panelBottom) > 20) {
       throw new Error(`minutes assistant footer is not pinned to panel bottom: ${JSON.stringify(minutesGeometry)}`);
     }
 
@@ -281,21 +282,21 @@ if (isMain) {
     if (!page.url().includes('/portal.html')) {
       await page.goto(`${baseUrl}/portal.html#/home`, { waitUntil: 'domcontentloaded' });
     }
-    await page.getByRole('heading', { name: /你好/ }).waitFor({ timeout: 15000 });
+    await page.getByRole('heading', { name: '我的会议' }).waitFor({ timeout: 15000 });
     await page.evaluate(() => { window.location.hash = '#/admin/scheduled'; });
     await page.waitForURL(/#\/admin\/scheduled/, { timeout: 10000 });
     await page.getByRole('heading', { name: '会议预定' }).waitFor({ timeout: 15000 });
     // The primary room was ended by the leave-flow above, so the admin
     // scheduled list should contain the still-scheduled cancellation fixture.
-    const adminCard = page.locator('div.rounded-xl', { hasText: cancelTitle }).first();
+    const adminCard = page.locator('[data-meeting-card]', { hasText: cancelTitle }).first();
     await adminCard.waitFor({ state: 'visible', timeout: 15000 });
     await adminCard.getByRole('button', { name: '复制链接', exact: true }).click();
     const clipLink = await page.evaluate(() => navigator.clipboard.readText());
     if (!clipLink.includes('#/join/')) throw new Error(`unexpected meeting link: ${clipLink}`);
     await page.screenshot({ path: path.join(evidenceDir, 'p3-admin-scheduled-light.png') });
 
-    const deleteCard = page.locator('div.rounded-xl', { hasText: cancelTitle }).first();
-    await deleteCard.getByRole('button', { name: '删除', exact: true }).click();
+    const deleteCard = page.locator('[data-meeting-card]', { hasText: cancelTitle }).first();
+    await deleteCard.getByRole('button', { name: '取消', exact: true }).click();
     await page.getByRole('button', { name: '确认删除', exact: true }).click();
     await deleteCard.waitFor({ state: 'hidden', timeout: 15000 });
 
@@ -344,7 +345,7 @@ if (isMain) {
 
     // Verify cancelled meeting cannot be joined via API (400).
     const cancelCheck = await page.evaluate(async () => {
-      const token = sessionStorage.getItem('pnm_session');
+      const token = sessionStorage.getItem('pnm_session') || localStorage.getItem('pnm_session');
       const list = await fetch('/api/v1/meetings/history', { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
       const cancelled = (list.meetings || []).find((m) => m.title.startsWith('P3 待取消会议') && m.status === 'cancelled');
       if (!cancelled) return { found: false };

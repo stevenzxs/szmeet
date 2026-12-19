@@ -19,6 +19,16 @@ export interface IVideoComponentProps {
   showPausedNotice: boolean;
 }
 
+const AVATAR_PALETTE = ['#6D28D9', '#2563EB', '#0891B2', '#475569', '#0F766E', '#9D174D'];
+
+function avatarColor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length];
+}
+
 const VideoComponent = ({
   userId,
   name,
@@ -60,8 +70,12 @@ const VideoComponent = ({
           {showVideo ? (
             <VideoElm track={track} ref={videoRef} mirrored={isLocal} />
           ) : (
-            <div className="camera-muted-fallback relative w-full h-full flex items-center justify-center bg-black">
-              <span className="avatar-initial font-bold text-white select-none">
+            <div className="camera-muted-fallback relative w-full h-full flex items-center justify-center bg-suite-tile">
+              <span
+                className="avatar-circle font-bold text-white select-none"
+                style={{ backgroundColor: avatarColor(name || userId) }}
+                aria-hidden="true"
+              >
                 {generateAvatarInitial(name)}
               </span>
               {showPausedNotice && (

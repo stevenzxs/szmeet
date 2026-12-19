@@ -1,6 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { apiRequest, PortalUser } from '../api';
-import { ErrorBanner, PrimaryButton, SecondaryButton, TextField } from '../ui';
+import { Button } from '../../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { ErrorBanner, TextField } from '../ui';
 
 interface CreateUserDialogProps {
   onClose: () => void;
@@ -16,14 +25,6 @@ const CreateUserDialog: React.FC<CreateUserDialogProps> = ({ onClose, onCreated 
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
 
   const copyText = async (text: string) => {
     try {
@@ -75,53 +76,73 @@ const CreateUserDialog: React.FC<CreateUserDialogProps> = ({ onClose, onCreated 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="新增普通用户">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-[#22262E]">
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-md" aria-label="新增普通用户">
+        <DialogHeader>
+          <DialogTitle className="text-xl">
             {createdPassword ? '用户创建成功' : '新增普通用户'}
-          </h2>
-          <button type="button" aria-label="关闭" onClick={onClose} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-            ✕
-          </button>
-        </div>
+          </DialogTitle>
+          <DialogDescription>
+            {createdPassword
+              ? '请复制初始密码并安全发送给用户'
+              : '仅可创建普通用户角色，初始密码支持手动设置或随机生成'}
+          </DialogDescription>
+        </DialogHeader>
 
         {createdPassword ? (
           <div className="flex flex-col gap-4">
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              账户 <strong>{username}</strong> 已创建。请复制初始密码并安全发送给用户（仅展示这一次）：
+            <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+              账户 <strong>{username}</strong> 已创建。初始密码仅展示这一次：
             </p>
             <div
               id="created-password"
-              className="rounded-lg border border-dashed border-[#1478F0]/50 bg-[#E5F0FF] px-4 py-3 text-center font-mono text-lg font-bold tracking-wider text-[#1478F0] select-all dark:bg-[#253B56] dark:text-[#3B8DFF]"
+              className="rounded-lg border border-dashed border-suite-primary/50 bg-suite-primary-soft px-4 py-3 text-center font-mono text-lg font-bold tracking-wider text-suite-primary select-all dark:border-suite-primary-dark/50 dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark"
             >
               {createdPassword}
             </div>
-            <div className="flex justify-end gap-2">
-              <SecondaryButton type="button" onClick={() => copyText(createdPassword)}>
-                {copied ? '已复制 ✓' : '复制密码'}
-              </SecondaryButton>
-              <PrimaryButton type="button" onClick={onClose}>
-                完成
-              </PrimaryButton>
-            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => copyText(createdPassword)}>
+                {copied ? '已复制' : '复制密码'}
+              </Button>
+              <Button onClick={onClose}>完成</Button>
+            </DialogFooter>
           </div>
         ) : (
           <form onSubmit={submit} className="flex flex-col gap-4">
             <ErrorBanner message={error} />
-            <TextField id="new-username" label="账户" required value={username} onChange={(e) => setUsername(e.target.value)} placeholder="输入登录账户名" />
-            <TextField id="new-email" label="邮箱" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
+            <TextField
+              id="new-username"
+              label="账户"
+              required
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="输入登录账户名"
+            />
+            <TextField
+              id="new-email"
+              label="邮箱"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@example.com"
+            />
 
-            <div className="flex rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+            <div
+              role="group"
+              aria-label="密码设置方式"
+              className="flex h-9 items-center gap-1 rounded-lg bg-suite-subtle p-1 dark:bg-suite-subtle-dark"
+            >
               {(['manual', 'random'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
+                  aria-pressed={mode === m}
                   onClick={() => setMode(m)}
-                  className={`flex-1 rounded-md py-2 text-sm font-medium transition ${
+                  className={`flex h-full flex-1 cursor-pointer items-center justify-center rounded-md text-xs transition-colors ${
                     mode === m
-                      ? 'bg-white text-[#1478F0] shadow-sm dark:bg-slate-700 dark:text-[#3B8DFF]'
-                      : 'text-slate-500 dark:text-slate-400'
+                      ? 'bg-suite-surface font-medium text-suite-primary shadow-sm dark:bg-suite-surface-dark dark:text-suite-primary-dark'
+                      : 'text-suite-muted hover:text-suite-text dark:text-suite-muted-dark dark:hover:text-suite-text-dark'
                   }`}
                 >
                   {m === 'manual' ? '手动设置密码' : '生成随机密码'}
@@ -130,25 +151,34 @@ const CreateUserDialog: React.FC<CreateUserDialogProps> = ({ onClose, onCreated 
             </div>
 
             {mode === 'manual' ? (
-              <TextField id="new-password" label="初始密码" type="text" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="8-72 位密码" />
+              <TextField
+                id="new-password"
+                label="初始密码"
+                type="text"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="8-72 位密码"
+              />
             ) : (
-              <div className="rounded-lg border border-dashed border-[#1478F0]/40 bg-[#E5F0FF]/60 px-3.5 py-3 text-xs leading-relaxed text-slate-600 dark:border-[#3B8DFF]/40 dark:bg-[#253B56]/60 dark:text-slate-300">
-                点击“创建用户”后，系统将由服务端生成 16 位随机密码，并仅在创建成功后展示一次，请届时复制并安全发送给用户。
+              <div className="rounded-lg border border-dashed border-suite-primary/40 bg-suite-primary-soft/60 px-3.5 py-3 text-xs leading-relaxed text-suite-muted dark:border-suite-primary-dark/40 dark:bg-suite-primary-soft-dark/60 dark:text-suite-muted-dark">
+                点击“创建用户”后，系统将由服务端生成 16
+                位随机密码，并仅在创建成功后展示一次，请届时复制并安全发送给用户。
               </div>
             )}
 
-            <div className="mt-2 flex justify-end gap-2">
-              <SecondaryButton type="button" onClick={onClose}>
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose}>
                 取消
-              </SecondaryButton>
-              <PrimaryButton type="submit" disabled={loading}>
+              </Button>
+              <Button type="submit" disabled={loading}>
                 {loading ? '创建中…' : '创建用户'}
-              </PrimaryButton>
-            </div>
+              </Button>
+            </DialogFooter>
           </form>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };
 

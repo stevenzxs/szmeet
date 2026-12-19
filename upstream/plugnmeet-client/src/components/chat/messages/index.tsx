@@ -20,6 +20,7 @@ import { ScrollToBottomIconSVG } from '../../../assets/Icons/ScrollToBottom';
 interface IMessagesProps {
   messageKey: string;
   isRecorder: boolean;
+  onlySystem?: boolean;
 }
 
 // Distance from the bottom (px) within which the user still counts as "at the bottom".
@@ -40,7 +41,7 @@ const scrollAndHighlight = (target: HTMLElement) => {
 const isNearBottom = (el: HTMLUListElement) =>
   el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_THRESHOLD_PX;
 
-const Messages = ({ messageKey, isRecorder }: IMessagesProps) => {
+const Messages = ({ messageKey, isRecorder, onlySystem = false }: IMessagesProps) => {
   const dispatch = useAppDispatch();
   const { t } = useTranslation();
 
@@ -259,12 +260,14 @@ const Messages = ({ messageKey, isRecorder }: IMessagesProps) => {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [windowStart]);
 
-  const renderedMessages = chatMessages.slice(windowStart);
+  const renderedMessages = chatMessages
+    .slice(windowStart)
+    .filter((m) => !onlySystem || m.fromUserId === 'system');
 
   return (
     <div className="relative h-full">
       <ul
-        className="relative h-full overflow-auto scrollBar messages-item-wrap px-3 3xl:px-5 list-none"
+        className="relative h-full overflow-auto scrollBar messages-item-wrap list-none"
         style={{ overflowAnchor: 'none' }}
         ref={messagesContainerRef}
         onScroll={handleScroll}

@@ -1,25 +1,30 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
+import { ChevronDown, Refresh, X } from '@ricons/tabler';
 import { createSelector } from '@reduxjs/toolkit';
 
 import { RootState, useAppDispatch, useAppSelector } from '../../store';
-import { selectChatKeys } from '../../store/slices/chatMessagesSlice';
+import { selectChatKeys, selectMessagesByKeyValue } from '../../store/slices/chatMessagesSlice';
 import Messages from './messages';
 import { participantsSelector } from '../../store/slices/participantSlice';
 import {
   updateSelectedChatOption,
   updateUnreadMsgFrom,
 } from '../../store/slices/roomSettingsSlice';
-import { CloseIconSVG } from '../../assets/Icons/CloseIconSVG';
 import { setActiveSidePanel } from '../../store/slices/bottomIconsActivitySlice';
-import { CheckMarkIcon } from '../../assets/Icons/CheckMarkIcon';
-import { ChatSyncIconSVG } from '../../assets/Icons/ChatSyncIconSVG';
 import i18n from '../../helpers/i18n';
 import { getNatsConn } from '../../helpers/nats';
 import ChatTranslation from './chatTranslation';
-import { DropdownIconSVG } from '../../assets/Icons/DropdownIconSVG';
 import { usePip } from '../pip/pipProvider';
+import { Badge } from '../ui/badge';
+import { cn } from '../../lib/utils';
 
 interface IChatOption {
   id: string;
@@ -37,7 +42,6 @@ const selectChatTabsData = createSelector(
   ],
   (chatKeys, participantEntities, initiatePrivateChat, unreadMsgFrom, selectedChatOption) => {
     const allKeys = [...chatKeys];
-    // let's add user from initiatePrivateChat
     if (initiatePrivateChat.userId && !allKeys.includes(initiatePrivateChat.userId)) {
       allKeys.push(initiatePrivateChat.userId);
     }
@@ -47,12 +51,12 @@ const selectChatTabsData = createSelector(
       if (k === 'public') {
         options.push({
           id: 'public',
-          title: i18n.t('left-panel.public-chat'),
+          title: i18n.t('productRoom.chat.everyone', '所有人'),
           hasUnread: unreadMsgFrom.includes('public'),
         });
       } else {
         const participant = participantEntities[k];
-        let title = k; // Use key as fallback
+        let title = k;
         if (participant) {
           title = participant.name;
         } else if (initiatePrivateChat.userId === k) {
@@ -61,20 +65,21 @@ const selectChatTabsData = createSelector(
 
         options.push({
           id: k,
-          title: title,
+          title,
           hasUnread: unreadMsgFrom.includes(k),
         });
       }
     });
 
     const selected = options.find((o) => o.id === selectedChatOption);
-    const selectedTitle = selected?.title ?? i18n.t('left-panel.public-chat');
+    const selectedTitle = selected?.title ?? i18n.t('productRoom.chat.everyone', '所有人');
 
     return {
       chatOptions: options,
       selectedChatOption,
       selectedTitle,
       hasUnreadMessages: unreadMsgFrom.length > 0,
+      unreadTotal: unreadMsgFrom.length,
     };
   },
 );
@@ -87,16 +92,19 @@ const ChatTabs = ({ isRecorder }: ChatTabsProps) => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const { isSupported: isPipSupported, openPip } = usePip();
+  const [view, setView] = useState<'messages' | 'notices'>('messages');
 
-  const { chatOptions, selectedChatOption, selectedTitle, hasUnreadMessages } =
+  const { chatOptions, selectedChatOption, selectedTitle, unreadTotal } =
     useAppSelector(selectChatTabsData);
+  const publicMessages = useAppSelector((state) => selectMessagesByKeyValue(state, 'public'));
+  const noticeCount = publicMessages.filter((m) => m.fromUserId === 'system').length;
 
   const onChange = (id: string) => {
     dispatch(updateSelectedChatOption(id));
     dispatch(
       updateUnreadMsgFrom({
         task: 'DEL',
-        id: id,
+        id,
       }),
     );
   };
@@ -118,7 +126,6 @@ const ChatTabs = ({ isRecorder }: ChatTabsProps) => {
     try {
       await conn.requestPublicChatSync();
     } finally {
-      // keep the spin visible briefly so the click feels acknowledged
       setTimeout(() => setIsSyncing(false), 800);
     }
   }, [isSyncing]);
@@ -134,7 +141,7 @@ const ChatTabs = ({ isRecorder }: ChatTabsProps) => {
   if (isRecorder) {
     return (
       <div className="h-full">
-        <div className="h-full chat-messages-container">
+        <div className="chat-messages-container h-full">
           <Messages messageKey={selectedChatOption} isRecorder={isRecorder} />
         </div>
       </div>
@@ -142,13 +149,11 @@ const ChatTabs = ({ isRecorder }: ChatTabsProps) => {
   }
 
   return (
-    <div className="h-full flex flex-col">
-      <div className="top-chat-header flex items-center gap-2 h-10 px-3 3xl:px-5 justify-between">
-        <div className="left flex items-center gap-3">
-          <p className="text-sm text-Gray-950 dark:text-white 3xl:font-medium leading-tight">
-            {selectedChatOption === 'public'
-              ? t('left-panel.public-chat')
-              : t('left-panel.private-chat')}
+    <div className="flex h-full flex-col gap-3.5 p-[18px]">
+      <div className="top-chat-header flex h-8 shrink-0 items-center justify-between gap-2">
+        <div className="left flex items-center gap-2">
+          <p className="text-sm text-suite-text dark:text-suite-text-dark">
+            {t('productRoom.chat.title', '聊天')}
           </p>
           <ChatTranslation />
         </div>
@@ -158,7 +163,7 @@ const ChatTabs = ({ isRecorder }: ChatTabsProps) => {
               type="button"
               aria-label={t('right-panel.public-chat-pip').toString()}
               title={t('right-panel.public-chat-pip').toString()}
-              className="flex h-7 w-7 items-center justify-center text-Gray-600 cursor-pointer focus-ring"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-suite-muted hover:bg-suite-subtle dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark"
               onClick={() => openPip('chat')}
             >
               <i className="icon pnm-pip text-[14px]" />
@@ -170,80 +175,110 @@ const ChatTabs = ({ isRecorder }: ChatTabsProps) => {
               aria-label={t('right-panel.sync-chat').toString()}
               title={t('right-panel.sync-chat').toString()}
               disabled={isSyncing}
-              className="flex h-7 w-7 items-center justify-center text-Gray-600 cursor-pointer focus-ring disabled:opacity-50 disabled:cursor-wait"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-suite-muted hover:bg-suite-subtle disabled:opacity-50 dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark"
               onClick={() => void syncChat()}
             >
-              <ChatSyncIconSVG spinning={isSyncing} />
+              <Refresh
+                width={15}
+                height={15}
+                className={isSyncing ? 'animate-spin' : ''}
+                aria-hidden="true"
+              />
             </button>
           )}
           <button
             ref={closeBtnRef}
             type="button"
             aria-label={t('close').toString()}
-            className="flex h-7 w-7 items-center justify-center text-Gray-600 cursor-pointer focus-ring"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-suite-muted hover:bg-suite-subtle dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark"
             onClick={closePanel}
           >
-            <CloseIconSVG />
+            <X width={16} height={16} aria-hidden="true" />
           </button>
         </div>
       </div>
-      <Listbox value={selectedChatOption} onChange={onChange}>
-        <div className="relative z-10 chat-tabs">
-          <ListboxButton className="flex items-center justify-between border-y border-Gray-200 dark:border-Gray-800 h-8 3xl:h-10 w-full outline-hidden focus-ring px-3 3xl:px-5 text-xs 3xl:text-sm text-Gray-700 dark:text-dark-text cursor-pointer">
-            <p className="block truncate">
-              To: <span className="font-medium text-Gray-950 dark:text-white">{selectedTitle}</span>
-            </p>
-            <span className="pointer-events-none absolute inset-y-0 end-3 3xl:end-5 flex items-center">
-              {hasUnreadMessages && (
-                <span className="shake pe-1 -mb-1">
-                  <i className="pnm-chat shake" />
-                </span>
-              )}
-              <DropdownIconSVG />
-            </span>
-          </ListboxButton>
-          <ListboxOptions
-            transition
-            className="absolute max-h-60 w-[calc(100%-8px)] start-1 border border-Gray-100 dark:border-Gray-700 bg-white dark:bg-dark-primary shadow-lg rounded-2xl overflow-hidden p-2 transition ease-out data-[closed]:opacity-0 data-[enter]:duration-100 data-[leave]:duration-75"
+
+      <div
+        role="tablist"
+        aria-label={t('productRoom.chat.tabsLabel', '聊天内容')}
+        className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-suite-subtle p-1 dark:bg-suite-subtle-dark"
+      >
+        {(
+          [
+            [
+              'messages',
+              `${t('productRoom.chat.messagesTab', '消息')}  ${publicMessages.length || ''}`.trim(),
+            ],
+            ['notices', t('productRoom.chat.noticesTab', '公告')],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => setView(key)}
+            className={cn(
+              'flex h-full flex-1 cursor-pointer items-center justify-center rounded-md text-xs transition-colors',
+              view === key
+                ? 'bg-suite-surface text-suite-text shadow-sm dark:bg-suite-surface-dark dark:text-suite-text-dark'
+                : 'text-suite-muted dark:text-suite-muted-dark',
+            )}
           >
-            <div className="title h-8 w-full flex items-center text-xs leading-none text-Gray-700 dark:text-dark-text px-3 uppercase">
-              {t('left-panel.select-chat-conversation-title')}
-            </div>
-            {chatOptions.map((option) => (
-              <ListboxOption
-                key={option.id}
-                className={({ focus, selected }) =>
-                  `h-8 w-full cursor-pointer flex items-center text-sm gap-2 leading-none 3xl:font-medium text-Gray-950 dark:text-dark-text px-3 rounded-lg transition-all duration-300 hover:bg-Gray-50 dark:hover:bg-dark-secondary2 relative ${
-                    focus ? 'bg-Gray-50 dark:bg-dark-secondary2' : ''
-                  } ${selected ? 'bg-Gray-50 dark:bg-dark-secondary2' : ''}`
-                }
-                value={option.id}
-              >
-                {({ selected }) => (
-                  <>
-                    <span>
-                      {option.title}
-                      {option.hasUnread && (
-                        <span className="shake ps-2">
-                          <i className="pnm-chat shake" />
-                        </span>
-                      )}
-                    </span>
-                    {selected && (
-                      <span className="end absolute end-3">
-                        <CheckMarkIcon />
-                      </span>
-                    )}
-                  </>
-                )}
-              </ListboxOption>
-            ))}
-          </ListboxOptions>
-        </div>
-      </Listbox>
-      <div className="flex-1 min-h-0 chat-messages-container">
-        <Messages messageKey={selectedChatOption} isRecorder={isRecorder} />
+            {label}
+          </button>
+        ))}
       </div>
+
+      {unreadTotal > 0 && view === 'messages' && (
+        <div className="shrink-0">
+          <Badge>
+            {t('productRoom.chat.unreadCount', '{{count}} 条未读消息', { count: unreadTotal })}
+          </Badge>
+        </div>
+      )}
+
+      <div className="chat-messages-container min-h-0 flex-1">
+        {view === 'messages' ? (
+          <Messages messageKey={selectedChatOption} isRecorder={isRecorder} />
+        ) : noticeCount > 0 ? (
+          <Messages messageKey="public" isRecorder={isRecorder} onlySystem />
+        ) : (
+          <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-suite-border text-xs text-suite-muted dark:border-suite-border-dark dark:text-suite-muted-dark">
+            {t('productRoom.chat.noNotices', '暂无公告')}
+          </div>
+        )}
+      </div>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="flex h-9 w-full shrink-0 cursor-pointer items-center justify-between rounded-md bg-suite-subtle px-2.5 text-xs text-suite-text outline-none dark:bg-suite-subtle-dark dark:text-suite-text-dark"
+          >
+            <span className="truncate">
+              {t('productRoom.chat.sendTo', '发送到：{{name}}', { name: selectedTitle })}
+            </span>
+            <ChevronDown
+              width={14}
+              height={14}
+              className="shrink-0 text-suite-muted dark:text-suite-muted-dark"
+              aria-hidden="true"
+            />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)]">
+          <DropdownMenuLabel>{t('left-panel.select-chat-conversation-title')}</DropdownMenuLabel>
+          {chatOptions.map((option) => (
+            <DropdownMenuItem key={option.id} onClick={() => onChange(option.id)}>
+              <span className="flex-1 truncate">{option.title}</span>
+              {option.id === selectedChatOption && (
+                <span className="text-suite-primary dark:text-suite-primary-dark">✓</span>
+              )}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 };

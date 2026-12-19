@@ -5,12 +5,16 @@ import AdminLayout from '../components/AdminLayout';
 import { ErrorBanner, SecondaryButton } from '../ui';
 import AdminUsersPage from './AdminUsersPage';
 import AdminScheduledPage from './AdminScheduledPage';
+import AdminPermissionsPage from './AdminPermissionsPage';
+import AdminMenusPage from './AdminMenusPage';
 import AdminHistoryPage from './AdminHistoryPage';
 import type { ManagerSection } from '../route';
 
 const sectionContent: Record<ManagerSection, { title: string; subtitle: string }> = {
   users: { title: '用户管理', subtitle: '管理系统账户、角色状态与登录密码' },
   scheduled: { title: '会议预定', subtitle: '查看和管理已预定的会议，支持进入会议或取消预定' },
+  permissions: { title: '权限管理', subtitle: '维护菜单权限、按钮权限与操作权限及其关联角色' },
+  menus: { title: '菜单管理', subtitle: '维护后台目录、菜单路由、排序与启用状态' },
   history: {
     title: '会议历史',
     subtitle: '查看系统内已结束会议；仅开启并完成录制的会议支持下载录制文件',
@@ -19,6 +23,9 @@ const sectionContent: Record<ManagerSection, { title: string; subtitle: string }
 
 const AdminManagerPage: React.FC<{ initialSection: ManagerSection }> = ({ initialSection }) => {
   const [section, setSection] = useState(initialSection);
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
   const [accessState, setAccessState] = useState<'checking' | 'authorized' | 'forbidden' | 'error'>(
     'checking',
   );
@@ -57,17 +64,25 @@ const AdminManagerPage: React.FC<{ initialSection: ManagerSection }> = ({ initia
   }, [verifyAdmin]);
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] text-center text-sm text-slate-500 dark:bg-[#171A20] dark:text-slate-400">
-      {accessState === 'checking' && <p role="status">正在验证管理员身份…</p>}
+    <div className="min-h-screen bg-suite-bg text-center text-xs text-suite-muted dark:bg-suite-bg-dark dark:text-suite-muted-dark">
+      {accessState === 'checking' && (
+        <p role="status" className="p-10">
+          正在验证管理员身份…
+        </p>
+      )}
       {accessState === 'error' && (
-        <div className="mx-auto max-w-lg space-y-4" role="alert">
+        <div className="mx-auto max-w-lg space-y-4 p-10" role="alert">
           <ErrorBanner message={`无法验证管理员身份：${error}`} />
           <SecondaryButton type="button" onClick={() => void verifyAdmin()}>
             重试
           </SecondaryButton>
         </div>
       )}
-      {accessState === 'forbidden' && <p role="status">正在返回会议首页…</p>}
+      {accessState === 'forbidden' && (
+        <p role="status" className="p-10">
+          正在返回会议首页…
+        </p>
+      )}
       {accessState === 'authorized' && (
         <AdminLayout
           active={section}
@@ -77,6 +92,8 @@ const AdminManagerPage: React.FC<{ initialSection: ManagerSection }> = ({ initia
         >
           {section === 'users' && <AdminUsersPage adminUser={adminUser!} />}
           {section === 'scheduled' && <AdminScheduledPage adminUser={adminUser!} />}
+          {section === 'permissions' && <AdminPermissionsPage />}
+          {section === 'menus' && <AdminMenusPage />}
           {section === 'history' && <AdminHistoryPage />}
         </AdminLayout>
       )}

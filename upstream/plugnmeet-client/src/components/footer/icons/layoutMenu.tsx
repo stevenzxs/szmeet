@@ -1,6 +1,7 @@
 import React from 'react';
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { useTranslation } from 'react-i18next';
+import { LayoutGrid } from '@ricons/tabler';
 
 import { useAppDispatch, useAppSelector } from '../../../store';
 import {
@@ -13,38 +14,17 @@ import {
 } from '../../../store/slices/roomSettingsSlice';
 import ToolbarButton from '../toolbarButton';
 
-export const LayoutIconSVG = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className="h-5 w-auto 3xl:h-6"
-    aria-hidden="true"
-  >
-    <path
-      d="M3 4.5C3 3.67157 3.67157 3 4.5 3H10V10H3V4.5ZM14 3H19.5C20.3284 3 21 3.67157 21 4.5V10H14V3ZM3 14H10V21H4.5C3.67157 21 3 20.3284 3 19.5V14ZM14 14H21V19.5C21 20.3284 20.3284 21 19.5 21H14V14Z"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
-
 type LayoutMode = 'grid' | 'speaker' | 'sidebar' | 'float';
 
 const LayoutMenu = () => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
-  const focusActiveSpeaker = useAppSelector(
-    (state) => state.roomSettings.focusActiveSpeakerWebcam,
-  );
+  const focusActiveSpeaker = useAppSelector((state) => state.roomSettings.focusActiveSpeakerWebcam);
   const pinCamUserId = useAppSelector((state) => state.roomSettings.pinCamUserId);
   const extendedStrip = useAppSelector(
     (state) => state.bottomIconsActivity.isEnabledExtendedVerticalCamView,
   );
-  const floatSelfView = useAppSelector(
-    (state) => state.bottomIconsActivity.isEnabledFloatSelfView,
-  );
+  const floatSelfView = useAppSelector((state) => state.bottomIconsActivity.isEnabledFloatSelfView);
 
   const applyMode = (mode: LayoutMode) => {
     switch (mode) {
@@ -103,7 +83,7 @@ const LayoutMenu = () => {
             <ToolbarButton
               toolbarKey="layout"
               label={t('productRoom.toolbar.layout')}
-              icon={<LayoutIconSVG />}
+              icon={<LayoutGrid width={18} height={18} aria-hidden="true" />}
               active={open || extendedStrip || (focusActiveSpeaker && !pinCamUserId)}
               ariaLabel={t('productRoom.layout.title')}
             />

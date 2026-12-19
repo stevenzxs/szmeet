@@ -7,6 +7,8 @@ export function getPortalRoute(hash: string): { route: string; isRoot: boolean }
   if (
     route.startsWith('/admin/users') ||
     route.startsWith('/admin/scheduled') ||
+    route.startsWith('/admin/permissions') ||
+    route.startsWith('/admin/menus') ||
     route.startsWith('/admin/history')
   ) {
     return { route: '/manager', isRoot: false };
@@ -18,13 +20,25 @@ export function getHomeTab(hash: string): 'scheduled' | 'history' {
   return hash.includes('tab=history') ? 'history' : 'scheduled';
 }
 
-export type ManagerSection = 'users' | 'scheduled' | 'history';
+export type ManagerSection = 'users' | 'scheduled' | 'permissions' | 'menus' | 'history';
+
+export const MANAGER_SECTIONS: readonly ManagerSection[] = [
+  'users',
+  'scheduled',
+  'permissions',
+  'menus',
+  'history',
+];
 
 export function getManagerSection(hash: string): ManagerSection {
   const route = hash.replace(/^#/, '');
   if (route.startsWith('/admin/scheduled')) return 'scheduled';
+  if (route.startsWith('/admin/permissions')) return 'permissions';
+  if (route.startsWith('/admin/menus')) return 'menus';
   if (route.startsWith('/admin/history')) return 'history';
   const query = route.includes('?') ? route.slice(route.indexOf('?') + 1) : '';
   const section = new URLSearchParams(query).get('section');
-  return section === 'scheduled' || section === 'history' ? section : 'users';
+  return MANAGER_SECTIONS.includes(section as ManagerSection)
+    ? (section as ManagerSection)
+    : 'users';
 }

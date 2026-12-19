@@ -48,7 +48,7 @@ for (const [label, registerViaUi] of [
     assert.equal(page.calls.filled['#reg-confirm'], 'Password123!');
     assert.equal(page.calls.filled['#reg-email'], 'root@example.com');
     assert.equal(page.calls.filled['#reg-code'], undefined);
-    assert.deepEqual(page.calls.clicked, ['role:button:初始化并登录']);
+    assert.deepEqual(page.calls.clicked, ['role:button:创建管理员账户']);
     assert.equal(page.calls.waitedUrl.length, 1);
   });
 
@@ -58,7 +58,7 @@ for (const [label, registerViaUi] of [
 
     assert.equal(mode, 'user');
     assert.equal(page.calls.filled['#reg-code'], '654321');
-    assert.deepEqual(page.calls.clicked, ['role:button:发送验证码', 'role:button:注册并登录']);
+    assert.deepEqual(page.calls.clicked, ['role:button:发送验证码', 'role:button:注册']);
     assert.equal(page.calls.waitedUrl.length, 1);
   });
 }

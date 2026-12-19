@@ -24,7 +24,6 @@ const ChatComponent = () => {
     };
   }, []);
 
-  // Values that can change during the session (e.g., admin changes lock settings)
   const isChatLocked = useAppSelector(
     (state) => state.session.currentUser?.metadata?.lockSettings?.lockChat,
   );
@@ -39,29 +38,23 @@ const ChatComponent = () => {
   );
 
   const canShowChatInput = useMemo(() => {
-    // Recorders can never chat.
     if (isRecorder) {
       return false;
     }
-    // Admins can always chat (unless they are a recorder, which is handled above).
     if (isAdmin) {
       return true;
     }
 
-    // Determine the final lock status by respecting user-specific overrides.
     let finalChatLockStatus = defaultLockSettings?.lockChat;
     if (typeof isChatLocked !== 'undefined') {
-      // User-specific setting takes precedence.
       finalChatLockStatus = isChatLocked;
     }
 
     let finalMsgSendLockStatus = defaultLockSettings?.lockChatSendMessage;
     if (typeof isLockChatSendMessage !== 'undefined') {
-      // User-specific setting takes precedence.
       finalMsgSendLockStatus = isLockChatSendMessage;
     }
 
-    // A non-admin can chat if neither the chat feature nor message sending is locked.
     return !finalChatLockStatus && !finalMsgSendLockStatus;
   }, [isRecorder, isAdmin, isChatLocked, isLockChatSendMessage, defaultLockSettings]);
 
@@ -97,17 +90,17 @@ const ChatComponent = () => {
 
   return (
     <div
-      className="side-panel-bg-color z-10 w-full bg-Gray-25 dark:bg-dark-primary border-l border-Gray-200 dark:border-Gray-800 h-full flex flex-col"
+      className="side-panel-bg-color z-10 flex h-full w-full flex-col border-r border-suite-border bg-suite-surface dark:border-suite-border-dark dark:bg-suite-surface-dark"
       onDrop={handleOnDrop}
       onDragOver={(e) => e.preventDefault()}
     >
-      <div className="flex-1 min-h-0">
+      <div className="min-h-0 flex-1">
         <div className="all-MessageModule-wrap h-full">
           <ChatTabs isRecorder={isRecorder} />
         </div>
       </div>
       {canShowChatInput && (
-        <div className="side-panel-bg-color message-form border-t border-Gray-200 dark:border-Gray-800 bg-white dark:bg-dark-secondary w-full px-3 3xl:px-5 py-2 3xl:py-4 flex items-center">
+        <div className="side-panel-bg-color message-form w-full border-t border-suite-border bg-suite-surface px-[18px] py-3 dark:border-suite-border-dark dark:bg-suite-surface-dark">
           <TextBoxArea />
         </div>
       )}

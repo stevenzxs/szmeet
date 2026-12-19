@@ -376,7 +376,7 @@ const MicrophoneIcon = () => {
             {!isMicMuted && isActiveMicrophone && <Microphone classes={'h-4 3xl:h-5 w-auto'} />}
             {isMicMuted && isActiveMicrophone && <MicrophoneOff classes={'h-4 3xl:h-5 w-auto'} />}
           </button>
-          {isActiveMicrophone && (
+          {currentRoom && (
             <MicMenu
               currentRoom={currentRoom}
               isActiveMicrophone={isActiveMicrophone}

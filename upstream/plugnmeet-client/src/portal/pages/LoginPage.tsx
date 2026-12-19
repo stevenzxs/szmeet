@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { apiRequest, AuthResponse, setSessionToken } from '../api';
-import { Brand, ErrorBanner, PrimaryButton, TextField, ThemeToggle } from '../ui';
+import { Brand, CheckboxField, ErrorBanner, PrimaryButton, TextField, ThemeToggle } from '../ui';
 
 const LoginPage: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -22,7 +22,7 @@ const LoginPage: React.FC = () => {
         method: 'POST',
         body: { username: username.trim(), password },
       });
-      setSessionToken(res.token);
+      setSessionToken(res.token, remember);
       window.location.hash = '#/home';
     } catch (err) {
       setError(err instanceof Error ? err.message : '登录失败，请稍后重试');
@@ -32,74 +32,84 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] px-4 py-8 dark:bg-[#171A20]">
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between">
+    <div className="flex min-h-dvh flex-col bg-suite-bg px-6 py-8 dark:bg-suite-bg-dark md:px-14 md:py-14">
+      <header className="flex w-full items-center justify-between">
         <Brand />
         <ThemeToggle />
       </header>
-      <main className="mx-auto flex w-full flex-col items-center py-10 sm:py-14">
-        <h1 className="mb-7 text-center text-2xl font-bold text-slate-900 dark:text-slate-100 sm:text-[28px]">
+
+      <main className="flex w-full flex-1 flex-col">
+        <h1 className="mt-7 text-center text-[26px] leading-snug font-bold text-suite-text dark:text-suite-text-dark">
           让每一次沟通，都更清晰、更高效
         </h1>
-        <form
-          onSubmit={onSubmit}
-          className="flex w-full max-w-[520px] flex-col gap-5 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#22262E] sm:p-9"
-        >
-          <div>
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">登录</h2>
-            <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">登录会聚会议，开始或加入视频会议</p>
-          </div>
-          <ErrorBanner message={error} />
-          <TextField
-            id="login-username"
-            label="账户"
-            required
-            autoComplete="username"
-            placeholder="输入账户名或邮箱"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-          <TextField
-            id="login-password"
-            label="密码"
-            type="password"
-            required
-            autoComplete="current-password"
-            placeholder="输入密码"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex cursor-pointer items-center gap-2 text-slate-500 dark:text-slate-400">
-              <input
-                type="checkbox"
+
+        <div className="flex flex-1 items-center justify-center py-8">
+          <form
+            onSubmit={onSubmit}
+            className="flex w-full max-w-[520px] flex-col gap-[18px] rounded-xl border border-suite-border bg-suite-surface p-8 shadow-sm dark:border-suite-border-dark dark:bg-suite-surface-dark"
+          >
+            <div className="flex flex-col gap-2">
+              <h2 className="text-[26px] leading-tight font-bold text-suite-text dark:text-suite-text-dark">
+                登录
+              </h2>
+              <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                登录会聚会议，开始或加入视频会议
+              </p>
+            </div>
+
+            <ErrorBanner message={error} />
+
+            <TextField
+              id="login-username"
+              label="账户"
+              required
+              autoComplete="username"
+              placeholder="输入账户名或邮箱"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+            <TextField
+              id="login-password"
+              label="密码"
+              type="password"
+              required
+              autoComplete="current-password"
+              placeholder="输入密码"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+
+            <div className="flex items-center justify-between">
+              <CheckboxField
+                id="login-remember"
                 checked={remember}
-                onChange={(e) => setRemember(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 accent-[#1478F0]"
+                onCheckedChange={setRemember}
+                label="记住我"
               />
-              记住我
-            </label>
-            <button
-              type="button"
-              onClick={() => setError('请联系管理员在后台重置密码')}
-              className="text-[#1478F0] hover:underline dark:text-[#3B8DFF]"
-            >
-              忘记密码？
-            </button>
-          </div>
-          <PrimaryButton type="submit" disabled={loading} className="w-full">
-            {loading ? '登录中…' : '登录'}
-          </PrimaryButton>
-          <p className="text-center text-sm text-slate-500 dark:text-slate-400">
-            还没有账户？{' '}
-            <a href="#/register" className="font-medium text-[#1478F0] hover:underline dark:text-[#3B8DFF]">
-              注册
-            </a>
-          </p>
-        </form>
-        <p className="mt-7 text-center text-xs text-slate-500 dark:text-slate-400">
-          登录卡片沿用参考布局 · 蓝色品牌视觉 · 支持浅色 / 深色
-        </p>
+              <button
+                type="button"
+                onClick={() => setError('请联系管理员在后台重置密码')}
+                className="cursor-pointer text-xs font-medium text-suite-primary hover:underline dark:text-suite-primary-dark"
+              >
+                忘记密码？
+              </button>
+            </div>
+
+            <PrimaryButton type="submit" disabled={loading} className="w-full">
+              {loading ? '登录中…' : '登录'}
+            </PrimaryButton>
+
+            <p className="flex items-center justify-center gap-1.5 text-center text-xs text-suite-muted dark:text-suite-muted-dark">
+              <span>还没有账户？</span>
+              <a
+                href="#/register"
+                className="font-medium text-suite-primary hover:underline dark:text-suite-primary-dark"
+              >
+                注册
+              </a>
+            </p>
+          </form>
+        </div>
       </main>
     </div>
   );

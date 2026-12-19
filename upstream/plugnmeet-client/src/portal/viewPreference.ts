@@ -1,5 +1,5 @@
 export type AdminView = 'table' | 'cards';
-export type AdminViewSection = 'users' | 'history';
+export type AdminViewSection = 'users' | 'scheduled' | 'permissions' | 'menus' | 'history';
 
 const STORAGE_PREFIX = 'pnm.admin-view.v1.';
 

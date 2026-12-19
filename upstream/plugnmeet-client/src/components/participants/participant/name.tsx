@@ -8,8 +8,12 @@ interface IParticipantNameProps {
 const ParticipantName = ({ name, isCurrentUser }: IParticipantNameProps) => {
   const { t } = useTranslation();
   return (
-    <p className="text-xs 3xl:text-sm font-medium text-Gray-800 dark:text-white">
-      {name} {isCurrentUser ? t('left-panel.me') : null}
+    <p
+      title={`${name}${isCurrentUser ? t('left-panel.me') : ''}`}
+      className="truncate text-xs leading-tight font-medium text-suite-text dark:text-suite-text-dark"
+    >
+      {name}
+      {isCurrentUser ? <span className="ml-0.5 font-normal">{t('left-panel.me')}</span> : null}
     </p>
   );
 };

@@ -110,13 +110,13 @@ describe('register form mode resolution', () => {
 
   it('renders first-admin copy without email code and user copy with email code', () => {
     expect(registerModeCopy('first-admin')).toEqual({
-      title: '初始化管理员账户',
-      subtitle: expect.stringContaining('无需邮箱验证码'),
+      title: '创建管理员账户',
+      subtitle: '首次注册将创建系统管理员，无需邮箱验证码。',
       showEmailCode: false,
     });
     expect(registerModeCopy('user')).toEqual({
-      title: '注册账户',
-      subtitle: '使用账户名、密码与邮箱验证码完成注册',
+      title: '注册普通用户',
+      subtitle: '填写邮箱并完成验证码验证，创建账户。',
       showEmailCode: true,
     });
   });

@@ -317,7 +317,7 @@ const WebcamIcon = () => {
             <span className="tooltip">{getTooltipText()}</span>
             {renderIcon()}
           </button>
-          {isActiveWebcam && (
+          {currentRoom && (
             <WebcamMenu
               currentRoom={currentRoom}
               isHybrid={hybrid}

@@ -24,7 +24,9 @@ import { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
 
 const Header = () => {
   const roomTitle = useAppSelector((state) => state.session.currentRoom.metadata?.roomTitle);
+  const roomId = useAppSelector((state) => state.session.currentRoom.roomId);
   const isRecorder = store.getState().session.currentUser?.isRecorder;
+  const formattedRoomId = roomId ? String(roomId).replace(/(\d{3})(?=\d)/g, '$1 ') : '';
 
   const { t } = useTranslation();
   const [title, setTitle] = useState<string>('');
@@ -55,18 +57,21 @@ const Header = () => {
         <header
           id="main-header"
           aria-label={t('header.aria-label').toString()}
-          className={`relative z-99999 px-4 ${APP_LAYOUT_CLASSES.headerHeight} py-1 md:py-0 flex flex-nowrap items-center justify-between bg-white dark:bg-dark-primary transition-transform border-b border-Gray-200 dark:border-Gray-800`}
+          className={`relative z-99999 px-3 md:px-6 ${APP_LAYOUT_CLASSES.headerHeight} flex flex-nowrap items-center justify-between border-b border-suite-border bg-suite-surface transition-transform dark:border-suite-border-dark dark:bg-suite-surface-dark`}
         >
-          <div className="left relative z-20 flex items-center gap-2 md:gap-2.5 lg:gap-5 shrink-0 justify-start">
+          <div className="left relative z-20 flex min-w-0 shrink items-center justify-start gap-2 md:gap-3">
             <HeaderLogo />
-            <DarkThemeSwitcher />
-          </div>
-          <div className="middle flex-1 min-w-0 flex items-center justify-center z-10 order-2 py-0.5 mx-2 gap-2">
-            <h2 className="header-title text-xs sm:text-sm 3xl:text-base font-medium text-Gray-950 dark:text-white leading-tight text-center cursor-text truncate min-w-0">
+            <h2 className="header-title min-w-0 truncate text-sm leading-tight font-normal text-suite-text dark:text-suite-text-dark">
               {title}
             </h2>
           </div>
-          <div className="right flex items-center justify-end relative -end-3 shrink-0 gap-0.5 z-30 order-3">
+          <div className="right relative z-30 order-3 flex shrink-0 items-center justify-end gap-1">
+            {formattedRoomId && (
+              <span className="mr-1 hidden h-6 items-center rounded-xl bg-suite-primary-soft px-[9px] text-xs font-medium whitespace-nowrap text-suite-primary sm:inline-flex dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark">
+                {formattedRoomId}
+              </span>
+            )}
+            <DarkThemeSwitcher />
             <BackToMainBtn />
             <div className="hidden sm:flex items-center gap-0.5 [&_.footer-icon]:!h-8 [&_.footer-icon]:!w-8 [&_.footer-icon]:!min-w-8 [&_.footer-icon]:!border-0 [&_.footer-icon]:!shadow-none [&_.footer-icon-bg]:!h-8 [&_.footer-icon-bg]:!w-8 [&_.footer-icon-bg]:!shadow-none">
               <ReactionsIcon />

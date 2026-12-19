@@ -1,6 +1,26 @@
 # 管理后台变更记录
 
-> 本文件是 `meeting-web-design.md` 第 4.6 节管理后台的唯一实施与变更记录。设计规范以主设计文档及 `docs/ui/meet.op` 为准。
+> 本文件是 `meeting-web-design.md` 第 4.6 节管理后台的唯一实施与变更记录。设计规范以主设计文档及 `docs/ui/meeting-suite-20261219.fig` 为准。
+
+## 2026-12-19 — 对齐 `meeting-suite-20261219.fig` 后台管理画板（07–12）
+
+- **修改目标**：按 `07`–`12` 号画板更新后台框架、用户管理（卡片/表格）、会议预定、会议历史，并新增权限管理与菜单管理。
+- **修改文件**：
+  - `upstream/plugnmeet-client/src/portal/components/AdminLayout.tsx`
+  - `upstream/plugnmeet-client/src/portal/pages/AdminManagerPage.tsx`
+  - `upstream/plugnmeet-client/src/portal/pages/AdminUsersPage.tsx`
+  - `upstream/plugnmeet-client/src/portal/pages/AdminScheduledPage.tsx`
+  - `upstream/plugnmeet-client/src/portal/pages/AdminHistoryPage.tsx`
+  - `upstream/plugnmeet-client/src/portal/pages/AdminPermissionsPage.tsx`（新增）
+  - `upstream/plugnmeet-client/src/portal/pages/AdminMenusPage.tsx`（新增）
+  - `upstream/plugnmeet-client/src/portal/adminConfig.ts`（新增）
+  - `upstream/plugnmeet-client/src/portal/components/admin/*`（新增）
+  - `upstream/plugnmeet-client/src/portal/route.ts`、`viewPreference.ts`
+- **与设计稿同步**：
+  - 桌面侧栏宽 160px，五个分区依次为 Users、CalendarEvent、ShieldCheck、LayoutSidebar、History（`@ricons/tabler`）；顶部为 `系统管理 / {当前页}` 面包屑（含 `h1` 语义）；底部固定横向主题切换与红色“登出”（`aria-label="退出登录"`，二次确认）。
+  - 各分区共用 76px 筛选卡片（右侧“搜索 / 重置”）与数据卡片（左侧主操作，右侧列表/网格图标切换，五个分区均支持视图偏好记忆）。
+  - 表格表头 48px、行高 58px；操作列统一使用 **32×32** 图标按钮（`w-8 h-8 rounded-[7px] bg-[#EAF1FF] dark:bg-[#1E3A5F]`）+ Tooltip。用户表格中管理员本人仅显示编辑（重置密码），普通用户显示编辑与禁用/启用；会议历史仅对已生成录制的会议显示下载按钮，并提供“导出记录”CSV 与“查看纪要”对话框。
+  - 权限管理（`user:read`、`user:update`、`role:assign` 等）与菜单管理（`/meetings`、`/users`、`/permissions`、`/settings` 等）已按画板实现完整表格、筛选与新增/编辑对话框；因服务端暂无对应目录 API，当前持久化于浏览器 `localStorage`（`pnm.admin-permissions.v1` / `pnm.admin-menus.v1`），待服务端接口就绪后切换。
 
 ## 2026-12-18 — ThemeToggle 去除边框样式
 

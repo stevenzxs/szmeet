@@ -26,8 +26,8 @@ import {
   selectEditDraftWithTarget,
   selectReplyDraftWithTarget,
 } from '../../../store/slices/chatMessagesSlice';
-import SendIconSVG from '../../../assets/Icons/SendIconSVG';
 import { CloseIconSVG } from '../../../assets/Icons/CloseIconSVG';
+import { MoodSmile, Send } from '@ricons/tabler';
 
 const TextBoxArea = () => {
   const dispatch = useAppDispatch();
@@ -259,12 +259,6 @@ const TextBoxArea = () => {
     [isFileSendingLocked, isMsgSendingLocked, chatFeatures, dispatch, t],
   );
 
-  const placeholderText = isSendingMsg
-    ? t('right-panel.sending-message')
-    : editDraft
-      ? t('right-panel.edit-message')
-      : t('right-panel.chat-box-placeholder');
-
   const showReplyBar = replyDraft && replyTarget && !editDraft;
   const showEditBar = editDraft && editTarget;
 
@@ -305,7 +299,13 @@ const TextBoxArea = () => {
           </button>
         </div>
       )}
-      <div className="flex items-center justify-between border border-Gray-200 dark:border-Gray-700 rounded-2xl 3xl:rounded-3xl p-1.5 w-full">
+      <div className="flex min-h-[46px] w-full items-center justify-between gap-2 rounded-lg border border-suite-border bg-suite-surface px-2.5 py-1.5 dark:border-suite-border-dark dark:bg-suite-bg-dark">
+        <MoodSmile
+          width={17}
+          height={17}
+          className="shrink-0 text-suite-muted dark:text-suite-muted-dark"
+          aria-hidden="true"
+        />
         {showSendFile && (
           <FileSend lockSendFile={isFileSendingLocked} chatFeatures={chatFeatures} />
         )}
@@ -313,24 +313,37 @@ const TextBoxArea = () => {
           dir="auto"
           name="message-textarea"
           id="message-textarea"
-          className="flex-1 outline-hidden text-xs 3xl:text-sm text-Gray-600 dark:text-white font-normal h-10 mr-2 overflow-hidden"
+          className="h-7 max-h-28 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-xs text-suite-text outline-hidden placeholder:text-suite-muted dark:text-suite-text-dark dark:placeholder:text-suite-muted-dark"
           value={message}
           onChange={handleChange}
           disabled={isMsgSendingLocked}
-          placeholder={placeholderText}
+          placeholder={t('productRoom.chat.inputPlaceholder', '输入消息，@ 可提及成员')}
           onKeyDown={onEnterPress}
           ref={textAreaRef}
           rows={1}
           onPaste={handleOnPaste}
         />
         <button
+          type="button"
           disabled={isMsgSendingLocked || isSendingMsg}
           onClick={sendMsg}
-          aria-label={showEditBar ? t('right-panel.save').toString() : undefined}
-          title={showEditBar ? t('right-panel.save').toString() : undefined}
-          className={`w-7 3xl:w-9 h-7 3xl:h-9 flex items-center justify-center rounded-full transition-all duration-300 hover:bg-[#00A1F2] hover:border-[#08C] ${isEmpty(message) ? 'bg-[#00A1F2]/30 border border-[#08C]/30' : 'bg-[#00A1F2] border border-[#08C]'} ${!isMsgSendingLocked && !isEmpty(message) ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+          aria-label={
+            showEditBar
+              ? t('right-panel.save').toString()
+              : t('productRoom.chat.send', '发送').toString()
+          }
+          title={
+            showEditBar
+              ? t('right-panel.save').toString()
+              : t('productRoom.chat.send', '发送').toString()
+          }
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-suite-primary transition-colors hover:bg-suite-primary-soft dark:text-suite-primary-dark dark:hover:bg-suite-primary-soft-dark ${
+            !isMsgSendingLocked && !isEmpty(message)
+              ? 'cursor-pointer'
+              : 'cursor-not-allowed opacity-50'
+          }`}
         >
-          <SendIconSVG />
+          <Send width={17} height={17} aria-hidden="true" />
         </button>
       </div>
     </div>

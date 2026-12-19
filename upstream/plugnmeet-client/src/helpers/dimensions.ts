@@ -2,6 +2,8 @@ export const APP_DIMENSIONS = {
   sidePanel: {
     minWidth: 280,
     maxWidth: 480,
+    defaultWidth: 330,
+    minutesWidth: 450,
   },
   verticalWebcams: {
     extendedRestoreMinWidth: 1400,
@@ -23,25 +25,27 @@ export const MAIN_AREA_DIMENSIONS = {
  * Static Tailwind slices (single source for class strings).
  * Literals live here so the Tailwind scanner still finds them;
  * components interpolate these instead of hardcoding.
+ *
+ * Left and right docked panels use independent CSS variables so a 330px chat
+ * drawer, 330px participants drawer and 450px minutes drawer each reserve the
+ * exact space they need without covering the stage.
  */
 export const APP_LAYOUT_CLASSES = {
-  headerHeight: 'min-h-[54px] 3xl:min-h-[68px]',
-  footerHeight: 'h-[72px] 3xl:h-[84px]',
-  notificationsPanel:
-    'w-[300px] 3xl:w-[340px] h-[calc(100%-110px)] 3xl:h-[calc(100%-144px)] top-[54px] 3xl:top-[68px]',
-  notificationsScroll: 'h-[calc(100vh-148px)] 3xl:h-[calc(100vh-184px)]',
+  headerHeight: 'h-16 min-h-16',
+  footerHeight: 'h-[108px]',
+  notificationsPanel: 'w-[300px] 3xl:w-[340px] h-[calc(100%-176px)] top-[64px]',
+  notificationsScroll: 'h-[calc(100vh-214px)]',
   sidePanel: {
-    width: 'md:w-[var(--side-panel-width,300px)] 3xl:w-[var(--side-panel-width,340px)]',
+    leftWidth: 'md:w-[var(--left-panel-width,330px)]',
+    rightWidth: 'md:w-[var(--right-panel-width,330px)]',
     mobileHeight: 'h-[300px]',
-    defaultWidth: 300, // fallback inside the var() above
-    defaultWidthWide: 340,
+    defaultWidth: 330,
+    minutesWidth: 450,
   },
-  middleAreaOpen:
-    'pb-[300px] md:pb-0 md:pe-[var(--side-panel-width,300px)] 3xl:pe-[var(--side-panel-width,340px)]',
-  middleAreaLeftOpen:
-    'pb-[300px] md:pb-0 md:ps-[var(--side-panel-width,300px)] 3xl:ps-[var(--side-panel-width,340px)]',
-  activeSpeakersOpen:
-    'md:w-[calc(100%-var(--side-panel-width,300px))] 3xl:w-[calc(100%-var(--side-panel-width,340px))]',
+  middleAreaOpen: 'pb-[300px] md:pb-0 md:pe-[var(--right-panel-width,330px)]',
+  middleAreaLeftOpen: 'pb-[300px] md:pb-0 md:ps-[var(--left-panel-width,330px)]',
+  activeSpeakersOpen: 'md:w-[calc(100%-var(--right-panel-width,330px))]',
+  activeSpeakersLeftOpen: 'md:ps-[var(--left-panel-width,330px)]',
   verticalWebcams: {
     stripWidth: 'md:w-[212px]',
     stripWidthExtended: 'xl:w-[416px]',

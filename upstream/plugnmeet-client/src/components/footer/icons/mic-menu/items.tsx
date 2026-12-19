@@ -38,7 +38,9 @@ const MicMenuItems = ({ currentRoom, hybrid, isLocked }: IMicMenuItemsProps) => 
 
   const handleDeviceChange = useCallback(
     async (deviceId: string) => {
-      await currentRoom.switchActiveDevice('audioinput', deviceId);
+      if (currentRoom) {
+        await currentRoom.switchActiveDevice('audioinput', deviceId);
+      }
       dispatch(updateSelectedAudioDevice(deviceId));
     },
     [currentRoom, dispatch],

@@ -41,7 +41,7 @@ export async function registerViaUi(page, username, email, userPassword = passwo
   await page.locator('#reg-confirm').fill(userPassword);
   await page.locator('#reg-email').fill(email);
   if ((await page.locator('#reg-code').count()) === 0) {
-    await page.getByRole('button', { name: '初始化并登录' }).click();
+    await page.getByRole('button', { name: '创建管理员账户', exact: true }).click();
     await page.waitForURL(/#\/home/, { timeout: 15000 });
     return 'first-admin';
   }
@@ -53,13 +53,13 @@ export async function registerViaUi(page, username, email, userPassword = passwo
   const text = await hint.innerText();
   const code = text.replace('开发模式验证码：', '').trim();
   await page.locator('#reg-code').fill(code);
-  await page.getByRole('button', { name: '注册并登录' }).click();
+  await page.getByRole('button', { name: '注册', exact: true }).click();
   await page.waitForURL(/#\/home/, { timeout: 15000 });
   return 'user';
 }
 
 async function assertNormalUserCannotAccessAdmin(page) {
-  await page.getByRole('heading', { name: /你好/ }).waitFor({ timeout: 15000 });
+  await page.getByRole('heading', { name: '我的会议' }).waitFor({ timeout: 15000 });
   if ((await page.getByRole('link', { name: '管理后台' }).count()) !== 0) {
     throw new Error('normal user should not see admin link');
   }
@@ -91,7 +91,7 @@ if (isMain) {
     if (initialMode === 'first-admin') {
       // Empty DB: adminUser is now the initialized administrator. Register a
       // separate normal user to verify non-admin restrictions.
-      await page.getByRole('heading', { name: /你好/ }).waitFor({ timeout: 15000 });
+      await page.getByRole('heading', { name: '我的会议' }).waitFor({ timeout: 15000 });
       await page.getByRole('button', { name: '退出登录' }).click();
       await page.getByRole('button', { name: '确认退出', exact: true }).click();
       await page.waitForURL(/#\/login/);

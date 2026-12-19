@@ -1,4 +1,36 @@
 @theme {
+  /* Meeting suite tokens (meeting-suite-20261219.fig) — additive, scoped names */
+  --color-suite-bg: #f4f6fa;
+  --color-suite-bg-dark: #0f172a;
+  --color-suite-surface: #ffffff;
+  --color-suite-surface-dark: #1f2937;
+  --color-suite-subtle: #f8fafc;
+  --color-suite-subtle-dark: #111827;
+  --color-suite-border: #e4e8ef;
+  --color-suite-border-dark: #374151;
+  --color-suite-text: #172033;
+  --color-suite-text-dark: #f3f4f6;
+  --color-suite-muted: #667085;
+  --color-suite-muted-dark: #aab4c3;
+  --color-suite-primary: #2563eb;
+  --color-suite-primary-hover: #1d4ed8;
+  --color-suite-primary-dark: #60a5fa;
+  --color-suite-primary-soft: #eaf1ff;
+  --color-suite-primary-soft-dark: #1e3a5f;
+  --color-suite-stage: #dce4f0;
+  --color-suite-stage-dark: #0b1120;
+  --color-suite-tile: #172033;
+  --color-suite-tile-border: #334155;
+  --color-suite-success: #166534;
+  --color-suite-success-dark: #2dd17e;
+  --color-suite-warning: #92400e;
+  --color-suite-warning-dark: #f2c66d;
+  --color-suite-warning-soft-dark: #4a3520;
+  --color-suite-danger: #dc2626;
+  --color-suite-danger-dark: #f87171;
+  --color-suite-speaker: #0369a1;
+  --color-suite-speaker-dark: #38bdf8;
+
   --color-brand-primary: #1478f0;
   --color-brand-primary-dark: #3b8dff;
   --color-brand-bg-light: #f4f7fb;

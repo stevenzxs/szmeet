@@ -1,6 +1,25 @@
 # 首页（会议工作台）变更记录
 
-> 本文件是 `meeting-web-design.md` 第 4.2 节首页的唯一实施与变更记录。每次首页变更在本文件顶部追加新记录，按时间倒序排列；设计规范仍以主设计文档和 `docs/ui/meet.op` 为准。
+> 本文件是 `meeting-web-design.md` 第 4.2 节首页的唯一实施与变更记录。每次首页变更在本文件顶部追加新记录，按时间倒序排列；设计规范仍以主设计文档和 `docs/ui/meeting-suite-20261219.fig` 为准。
+
+## 2026-12-19 — 对齐 `meeting-suite-20261219.fig` 首页与登录/注册画板
+
+- **修改目标**：按 `01`、`02`、`13`、`14` 号画板更新登录、首页与注册对话框，支持浅/深色主题。
+- **修改文件**：
+  - `upstream/plugnmeet-client/src/portal/pages/LoginPage.tsx`
+  - `upstream/plugnmeet-client/src/portal/pages/RegisterPage.tsx`
+  - `upstream/plugnmeet-client/src/portal/registerForm.ts`
+  - `upstream/plugnmeet-client/src/portal/pages/HomePage.tsx`
+  - `upstream/plugnmeet-client/src/portal/components/PortalRail.tsx`
+  - `upstream/plugnmeet-client/src/portal/components/MinutesDetailDialog.tsx`
+  - `upstream/plugnmeet-client/src/portal/ui.tsx`、`theme.ts`、`api.ts`
+  - `upstream/plugnmeet-client/src/components/ui/*`
+- **与设计稿同步**：
+  - 登录页采用 56px 页面内边距、26px 欢迎语与 520px 居中卡片；品牌标识带 `MEETING SUITE` 副标题；主题切换为横向单行（浅色 `Moon + 深色` / 深色 `Sun + 浅色`）。
+  - 首页左侧窄菜单栏调整为 72px，仅显示图标；会议、历史、纪要、设置在悬浮/聚焦时通过右侧 Tooltip（`z-[99999]`）显示名称；底部为主题切换与红色登出（二次确认对话框）。普通用户点击设置查看账户信息，管理员进入 `/#/manager`。
+  - 首页左操作区宽 448px，快捷入口按画板排列为加入会议、预定会议、快速会议、会议号（96×96 圆角 22px 蓝色按钮），下方为“通过会议号加入”卡片；右侧为日期标题、预定/历史切换与 92px 会议卡片，“查看纪要”打开纪要详情对话框。
+  - 注册页按画板区分首次管理员（标题“创建管理员账户”，无邮箱验证码字段，保留后端必需的邮箱与确认密码）与普通用户（标题“注册普通用户”，含邮箱验证码与发送/倒计时重发）；浅色卡片为白色背景。
+  - “记住我”勾选时 JWT 持久化至 `localStorage`，未勾选仅存 `sessionStorage`，登出同时清理两者。
 
 ## 2026-12-17 — 对齐 `meet.op` 首页画板
 

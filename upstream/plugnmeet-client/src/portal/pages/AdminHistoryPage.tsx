@@ -1,9 +1,33 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Download, FileExport, FileText } from '@ricons/tabler';
 import { apiRequest } from '../api';
-import { canDownloadRecording, formatFullDateTime } from '../scheduleUtils';
-import { ErrorBanner } from '../ui';
 import AdminViewToggle from '../components/AdminViewToggle';
+import MinutesDetailDialog from '../components/MinutesDetailDialog';
+import AdminDataCard from '../components/admin/AdminDataCard';
+import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
+import AdminPagination from '../components/admin/AdminPagination';
+import TableIconButton from '../components/admin/TableIconButton';
 import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+import { cn } from '../../lib/utils';
+import { canDownloadRecording } from '../scheduleUtils';
+import { ErrorBanner } from '../ui';
 
 interface AdminHistoryItem {
   room_id: string;
@@ -15,12 +39,39 @@ interface AdminHistoryItem {
   has_summary: boolean;
 }
 
+function pad(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function formatShortDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '-';
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatEndWithDuration(startIso: string, endIso: string): string {
+  const s = new Date(startIso).getTime();
+  const e = new Date(endIso).getTime();
+  const endText = formatShortDateTime(endIso);
+  if (Number.isNaN(s) || Number.isNaN(e) || e <= s) return endText;
+  const mins = Math.round((e - s) / 60000);
+  const duration = mins >= 60 && mins % 60 === 0 ? `${mins / 60}小时` : `${mins}分钟`;
+  return `${endText}（${duration}）`;
+}
+
+function formatRoomId(roomId: string): string {
+  return roomId.replace(/(\d{3})(?=\d)/g, '$1 ');
+}
+
 const AdminHistoryPage: React.FC = () => {
   const [items, setItems] = useState<AdminHistoryItem[]>([]);
   const [keyword, setKeyword] = useState('');
+  const [recording, setRecording] = useState('all');
+  const [applied, setApplied] = useState({ keyword: '', recording: 'all' });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [minutesTarget, setMinutesTarget] = useState<AdminHistoryItem | null>(null);
   const { view, setView } = useAdminViewPreference('history');
 
   const load = useCallback(async () => {
@@ -55,182 +106,229 @@ const AdminHistoryPage: React.FC = () => {
     }
   };
 
-  const filtered = items.filter((it) => {
-    const kw = keyword.trim().toLowerCase();
-    return !kw || it.title.toLowerCase().includes(kw) || it.room_id.includes(kw);
-  });
+  const filtered = useMemo(() => {
+    const kw = applied.keyword.trim().toLowerCase();
+    return items.filter((it) => {
+      const matchKw = !kw || it.title.toLowerCase().includes(kw) || it.room_id.includes(kw);
+      const matchRec =
+        applied.recording === 'all' ||
+        (applied.recording === 'recorded' && canDownloadRecording(it)) ||
+        (applied.recording === 'none' && !canDownloadRecording(it));
+      return matchKw && matchRec;
+    });
+  }, [items, applied]);
+
+  const exportRecords = () => {
+    const header = ['会议主题', '开始时间', '结束时间', '会议号', '录制状态'];
+    const rows = filtered.map((it) => [
+      it.title,
+      formatShortDateTime(it.start_time),
+      formatEndWithDuration(it.start_time, it.end_time),
+      it.room_id,
+      it.has_recording ? '已录制' : '无录制',
+    ]);
+    const csv = [header, ...rows]
+      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `meeting-history-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice(`已导出 ${filtered.length} 条会议历史记录`);
+    window.setTimeout(() => setNotice(''), 2500);
+  };
+
+  const renderActions = (it: AdminHistoryItem) => (
+    <div className="flex items-center gap-2">
+      {canDownloadRecording(it) && (
+        <TableIconButton
+          label="下载会议录制"
+          icon={Download}
+          onClick={() => downloadRecording(it.room_id)}
+        />
+      )}
+      <TableIconButton
+        label={`查看 ${it.title} 纪要`}
+        icon={FileText}
+        onClick={() => {
+          setNotice(
+            it.has_summary
+              ? `会议 ${it.room_id} 纪要已生成，可在会议室“会议纪要”面板查看`
+              : `会议 ${it.room_id} 暂无 AI 纪要`,
+          );
+          setMinutesTarget(it);
+        }}
+      />
+    </div>
+  );
 
   return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <ErrorBanner message={error} />
-          {notice && <p className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
-          <input
-            aria-label="搜索会议历史"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            placeholder="搜索会议主题或会议号…"
-            className="h-10 w-full max-w-72 rounded-lg border border-slate-200 bg-white px-3.5 text-sm outline-none focus:border-[#1478F0] dark:border-slate-700 dark:bg-[#22262E] dark:text-slate-100"
-          />
-        </div>
-        <AdminViewToggle value={view} onChange={setView} label="会议历史显示方式" />
-      </div>
+    <div className="flex flex-col gap-[18px]">
+      <AdminFilterBar
+        searchLabel="搜索会议历史"
+        onSearch={() => setApplied({ keyword, recording })}
+        onReset={() => {
+          setKeyword('');
+          setRecording('all');
+          setApplied({ keyword: '', recording: 'all' });
+        }}
+      >
+        <label htmlFor="history-kw" className={filterLabelCls}>
+          会议主题
+        </label>
+        <Input
+          id="history-kw"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          placeholder="主题或会议号"
+          className={cn(filterInputCls, 'max-sm:w-full sm:w-[190px]')}
+        />
+        <span className={filterLabelCls}>录制</span>
+        <Select value={recording} onValueChange={setRecording}>
+          <SelectTrigger aria-label="录制状态" className="max-sm:w-full sm:w-[110px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部</SelectItem>
+            <SelectItem value="recorded">已录制</SelectItem>
+            <SelectItem value="none">无录制</SelectItem>
+          </SelectContent>
+        </Select>
+      </AdminFilterBar>
 
-      <div className="rounded-xl border border-slate-100 bg-white shadow-sm dark:border-slate-800 dark:bg-[#22262E]">
+      <ErrorBanner message={error} />
+      {notice && (
+        <p role="status" className="text-xs text-suite-success dark:text-suite-success-dark">
+          {notice}
+        </p>
+      )}
+
+      <AdminDataCard
+        action={
+          <Button onClick={exportRecords}>
+            <FileExport width={15} height={15} aria-hidden="true" />
+            导出记录
+          </Button>
+        }
+        toolbar={<AdminViewToggle value={view} onChange={setView} label="会议历史显示方式" />}
+        footer={<AdminPagination total={filtered.length} page={1} pageSize={10} />}
+      >
         {view === 'table' ? (
-          <div className="overflow-x-auto rounded-xl">
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">会议历史列表</caption>
-              <thead className="border-b border-slate-100 bg-slate-50/60 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
-                <tr>
-                  <th className="px-5 py-3.5">会议主题</th>
-                  <th className="px-5 py-3.5">会议开始时间</th>
-                  <th className="px-5 py-3.5">结束时间（预定+时长）</th>
-                  <th className="px-5 py-3.5">会议号</th>
-                  <th className="px-5 py-3.5">录制状态</th>
-                  <th className="px-5 py-3.5">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-10 text-center text-slate-400">
-                      加载中…
-                    </td>
-                  </tr>
-                ) : filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-10 text-center text-slate-400">
-                      暂无会议历史
-                    </td>
-                  </tr>
-                ) : (
-                  filtered.map((it) => (
-                    <tr key={it.room_id} className="text-slate-700 dark:text-slate-200">
-                      <td className="px-5 py-3.5 font-medium">{it.title}</td>
-                      <td className="px-5 py-3.5 text-xs text-slate-500 dark:text-slate-400">
-                        {formatFullDateTime(it.start_time)}
-                      </td>
-                      <td className="px-5 py-3.5 text-xs text-slate-500 dark:text-slate-400">
-                        {formatFullDateTime(it.end_time)}
-                      </td>
-                      <td className="px-5 py-3.5 font-mono text-xs">{it.room_id}</td>
-                      <td className="px-5 py-3.5">
-                        <span
-                          className={`text-xs font-medium ${it.has_recording ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}
-                        >
-                          {it.has_recording ? '已录制' : '无录制'}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setNotice(
-                                it.has_summary
-                                  ? `会议 ${it.room_id} 纪要已生成，可在会议室“会议纪要”面板查看`
-                                  : `会议 ${it.room_id} 暂无 AI 纪要`,
-                              )
-                            }
-                            className="rounded-lg bg-[#E5F0FF] px-3 py-1.5 text-xs font-semibold text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]"
-                          >
-                            查看纪要
-                          </button>
-                          {canDownloadRecording(it) && (
-                            <button
-                              type="button"
-                              onClick={() => downloadRecording(it.room_id)}
-                              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                            >
-                              下载会议录制
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <caption className="sr-only">会议历史列表</caption>
+            <TableHeader>
+              <TableRow className="h-12 border-b-0">
+                <TableHead>会议主题</TableHead>
+                <TableHead>开始时间</TableHead>
+                <TableHead>结束时间</TableHead>
+                <TableHead>会议号</TableHead>
+                <TableHead>录制</TableHead>
+                <TableHead>操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={6}
+                    className="h-24 text-center text-suite-muted dark:text-suite-muted-dark"
+                  >
+                    加载中…
+                  </TableCell>
+                </TableRow>
+              ) : filtered.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={6}
+                    className="h-24 text-center text-suite-muted dark:text-suite-muted-dark"
+                  >
+                    暂无会议历史
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filtered.map((it) => (
+                  <TableRow key={it.room_id}>
+                    <TableCell className="font-medium">{it.title}</TableCell>
+                    <TableCell>{formatShortDateTime(it.start_time)}</TableCell>
+                    <TableCell>{formatEndWithDuration(it.start_time, it.end_time)}</TableCell>
+                    <TableCell className="font-mono">{formatRoomId(it.room_id)}</TableCell>
+                    <TableCell>
+                      <span
+                        className={
+                          it.has_recording
+                            ? 'text-suite-text dark:text-suite-text-dark'
+                            : 'text-suite-muted dark:text-suite-muted-dark'
+                        }
+                      >
+                        {it.has_recording ? '已录制' : '无录制'}
+                      </span>
+                    </TableCell>
+                    <TableCell>{renderActions(it)}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         ) : (
-          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
             {loading ? (
-              <p className="py-8 text-center text-sm text-slate-400 sm:col-span-2 xl:col-span-3">
+              <p className="py-8 text-center text-xs text-suite-muted sm:col-span-2 xl:col-span-3 dark:text-suite-muted-dark">
                 加载中…
               </p>
             ) : filtered.length === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-400 sm:col-span-2 xl:col-span-3">
+              <p className="py-8 text-center text-xs text-suite-muted sm:col-span-2 xl:col-span-3 dark:text-suite-muted-dark">
                 暂无会议历史
               </p>
             ) : (
               filtered.map((it) => (
                 <article
                   key={it.room_id}
-                  className="min-w-0 rounded-lg border border-slate-100 p-4 dark:border-slate-700"
+                  className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-suite-border p-4 dark:border-suite-border-dark"
                 >
-                  <h2 className="break-words font-semibold text-slate-900 dark:text-slate-100">
-                    {it.title}
-                  </h2>
-                  <dl className="mt-3 space-y-2 text-xs">
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-slate-500">开始时间</dt>
-                      <dd>{formatFullDateTime(it.start_time)}</dd>
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="break-words text-sm text-suite-text dark:text-suite-text-dark">
+                      {it.title}
+                    </h2>
+                    {renderActions(it)}
+                  </div>
+                  <dl className="flex flex-col gap-[7px]">
+                    <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
+                      <dt className="text-suite-muted dark:text-suite-muted-dark">开始时间</dt>
+                      <dd className="font-medium">{formatShortDateTime(it.start_time)}</dd>
                     </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-slate-500">结束时间</dt>
-                      <dd>{formatFullDateTime(it.end_time)}</dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-slate-500">会议号</dt>
-                      <dd className="break-all font-mono">{it.room_id}</dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-slate-500">录制状态</dt>
-                      <dd
-                        className={
-                          it.has_recording
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-slate-400'
-                        }
-                      >
-                        {it.has_recording ? '已录制' : '无录制'}
+                    <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
+                      <dt className="text-suite-muted dark:text-suite-muted-dark">结束时间</dt>
+                      <dd className="font-medium">
+                        {formatEndWithDuration(it.start_time, it.end_time)}
                       </dd>
                     </div>
+                    <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
+                      <dt className="text-suite-muted dark:text-suite-muted-dark">会议号</dt>
+                      <dd className="break-all font-mono font-medium">
+                        {formatRoomId(it.room_id)}
+                      </dd>
+                    </div>
+                    <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
+                      <dt className="text-suite-muted dark:text-suite-muted-dark">录制状态</dt>
+                      <dd className="font-medium">{it.has_recording ? '已录制' : '无录制'}</dd>
+                    </div>
                   </dl>
-                  <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-700">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setNotice(
-                          it.has_summary
-                            ? `会议 ${it.room_id} 纪要已生成，可在会议室“会议纪要”面板查看`
-                            : `会议 ${it.room_id} 暂无 AI 纪要`,
-                        )
-                      }
-                      className="rounded-lg bg-[#E5F0FF] px-3 py-1.5 text-xs font-semibold text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]"
-                    >
-                      查看纪要
-                    </button>
-                    {canDownloadRecording(it) && (
-                      <button
-                        type="button"
-                        onClick={() => downloadRecording(it.room_id)}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                      >
-                        下载会议录制
-                      </button>
-                    )}
-                  </div>
                 </article>
               ))
             )}
           </div>
         )}
-      </div>
-    </>
+      </AdminDataCard>
+
+      <MinutesDetailDialog
+        meeting={minutesTarget}
+        onClose={() => setMinutesTarget(null)}
+        onDownloadRecording={downloadRecording}
+      />
+    </div>
   );
 };
 

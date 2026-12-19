@@ -1,85 +1,131 @@
-import React, { useEffect, useState } from 'react';
-import { Moon, Sun } from '@ricons/tabler';
-import { getPortalTheme, togglePortalTheme } from './theme';
+import React from 'react';
+import { AlertCircle, Moon, Sun } from '@ricons/tabler';
+import { Button } from '../components/ui/button';
+import { Checkbox } from '../components/ui/checkbox';
+import { Input } from '../components/ui/input';
+import { cn } from '../lib/utils';
+import { usePortalTheme } from './theme';
 
-export const ThemeToggle: React.FC = () => {
-  const [dark, setDark] = useState(() => getPortalTheme() === 'dark');
-  useEffect(() => {
-    setDark(document.body.classList.contains('dark'));
-  }, []);
+export const ThemeToggle: React.FC<{ className?: string }> = ({ className }) => {
+  const [theme, setTheme] = usePortalTheme();
+  const dark = theme === 'dark';
   return (
     <button
       type="button"
       aria-label={dark ? '切换为浅色主题' : '切换为深色主题'}
-      onClick={() => setDark(togglePortalTheme() === 'dark')}
-      className="inline-flex h-10 items-center gap-2 rounded-lg px-3 text-sm text-slate-600 transition hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-700"
+      onClick={() => setTheme(dark ? 'light' : 'dark')}
+      className={cn(
+        'inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs whitespace-nowrap text-suite-muted transition-colors hover:bg-suite-subtle hover:text-suite-text dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark',
+        className,
+      )}
     >
-      {dark ? <Sun width={18} height={18} aria-hidden="true" /> : <Moon width={18} height={18} aria-hidden="true" />}
+      {dark ? (
+        <Sun width={16} height={16} aria-hidden="true" />
+      ) : (
+        <Moon width={16} height={16} aria-hidden="true" />
+      )}
       <span>{dark ? '浅色' : '深色'}</span>
     </button>
   );
 };
 
-export const Brand: React.FC<{ subtitle?: string }> = ({ subtitle }) => (
-  <div className="flex items-center gap-3">
-    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1478F0] text-lg font-bold text-white shadow-sm dark:bg-[#3B8DFF]">
+export const Brand: React.FC<{ subtitle?: string; className?: string }> = ({
+  subtitle = 'MEETING SUITE',
+  className,
+}) => (
+  <div className={cn('flex items-center gap-3', className)}>
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-suite-primary text-lg font-bold text-white">
       会
     </div>
-    <div>
-      <div className="text-lg font-bold text-slate-900 dark:text-slate-100">会聚会议</div>
-      {subtitle && <div className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</div>}
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="text-lg leading-tight font-bold text-suite-text dark:text-suite-text-dark">
+        会聚会议
+      </div>
+      {subtitle && (
+        <div className="text-xs leading-tight font-medium tracking-wide text-suite-muted dark:text-suite-muted-dark">
+          {subtitle}
+        </div>
+      )}
     </div>
   </div>
 );
 
-export const TextField: React.FC<{
-  label: string;
-  required?: boolean;
-  error?: string;
-} & React.InputHTMLAttributes<HTMLInputElement>> = ({ label, required, error, id, ...props }) => (
-  <div className="flex flex-col gap-1.5">
-    <label htmlFor={id} className="text-sm font-medium text-slate-700 dark:text-slate-300">
+export const TextField: React.FC<
+  {
+    label: string;
+    required?: boolean;
+    error?: string;
+    hint?: string;
+  } & React.InputHTMLAttributes<HTMLInputElement>
+> = ({ label, required, error, hint, id, className, ...props }) => (
+  <div className="flex flex-col gap-2">
+    <label htmlFor={id} className="text-xs text-suite-text dark:text-suite-text-dark">
       {label}
-      {required && <span className="ml-1 text-red-500">*</span>}
+      {required && <span className="ml-0.5 text-suite-danger dark:text-suite-danger-dark">*</span>}
     </label>
-    <input
+    <Input
       id={id}
+      aria-invalid={error ? true : undefined}
+      className={cn(
+        'h-12',
+        error && 'border-suite-danger dark:border-suite-danger-dark',
+        className,
+      )}
       {...props}
-      className="h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#1478F0] focus:bg-white focus:ring-4 focus:ring-[#1478F0]/15 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-[#3B8DFF] dark:focus:bg-slate-800"
     />
-    {error && <p className="text-xs text-red-500">{error}</p>}
+    {hint && !error && (
+      <p className="text-xs text-suite-muted dark:text-suite-muted-dark">{hint}</p>
+    )}
+    {error && <p className="text-xs text-suite-danger dark:text-suite-danger-dark">{error}</p>}
   </div>
+);
+
+export const CheckboxField: React.FC<{
+  id: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  label: React.ReactNode;
+  className?: string;
+}> = ({ id, checked, onCheckedChange, label, className }) => (
+  <label
+    htmlFor={id}
+    className={cn(
+      'inline-flex cursor-pointer items-center gap-2 text-xs text-suite-muted select-none dark:text-suite-muted-dark',
+      className,
+    )}
+  >
+    <Checkbox id={id} checked={checked} onCheckedChange={(v) => onCheckedChange(v === true)} />
+    <span>{label}</span>
+  </label>
 );
 
 export const PrimaryButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> = ({
   children,
-  className = '',
+  className,
   ...props
 }) => (
-  <button
-    {...props}
-    className={`inline-flex h-11 items-center justify-center rounded-lg bg-[#1478F0] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0F67D6] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#3B8DFF] dark:hover:bg-[#2A7AE8] ${className}`}
-  >
+  <Button size="lg" className={cn('w-auto', className)} {...props}>
     {children}
-  </button>
+  </Button>
 );
 
 export const SecondaryButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> = ({
   children,
-  className = '',
+  className,
   ...props
 }) => (
-  <button
-    {...props}
-    className={`inline-flex h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 ${className}`}
-  >
+  <Button variant="outline" size="default" className={className} {...props}>
     {children}
-  </button>
+  </Button>
 );
 
 export const ErrorBanner: React.FC<{ message?: string }> = ({ message }) =>
   message ? (
-    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-600 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-      {message}
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs leading-relaxed text-suite-danger dark:border-red-900/60 dark:bg-red-950/40 dark:text-suite-danger-dark"
+    >
+      <AlertCircle width={15} height={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span>{message}</span>
     </div>
   ) : null;

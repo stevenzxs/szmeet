@@ -86,7 +86,7 @@ const ActiveSpeakers = ({
   return (
     activeSpeakersElms && (
       <div
-        className={`active-speakers-wrap flex items-center justify-center absolute top-0 start-0 pointer-events-none ${activeSidePanel ? APP_LAYOUT_CLASSES.activeSpeakersOpen : 'w-full'} ${activeLeftPanel ? 'md:ps-[var(--side-panel-width,300px)] 3xl:ps-[var(--side-panel-width,340px)]' : ''}`}
+        className={`active-speakers-wrap flex items-center justify-center absolute top-0 start-0 pointer-events-none ${activeSidePanel ? APP_LAYOUT_CLASSES.activeSpeakersOpen : 'w-full'} ${activeLeftPanel ? APP_LAYOUT_CLASSES.activeSpeakersLeftOpen : ''}`}
       >
         {activeSpeakersElms}
       </div>

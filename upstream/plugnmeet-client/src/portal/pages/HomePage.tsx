@@ -1,6 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Bolt, Check, Copy, Hash, Plus, Trash } from '@ricons/tabler';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip';
+import { cn } from '../../lib/utils';
 import { apiRequest, PortalUser } from '../api';
 import JoinMeetingDialog from '../components/JoinMeetingDialog';
+import MinutesDetailDialog from '../components/MinutesDetailDialog';
 import PortalRail from '../components/PortalRail';
 import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleMeetingDialog';
 import { buildMeetingLink, formatFullDateTime, formatMeetingTime } from '../scheduleUtils';
@@ -24,6 +38,20 @@ const statusLabel: Record<string, string> = {
   cancelled: '已取消',
 };
 
+function formatRoomId(roomId: string): string {
+  return roomId.replace(/(\d{3})(?=\d)/g, '$1 ');
+}
+
+function formatShortRange(start: string, end: string): string {
+  const s = new Date(start);
+  const e = new Date(end);
+  if (Number.isNaN(s.getTime())) return formatMeetingTime(start);
+  const date = `${String(s.getMonth() + 1).padStart(2, '0')}/${String(s.getDate()).padStart(2, '0')}`;
+  const hm = (d: Date) =>
+    `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return `${date} ${hm(s)} - ${Number.isNaN(e.getTime()) ? hm(s) : hm(e)}`;
+}
+
 const HomePage: React.FC = () => {
   const [user, setUser] = useState<PortalUser | null>(null);
   const [tab, setTab] = useState<'scheduled' | 'history'>(() => getHomeTab(window.location.hash));
@@ -33,6 +61,7 @@ const HomePage: React.FC = () => {
   const [showSchedule, setShowSchedule] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState<ScheduledMeeting | null>(null);
+  const [minutesTarget, setMinutesTarget] = useState<HistoryMeeting | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loadingQuick, setLoadingQuick] = useState(false);
@@ -61,6 +90,18 @@ const HomePage: React.FC = () => {
       setShowJoin(true);
     }
   }, [loadLists]);
+
+  useEffect(() => {
+    const onHash = () => {
+      setTab(getHomeTab(window.location.hash));
+      if (window.location.hash.includes('view=minutes')) {
+        setNotice('在“会议历史”中选择已结束会议，点击“查看纪要”可查看概览与生成状态');
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    if (window.location.hash.includes('view=minutes')) onHash();
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   const startQuick = async () => {
     setError('');
@@ -119,47 +160,54 @@ const HomePage: React.FC = () => {
   const now = new Date();
   const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
   const quickActions = [
-    { label: '加入会议', icon: '＋', onClick: () => setShowJoin(true) },
-    { label: '快速会议', icon: '⚡', onClick: startQuick, loading: loadingQuick },
-    { label: '预定会议', icon: '✓', onClick: () => setShowSchedule(true) },
+    { label: '加入会议', icon: Plus, onClick: () => setShowJoin(true) },
+    { label: '预定会议', icon: Check, onClick: () => setShowSchedule(true) },
+    { label: '快速会议', icon: Bolt, onClick: startQuick, loading: loadingQuick },
     {
       label: '会议号',
-      icon: '▣',
+      icon: Hash,
       onClick: () => document.getElementById('home-room-input')?.focus(),
     },
   ];
 
   return (
-    <div className="flex min-h-screen bg-[#F4F7FB] dark:bg-[#171A20]">
-      <PortalRail className="min-h-screen" />
+    <div className="flex min-h-dvh flex-col bg-suite-bg dark:bg-suite-bg-dark md:flex-row">
+      <PortalRail className="min-h-dvh max-md:hidden" />
 
-      <div className="flex min-w-0 flex-1 flex-col md:flex-row">
-        <section className="w-full shrink-0 border-b border-slate-200/80 bg-white p-8 dark:border-slate-800 dark:bg-[#1D2129] md:w-[520px] md:border-b-0 md:border-r lg:w-[520px]">
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">我的会议</h1>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            开始一场新的交流，或加入已有会议
-          </p>
+      <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
+        <section className="max-lg:w-full shrink-0 border-b border-suite-border bg-suite-surface p-6 dark:border-suite-border-dark dark:bg-suite-surface-dark lg:w-[448px] lg:border-b-0 lg:border-r lg:p-10">
+          <div className="flex flex-col gap-2">
+            <h1 className="text-[26px] leading-tight font-bold text-suite-text dark:text-suite-text-dark">
+              我的会议
+            </h1>
+            <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+              开始、加入或预定视频会议
+            </p>
+          </div>
 
-          <div className="mt-8 grid grid-cols-2 gap-x-6 gap-y-6">
-            {quickActions.map((a) => (
-              <button
-                key={a.label}
-                type="button"
-                onClick={a.onClick}
-                disabled={a.loading}
-                className="group flex flex-col items-center gap-2.5"
-              >
-                <span
-                  aria-hidden="true"
-                  className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#1478F0] text-3xl font-bold text-white shadow-sm transition group-hover:-translate-y-0.5 group-hover:shadow-md dark:bg-[#3B8DFF]"
+          <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-6">
+            {quickActions.map((a) => {
+              const Icon = a.icon;
+              return (
+                <button
+                  key={a.label}
+                  type="button"
+                  onClick={a.onClick}
+                  disabled={a.loading}
+                  className="group flex w-full cursor-pointer flex-col items-center gap-2.5 disabled:opacity-60"
                 >
-                  {a.loading ? '…' : a.icon}
-                </span>
-                <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                  {a.label}
-                </span>
-              </button>
-            ))}
+                  <span
+                    aria-hidden="true"
+                    className="flex h-24 w-24 items-center justify-center rounded-[22px] bg-suite-primary text-white transition-transform group-hover:-translate-y-0.5 group-hover:bg-suite-primary-hover"
+                  >
+                    <Icon width={30} height={30} strokeWidth={1.8} />
+                  </span>
+                  <span className="text-sm text-suite-text dark:text-suite-text-dark">
+                    {a.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <form
@@ -171,166 +219,173 @@ const HomePage: React.FC = () => {
                 setError('请输入 9 位数字会议号');
               }
             }}
-            className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800"
+            className="mt-6 flex flex-col gap-2.5 rounded-[10px] bg-suite-subtle p-[14px] dark:bg-suite-subtle-dark"
           >
             <label
               htmlFor="home-room-input"
-              className="text-sm font-medium text-slate-700 dark:text-slate-300"
+              className="text-xs text-suite-text dark:text-suite-text-dark"
             >
-              会议号加入
+              通过会议号加入
             </label>
-            <div className="mt-2 flex gap-2">
+            <div className="flex items-center gap-2">
               <input
                 id="home-room-input"
                 inputMode="numeric"
                 maxLength={9}
                 value={roomId}
                 onChange={(e) => setRoomId(e.target.value.replace(/\D/g, ''))}
-                placeholder="输入 9 位会议号"
-                className="h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-[#1478F0] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                placeholder="9 位会议号"
+                className="h-11 min-w-0 flex-1 rounded-lg border border-suite-border bg-suite-surface px-3 text-xs text-suite-text outline-none placeholder:text-suite-muted focus:border-suite-primary dark:border-suite-border-dark dark:bg-suite-bg-dark dark:text-suite-text-dark dark:placeholder:text-suite-muted-dark"
               />
-              <button
-                type="submit"
-                disabled={roomId.length !== 9}
-                className="h-11 shrink-0 rounded-lg bg-[#1478F0] px-5 text-sm font-semibold text-white disabled:opacity-50 dark:bg-[#3B8DFF]"
-              >
+              <Button type="submit" disabled={roomId.length !== 9} className="h-11 px-4">
                 加入
-              </button>
+              </Button>
             </div>
-            <p className="mt-2 text-xs text-slate-400">输入会议号后可填写密码或主持人密钥</p>
+            <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+              输入会议号后可填写密码或主持人密钥
+            </p>
           </form>
         </section>
 
-        <section className="min-w-0 flex-1 p-8 lg:p-14">
-          <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
-            <div>
-              <h2 className="text-3xl font-bold text-slate-900 dark:text-slate-100">
+        <section className="min-w-0 flex-1 p-6 lg:p-16">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-suite-border pb-5 dark:border-suite-border-dark">
+            <div className="flex items-baseline gap-3">
+              <h2 className="text-[26px] leading-tight font-bold text-suite-text dark:text-suite-text-dark">
                 {now.getMonth() + 1}月{now.getDate()}日
               </h2>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-suite-muted dark:text-suite-muted-dark">
                 {weekdays[now.getDay()]}
-              </p>
+              </span>
             </div>
-            <div className="mt-5 flex justify-end">
-              <div className="flex rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
-                {(['scheduled', 'history'] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setTab(t)}
-                    className={`rounded-md px-4 py-2 text-sm font-medium transition ${
-                      tab === t
-                        ? 'bg-white text-[#1478F0] shadow-sm dark:bg-slate-700 dark:text-[#3B8DFF]'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {t === 'scheduled' ? '预定会议' : '会议历史'}
-                  </button>
-                ))}
-              </div>
+            <div className="flex items-center gap-5" role="tablist" aria-label="我的会议列表">
+              {(['scheduled', 'history'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  onClick={() => setTab(t)}
+                  className={cn(
+                    'flex h-6 cursor-pointer items-center rounded-xl px-[9px] text-xs transition-colors',
+                    tab === t
+                      ? 'bg-suite-primary-soft font-medium text-suite-primary dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark'
+                      : 'text-suite-muted hover:text-suite-text dark:text-suite-muted-dark dark:hover:text-suite-text-dark',
+                  )}
+                >
+                  {t === 'scheduled' ? '预定会议' : '会议历史'}
+                </button>
+              ))}
             </div>
           </div>
 
           <div className="mt-4 flex flex-col gap-2">
             <ErrorBanner message={error} />
             {notice && (
-              <p className="rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300">
+              <p
+                role="status"
+                className="rounded-lg bg-emerald-50 px-4 py-2 text-xs text-suite-success dark:bg-emerald-950/40 dark:text-suite-success-dark"
+              >
                 {notice}
               </p>
             )}
           </div>
 
           {tab === 'scheduled' ? (
-            <div className="mt-4 flex flex-col gap-3">
+            <div className="mt-6 flex flex-col gap-4">
               {scheduled.length === 0 ? (
                 <EmptyState text="暂无预定会议" hint="点击快捷操作区“预定会议”创建一场会议" />
               ) : (
                 scheduled.map((m) => (
                   <div
                     key={m.id}
-                    className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-100 bg-white p-5 dark:border-slate-800 dark:bg-[#22262E]"
+                    data-meeting-card
+                    className="flex min-h-[92px] flex-wrap items-center justify-between gap-4 rounded-[10px] border border-suite-border bg-suite-surface px-5 py-4 dark:border-suite-border-dark dark:bg-suite-surface-dark"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h3 className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
-                          {m.title}
-                        </h3>
-                        <span
-                          className={`text-xs font-medium ${m.status === 'active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}
-                        >
-                          {statusLabel[m.status] ?? m.status}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                        {formatMeetingTime(m.start_time)} · 会议号 {m.room_id}
+                      <h3 className="truncate text-sm text-suite-text dark:text-suite-text-dark">
+                        {m.title}
+                      </h3>
+                      <p className="mt-2 text-xs text-suite-muted dark:text-suite-muted-dark">
+                        {formatShortRange(m.start_time, m.end_time)} · 会议号{' '}
+                        {formatRoomId(m.room_id)}
                         {m.has_password ? ' · 已设密码' : ''}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <button
-                        type="button"
-                        onClick={() => enterScheduled(m)}
-                        className="font-medium text-slate-700 hover:text-[#1478F0] dark:text-slate-200"
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span
+                        className={cn(
+                          'text-xs font-medium',
+                          m.status === 'active'
+                            ? 'text-suite-success dark:text-suite-success-dark'
+                            : 'text-suite-muted dark:text-suite-muted-dark',
+                        )}
                       >
-                        进入
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => copyLink(m.room_id)}
-                        className="text-slate-500 hover:text-[#1478F0] dark:text-slate-400"
-                      >
-                        复制邀请
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmCancel(m)}
-                        className="text-red-500 hover:underline"
-                      >
-                        删除
-                      </button>
+                        {statusLabel[m.status] ?? m.status}
+                      </span>
+                      <Button variant="soft" onClick={() => enterScheduled(m)}>
+                        进入会议
+                      </Button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`复制 ${m.title} 邀请链接`}
+                            onClick={() => copyLink(m.room_id)}
+                          >
+                            <Copy width={15} height={15} aria-hidden="true" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>复制邀请</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`删除预定 ${m.title}`}
+                            className="text-suite-danger hover:bg-red-50 dark:text-suite-danger-dark dark:hover:bg-red-950/30"
+                            onClick={() => setConfirmCancel(m)}
+                          >
+                            <Trash width={15} height={15} aria-hidden="true" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>删除预定</TooltipContent>
+                      </Tooltip>
                     </div>
                   </div>
                 ))
               )}
             </div>
           ) : (
-            <div className="mt-4 flex flex-col gap-3">
+            <div className="mt-6 flex flex-col gap-4">
               {history.length === 0 ? (
                 <EmptyState text="暂无会议历史" hint="结束后的会议会显示在这里" />
               ) : (
                 history.map((h) => (
                   <div
                     key={h.room_id}
-                    className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-100 bg-white p-5 dark:border-slate-800 dark:bg-[#22262E]"
+                    className="flex min-h-[92px] flex-wrap items-center justify-between gap-4 rounded-[10px] border border-suite-border bg-suite-surface px-5 py-4 dark:border-suite-border-dark dark:bg-suite-surface-dark"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <h3 className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
+                        <h3 className="truncate text-sm text-suite-text dark:text-suite-text-dark">
                           {h.title}
                         </h3>
-                        <span className="text-xs text-slate-400">
-                          {statusLabel[h.status] ?? h.status}
-                        </span>
+                        {h.has_recording && <Badge variant="secondary">已录制</Badge>}
                       </div>
-                      <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <p className="mt-2 text-xs text-suite-muted dark:text-suite-muted-dark">
                         {formatFullDateTime(h.start_time)} - {formatFullDateTime(h.end_time)} ·
-                        会议号 {h.room_id}
+                        会议号 {formatRoomId(h.room_id)}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setNotice(
-                            h.has_summary
-                              ? `会议 ${h.room_id} 纪要已生成，可在会议室“会议纪要”面板查看`
-                              : `会议 ${h.room_id} 暂无 AI 纪要`,
-                          )
-                        }
-                        className="rounded-lg bg-[#E5F0FF] px-3 py-1.5 text-xs font-semibold text-[#1478F0] dark:bg-[#253B56] dark:text-[#3B8DFF]"
-                      >
+                    <div className="flex items-center gap-4">
+                      <span className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                        {statusLabel[h.status] ?? h.status}
+                      </span>
+                      <Button variant="soft" onClick={() => setMinutesTarget(h)}>
                         查看纪要
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ))
@@ -352,45 +407,35 @@ const HomePage: React.FC = () => {
         />
       )}
       {showJoin && <JoinMeetingDialog initialRoomId={roomId} onClose={() => setShowJoin(false)} />}
-      {confirmCancel && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 dark:bg-[#22262E]">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">取消预定</h2>
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              确定要删除预定会议“{confirmCancel.title}”吗？
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmCancel(null)}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700 dark:text-slate-200"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={cancelMeeting}
-                className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white"
-              >
-                确认删除
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <MinutesDetailDialog meeting={minutesTarget} onClose={() => setMinutesTarget(null)} />
+
+      <Dialog
+        open={Boolean(confirmCancel)}
+        onOpenChange={(open) => !open && setConfirmCancel(null)}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-lg">取消预定</DialogTitle>
+            <DialogDescription>确定要删除预定会议“{confirmCancel?.title}”吗？</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmCancel(null)}>
+              取消
+            </Button>
+            <Button variant="destructive" onClick={cancelMeeting}>
+              确认删除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
 
 const EmptyState: React.FC<{ text: string; hint: string }> = ({ text, hint }) => (
-  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-20 dark:border-slate-800">
-    <div className="text-4xl text-slate-300 dark:text-slate-600">☕</div>
-    <p className="mt-3 text-sm font-medium text-slate-600 dark:text-slate-300">{text}</p>
-    <p className="mt-1 text-xs text-slate-400">{hint}</p>
+  <div className="flex flex-col items-center justify-center rounded-[10px] border border-dashed border-suite-border bg-suite-surface/50 py-20 dark:border-suite-border-dark dark:bg-suite-surface-dark/40">
+    <p className="text-sm text-suite-text dark:text-suite-text-dark">{text}</p>
+    <p className="mt-1.5 text-xs text-suite-muted dark:text-suite-muted-dark">{hint}</p>
   </div>
 );
 

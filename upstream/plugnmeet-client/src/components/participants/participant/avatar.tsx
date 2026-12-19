@@ -10,12 +10,12 @@ const Avatar = ({ participant }: IAvatarProps) => {
   const initials = generateAvatarInitial(participant.name);
 
   return (
-    <div className="thumb h-7 3xl:h-9 w-7 3xl:w-9 rounded-lg 3xl:rounded-xl bg-primary-color text-xs 3xl:text-base font-medium text-white flex items-center justify-center overflow-hidden">
+    <div className="thumb flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-suite-primary-soft text-xs font-medium text-suite-primary dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark">
       {participant.profilePic ? (
         <img
           src={participant.profilePic}
           alt={participant.name}
-          className="w-full h-full object-cover"
+          className="h-full w-full object-cover"
         />
       ) : (
         initials

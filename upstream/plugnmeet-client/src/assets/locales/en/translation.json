@@ -6,7 +6,12 @@
   "productRoom": {
     "toolbar": {
       "mic": "Mic",
+      "micStart": "Start audio",
+      "micMute": "Mute",
+      "micUnmute": "Unmute",
       "webcam": "Camera",
+      "webcamStart": "Start video",
+      "webcamStop": "Stop video",
       "screenshare": "Share",
       "invite": "Invite",
       "participants": "People({{total}})",
@@ -15,7 +20,42 @@
       "whiteboard": "Board",
       "polls": "Polls",
       "minutes": "Minutes",
-      "leave": "Leave"
+      "leave": "Leave",
+      "endMeeting": "End meeting"
+    },
+    "stage": {
+      "speakingNow": "Speaking: {{name}}",
+      "inProgress": "Meeting in progress",
+      "peopleUnit": "people",
+      "gridView": "Adaptive grid",
+      "speakerView": "Speaker view",
+      "sidebarView": "Thumbnail sidebar",
+      "screenShareView": "Screen share",
+      "weakNetworkHint": "Unstable network detected; video quality was lowered automatically"
+    },
+    "chat": {
+      "title": "Chat",
+      "tabsLabel": "Chat content",
+      "messagesTab": "Messages",
+      "noticesTab": "Notices",
+      "noNotices": "No notices",
+      "unreadCount": "{{count}} unread messages",
+      "everyone": "Everyone",
+      "sendTo": "To: {{name}}",
+      "inputPlaceholder": "Type a message, @ to mention",
+      "send": "Send"
+    },
+    "participants": {
+      "title": "Participants ({{total}})",
+      "host": "Host",
+      "member": "Member",
+      "raisedHand": "Hand raised",
+      "waitingRoom": "Waiting room ({{count}})",
+      "waitingHint": "Approve participants in the list",
+      "muteAll": "Mute all",
+      "addBreakout": "Add breakout rooms",
+      "inviteMember": "Invite members",
+      "moreActions": "More participant actions"
     },
     "layout": {
       "title": "Meeting layout",
@@ -70,7 +110,24 @@
       "notConfigured": "AI meeting minutes are not enabled",
       "notConfiguredHint": "AI features are not configured or allowed on the server. Audio, video and recording are unaffected. Configure Bailian ASR and Qwen to enable AI minutes.",
       "configureNow": "Configure AI now",
-      "assistantTagline": "Insights, summaries and action items"
+      "assistantTagline": "Insights, summaries and action items",
+      "export": "Export",
+      "refresh": "Regenerate",
+      "copy": "Copy",
+      "copied": "Copied",
+      "expand": "Expand",
+      "chapters": "Chapters",
+      "chapter1": "00:00  Project breakdown",
+      "chapter2": "08:20  VIP permissions",
+      "chapter3": "24:10  Action items",
+      "timeline": "AI timeline",
+      "justUpdated": "Updated just now",
+      "actionItems": "Action items",
+      "actionCount": "{{count}} to-dos",
+      "action1": "Confirm project breakdown and owners",
+      "action2": "Follow up on network and open issues",
+      "assistantInputHint": "AI  Insights, summaries and to-dos",
+      "assistantSend": "Send to AI meeting assistant"
     }
   },
   "yes": "Yes",

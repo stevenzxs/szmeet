@@ -99,62 +99,83 @@ const RegisterPage: React.FC = () => {
   };
 
   const copy = registerModeCopy(mode);
+  const isFirstAdmin = mode === 'first-admin';
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] px-4 py-8 dark:bg-[#171A20]">
-      <header className="mx-auto flex max-w-6xl items-center justify-between">
-        <Brand subtitle="创建账户，即刻开启协作" />
+    <div className="flex min-h-dvh flex-col bg-suite-bg px-6 py-8 dark:bg-suite-bg-dark md:px-14 md:py-14">
+      <header className="flex w-full items-center justify-between">
+        <Brand />
         <ThemeToggle />
       </header>
-      <main className="mx-auto flex max-w-md flex-col justify-center py-10">
+
+      <main className="flex w-full flex-1 items-center justify-center py-8">
         {mode === 'checking' ? (
           <div
             role="status"
-            className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500 shadow-sm dark:border-slate-800 dark:bg-[#22262E] dark:text-slate-400"
+            className="w-full max-w-[520px] rounded-xl border border-suite-border bg-suite-surface p-8 text-center text-xs text-suite-muted dark:border-suite-border-dark dark:bg-suite-surface-dark dark:text-suite-muted-dark"
           >
             正在检测系统初始化状态…
           </div>
         ) : (
           <form
             onSubmit={onSubmit}
-            className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-[#22262E]"
+            aria-label={copy.title}
+            className="flex w-full max-w-[520px] flex-col gap-[18px] rounded-xl border border-suite-border bg-suite-surface p-8 shadow-sm dark:border-suite-border-dark dark:bg-suite-surface-dark"
           >
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <div className="flex flex-col gap-2">
+              <h1 className="text-2xl leading-tight font-bold text-suite-text dark:text-suite-text-dark">
                 {copy.title}
               </h1>
-              <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">{copy.subtitle}</p>
+              <p className="text-xs text-suite-muted dark:text-suite-muted-dark">{copy.subtitle}</p>
             </div>
+
             {probeWarning && (
               <div
                 role="status"
-                className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+                className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
               >
                 <span>{probeWarning}</span>
                 <button
                   type="button"
                   onClick={() => void runProbe()}
-                  className="shrink-0 font-medium text-[#1478F0] hover:underline dark:text-[#3B8DFF]"
+                  className="shrink-0 cursor-pointer font-medium text-suite-primary hover:underline dark:text-suite-primary-dark"
                 >
                   重试检测
                 </button>
               </div>
             )}
             <ErrorBanner message={error} />
+
             <TextField
               id="reg-username"
-              label="账户"
+              label="账户名"
               required
-              placeholder="3-32 位字母、数字、_ 或 -"
+              autoComplete="username"
+              placeholder={isFirstAdmin ? '设置管理员账户名' : '设置账户名'}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
             />
+
+            {!isFirstAdmin && (
+              <TextField
+                id="reg-email"
+                label="邮箱"
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="输入邮箱地址"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            )}
+
             <TextField
               id="reg-password"
               label="密码"
               type="password"
               required
-              placeholder="8-72 位密码"
+              autoComplete="new-password"
+              placeholder="设置密码"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
@@ -163,41 +184,49 @@ const RegisterPage: React.FC = () => {
               label="确认密码"
               type="password"
               required
+              autoComplete="new-password"
               placeholder="再次输入密码"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
             />
-            <TextField
-              id="reg-email"
-              label="邮箱"
-              type="email"
-              required
-              placeholder="name@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            {copy.showEmailCode && (
-              <div className="flex flex-col gap-1.5">
+
+            {isFirstAdmin ? (
+              <TextField
+                id="reg-email"
+                label="邮箱"
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="输入邮箱地址"
+                hint="用于账户标识与找回密码，首次初始化无需邮箱验证码"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            ) : (
+              <div className="flex flex-col gap-2">
                 <label
                   htmlFor="reg-code"
-                  className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                  className="text-xs text-suite-text dark:text-suite-text-dark"
                 >
-                  邮箱验证码<span className="ml-1 text-red-500">*</span>
+                  邮箱验证码
+                  <span className="ml-0.5 text-suite-danger dark:text-suite-danger-dark">*</span>
                 </label>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2.5">
                   <input
                     id="reg-code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     value={emailCode}
                     onChange={(e) => setEmailCode(e.target.value)}
-                    placeholder="6 位验证码"
+                    placeholder="输入 6 位验证码"
                     maxLength={6}
-                    className="h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-[#1478F0] focus:ring-4 focus:ring-[#1478F0]/15 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    className="h-[46px] min-w-0 flex-1 rounded-lg border border-suite-border bg-suite-surface px-3 text-xs text-suite-text transition-colors outline-none placeholder:text-suite-muted focus-visible:border-suite-primary focus-visible:ring-2 focus-visible:ring-suite-primary/15 dark:border-suite-border-dark dark:bg-suite-bg-dark dark:text-suite-text-dark dark:placeholder:text-suite-muted-dark"
                   />
                   <SecondaryButton
                     type="button"
                     onClick={sendCode}
                     disabled={sending || countdown > 0}
-                    className="shrink-0"
+                    className="h-[46px] shrink-0 border-transparent bg-suite-subtle px-4 text-suite-primary hover:bg-suite-primary-soft dark:bg-suite-subtle-dark dark:text-suite-primary-dark"
                   >
                     {countdown > 0 ? `${countdown}s 后重发` : sending ? '发送中…' : '发送验证码'}
                   </SecondaryButton>
@@ -207,18 +236,19 @@ const RegisterPage: React.FC = () => {
                 )}
               </div>
             )}
-            <PrimaryButton type="submit" disabled={loading} className="mt-2 w-full">
-              {loading ? '提交中…' : mode === 'first-admin' ? '初始化并登录' : '注册并登录'}
+
+            <PrimaryButton type="submit" disabled={loading} className="w-full">
+              {loading ? '提交中…' : isFirstAdmin ? '创建管理员账户' : '注册'}
             </PrimaryButton>
-            <p className="text-center text-sm text-slate-500 dark:text-slate-400">
-              已有账户？{' '}
+
+            <div className="flex justify-center">
               <a
                 href="#/login"
-                className="font-medium text-[#1478F0] hover:underline dark:text-[#3B8DFF]"
+                className="text-xs font-medium text-suite-primary hover:underline dark:text-suite-primary-dark"
               >
                 返回登录
               </a>
-            </p>
+            </div>
           </form>
         )}
       </main>

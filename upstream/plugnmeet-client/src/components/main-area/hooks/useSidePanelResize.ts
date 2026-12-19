@@ -8,12 +8,9 @@ import { APP_LAYOUT_CLASSES, MAIN_AREA_DIMENSIONS } from '../../../helpers/dimen
 export const SIDE_PANEL_MIN_WIDTH = MAIN_AREA_DIMENSIONS.sidePanel.minWidth;
 export const SIDE_PANEL_MAX_WIDTH = MAIN_AREA_DIMENSIONS.sidePanel.maxWidth;
 
-// Fallbacks mirror the var() defaults in APP_LAYOUT_CLASSES.sidePanel.width.
 const DEFAULT_WIDTH = APP_LAYOUT_CLASSES.sidePanel.defaultWidth;
-const DEFAULT_WIDTH_WIDE = APP_LAYOUT_CLASSES.sidePanel.defaultWidthWide;
-const WIDE_BREAKPOINT_PX = MAIN_AREA_DIMENSIONS.breakpoints.wide;
 const PC_BREAKPOINT_PX = MAIN_AREA_DIMENSIONS.breakpoints.pc;
-const STORAGE_KEY = 'pnm-sidePanel-width';
+const DEFAULT_STORAGE_KEY = 'pnm-sidePanel-width';
 
 export interface ISidePanelDragHandleProps {
   onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
@@ -25,18 +22,21 @@ export interface ISidePanelDragHandleProps {
 interface IUseSidePanelResizeOptions {
   isRecorder: boolean;
   side?: 'left' | 'right';
+  /** Default width in px when the user has not customized this panel (330 or 450). */
+  defaultWidth?: number;
+  /** CSS custom property written on #main-area, e.g. --left-panel-width / --right-panel-width. */
+  cssVar?: string;
+  /** Session storage key so chat, participants and minutes remember widths independently. */
+  storageKey?: string;
   onResizeEnd?: () => void;
 }
 
 const clampWidth = (width: number) =>
   Math.min(SIDE_PANEL_MAX_WIDTH, Math.max(SIDE_PANEL_MIN_WIDTH, Math.round(width)));
 
-const getDefaultPanelWidth = () =>
-  window.innerWidth >= WIDE_BREAKPOINT_PX ? DEFAULT_WIDTH_WIDE : DEFAULT_WIDTH;
-
-const loadStoredWidth = (): number | null => {
+const loadStoredWidth = (key: string): number | null => {
   try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(key);
     if (!raw) {
       return null;
     }
@@ -54,12 +54,12 @@ const loadStoredWidth = (): number | null => {
   }
 };
 
-const persistWidth = (width: number | null) => {
+const persistWidth = (key: string, width: number | null) => {
   try {
     if (width == null) {
-      window.sessionStorage.removeItem(STORAGE_KEY);
+      window.sessionStorage.removeItem(key);
     } else {
-      window.sessionStorage.setItem(STORAGE_KEY, String(width));
+      window.sessionStorage.setItem(key, String(width));
     }
   } catch {
     // storage may be unavailable (private mode); resizing still works.
@@ -70,24 +70,29 @@ const persistWidth = (width: number | null) => {
  * PC-only draggable side panel width. Fully disabled for the recorder,
  * which keeps its fixed layout (no stored width, no CSS var, no handle).
  *
- * `null` means "not customized yet" so the default Tailwind widths
- * (300px, 340px on 3xl) apply. Any number is exposed to the layout via the
- * `--side-panel-width` CSS var on `#main-area`, which keeps it responsive:
- * mobile/tablet keep their bottom-sheet/full-width styles.
+ * `null` means "not customized for this panel" so the panel's `defaultWidth`
+ * (330px for chat/participants, 450px for minutes) applies. The resolved width
+ * is exposed on `#main-area` via `cssVar`, keeping the panel, middle-area
+ * padding and active-speaker offset in sync.
  */
 export const useSidePanelResize = ({
   isRecorder,
   side = 'right',
+  defaultWidth = DEFAULT_WIDTH,
+  cssVar = '--side-panel-width',
+  storageKey = DEFAULT_STORAGE_KEY,
   onResizeEnd,
 }: IUseSidePanelResizeOptions) => {
   const dispatch = useAppDispatch();
   const [panelWidth, setPanelWidth] = useState<number | null>(() =>
-    isRecorder ? null : loadStoredWidth(),
+    isRecorder ? null : loadStoredWidth(storageKey),
   );
   const [isResizing, setIsResizing] = useState<boolean>(false);
 
   const widthRef = useRef<number | null>(panelWidth);
   widthRef.current = panelWidth;
+  const defaultWidthRef = useRef(defaultWidth);
+  defaultWidthRef.current = defaultWidth;
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -102,28 +107,35 @@ export const useSidePanelResize = ({
   const onResizeEndRef = useRef(onResizeEnd);
   onResizeEndRef.current = onResizeEnd;
 
-  const setMainAreaVar = useCallback((width: number | null) => {
-    const el = document.getElementById('main-area');
-    if (!el) {
-      return;
-    }
-    if (width == null) {
-      el.style.removeProperty('--side-panel-width');
-    } else {
-      el.style.setProperty('--side-panel-width', `${width}px`);
-    }
-  }, []);
-
-  // Keep the var in sync for committed changes (nudge, reset, remount).
-  // During a drag the var is updated directly for 60fps without re-renders.
-  // Recorder keeps the fixed layout: never set the var.
+  // Reload the stored preference when switching between panels that share a side.
   useEffect(() => {
     if (isRecorder) {
-      setMainAreaVar(null);
+      setPanelWidth(null);
       return;
     }
-    setMainAreaVar(panelWidth);
-  }, [panelWidth, setMainAreaVar, isRecorder]);
+    setPanelWidth(loadStoredWidth(storageKey));
+  }, [storageKey, isRecorder]);
+
+  const setMainAreaVar = useCallback(
+    (width: number | null, fallbackWidth?: number) => {
+      const el = document.getElementById('main-area');
+      if (!el) {
+        return;
+      }
+      el.style.setProperty(cssVar, `${width ?? fallbackWidth ?? defaultWidthRef.current}px`);
+    },
+    [cssVar],
+  );
+
+  // Keep the var in sync for committed changes, panel switches and resets.
+  // During a drag the var is updated directly for 60fps without re-renders.
+  useEffect(() => {
+    if (isRecorder) {
+      document.getElementById('main-area')?.style.removeProperty(cssVar);
+      return;
+    }
+    setMainAreaVar(panelWidth, defaultWidth);
+  }, [panelWidth, defaultWidth, setMainAreaVar, isRecorder, cssVar]);
 
   const cleanupDragStyles = useCallback(() => {
     document.body.style.cursor = '';
@@ -148,7 +160,7 @@ export const useSidePanelResize = ({
       e.currentTarget.setPointerCapture(e.pointerId);
 
       const prevWidth = widthRef.current;
-      const startWidth = prevWidth ?? getDefaultPanelWidth();
+      const startWidth = prevWidth ?? defaultWidthRef.current;
       dragRef.current = {
         pointerId: e.pointerId,
         startX: e.clientX,
@@ -156,17 +168,11 @@ export const useSidePanelResize = ({
         prevWidth,
       };
       pendingRef.current = startWidth;
-      // Commit immediately so the layout switches to var-based widths
-      // before the first pointermove arrives.
       setPanelWidth(startWidth);
       setIsResizing(true);
       document.body.style.cursor = 'col-resize';
       document.body.style.userSelect = 'none';
 
-      // The extended vertical strip (416px) + a widened panel would leave
-      // (almost) no room for the main content, so force the strip back to
-      // its normal 212px size while resizing. The user can re-enable the
-      // extended view afterwards via its toggle if space allows.
       if (
         !isRecorderRef.current &&
         store.getState().bottomIconsActivity.isEnabledExtendedVerticalCamView
@@ -207,10 +213,10 @@ export const useSidePanelResize = ({
       cleanupDragStyles();
       setIsResizing(false);
       setPanelWidth(next);
-      persistWidth(next);
+      persistWidth(storageKey, next);
       onResizeEndRef.current?.();
     },
-    [cleanupDragStyles],
+    [cleanupDragStyles, storageKey],
   );
 
   const handleDragCancel = useCallback(
@@ -224,32 +230,34 @@ export const useSidePanelResize = ({
       pendingRef.current = null;
       cleanupDragStyles();
       setIsResizing(false);
-      // Revert to the width from before the drag started.
       setPanelWidth(prevWidth);
-      persistWidth(prevWidth);
+      persistWidth(storageKey, prevWidth);
     },
-    [cleanupDragStyles],
+    [cleanupDragStyles, storageKey],
   );
 
-  const nudgeWidth = useCallback((delta: number) => {
-    if (isRecorderRef.current) {
-      return;
-    }
-    if (window.innerWidth < PC_BREAKPOINT_PX) {
-      return;
-    }
-    const next = clampWidth((widthRef.current ?? getDefaultPanelWidth()) + delta);
-    setPanelWidth(next);
-    persistWidth(next);
-  }, []);
+  const nudgeWidth = useCallback(
+    (delta: number) => {
+      if (isRecorderRef.current) {
+        return;
+      }
+      if (window.innerWidth < PC_BREAKPOINT_PX) {
+        return;
+      }
+      const next = clampWidth((widthRef.current ?? defaultWidthRef.current) + delta);
+      setPanelWidth(next);
+      persistWidth(storageKey, next);
+    },
+    [storageKey],
+  );
 
   const resetWidth = useCallback(() => {
     if (isRecorderRef.current) {
       return;
     }
     setPanelWidth(null);
-    persistWidth(null);
-  }, []);
+    persistWidth(storageKey, null);
+  }, [storageKey]);
 
   const dragHandleProps: ISidePanelDragHandleProps | null = isRecorder
     ? null
@@ -260,5 +268,11 @@ export const useSidePanelResize = ({
         onPointerCancel: handleDragCancel,
       };
 
-  return { panelWidth, isResizing, dragHandleProps, nudgeWidth, resetWidth };
+  return {
+    panelWidth: panelWidth ?? defaultWidth,
+    isResizing,
+    dragHandleProps,
+    nudgeWidth,
+    resetWidth,
+  };
 };

@@ -1,7 +1,25 @@
 import React, { useEffect, useState } from 'react';
+import { Copy } from '@ricons/tabler';
 import { apiRequest, PortalUser } from '../api';
 import { combineLocalDateTime, defaultScheduleDateTime } from '../scheduleUtils';
-import { ErrorBanner, PrimaryButton, SecondaryButton } from '../ui';
+import { Button } from '../../components/ui/button';
+import { Checkbox } from '../../components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import { ErrorBanner } from '../ui';
 
 export interface ScheduledMeeting {
   id: number;
@@ -23,25 +41,29 @@ interface ScheduleMeetingDialogProps {
   onScheduled: (meeting: ScheduledMeeting, hostKey: string) => void;
 }
 
-const ScheduleMeetingDialog: React.FC<ScheduleMeetingDialogProps> = ({ user, onClose, onScheduled }) => {
+const rowLabelCls = 'pt-3 text-xs font-medium text-suite-text dark:text-suite-text-dark';
+const rowGridCls = 'grid grid-cols-[64px_minmax(0,1fr)] items-start gap-3';
+
+const ScheduleMeetingDialog: React.FC<ScheduleMeetingDialogProps> = ({
+  user,
+  onClose,
+  onScheduled,
+}) => {
   const defaults = defaultScheduleDateTime();
   const [title, setTitle] = useState('');
   const [nickname, setNickname] = useState(user.username);
   const [date, setDate] = useState(defaults.date);
   const [time, setTime] = useState(defaults.time);
-  const [duration, setDuration] = useState(60);
+  const [duration, setDuration] = useState('60');
   const [usePassword, setUsePassword] = useState(false);
   const [password, setPassword] = useState('');
+  const [hostKeyPreview, setHostKeyPreview] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState<'save' | 'join' | null>(null);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    setHostKeyPreview(sessionStorage.getItem('pnm_last_host_key') || '');
+  }, []);
 
   const submit = async (joinNow: boolean) => {
     setError('');
@@ -69,31 +91,39 @@ const ScheduleMeetingDialog: React.FC<ScheduleMeetingDialogProps> = ({ user, onC
     }
     setSubmitting(joinNow ? 'join' : 'save');
     try {
-      const res = await apiRequest<{ status: boolean; meeting: ScheduledMeeting; host_key: string }>(
-        '/api/v1/meetings/schedule',
-        {
-          method: 'POST',
-          auth: true,
-          body: {
-            title: title.trim(),
-            nickname: nickname.trim(),
-            start_time: startISO,
-            duration_minutes: duration,
-            ...(usePassword ? { password: password.trim() } : {}),
-          },
+      const res = await apiRequest<{
+        status: boolean;
+        meeting: ScheduledMeeting;
+        host_key: string;
+      }>('/api/v1/meetings/schedule', {
+        method: 'POST',
+        auth: true,
+        body: {
+          title: title.trim(),
+          nickname: nickname.trim(),
+          start_time: startISO,
+          duration_minutes: Number(duration),
+          ...(usePassword ? { password: password.trim() } : {}),
         },
-      );
+      });
+      sessionStorage.setItem(`pnm_host_key_${res.meeting.room_id}`, res.host_key);
+      sessionStorage.setItem('pnm_last_host_key', res.host_key);
       if (joinNow) {
-        const joined = await apiRequest<{ status: boolean; token: string }>('/api/v1/meetings/join', {
-          method: 'POST',
-          auth: true,
-          body: { room_id: res.meeting.room_id, nickname: nickname.trim(), host_key: res.host_key },
-        });
-        sessionStorage.setItem(`pnm_host_key_${res.meeting.room_id}`, res.host_key);
+        const joined = await apiRequest<{ status: boolean; token: string }>(
+          '/api/v1/meetings/join',
+          {
+            method: 'POST',
+            auth: true,
+            body: {
+              room_id: res.meeting.room_id,
+              nickname: nickname.trim(),
+              host_key: res.host_key,
+            },
+          },
+        );
         window.location.href = `/?access_token=${encodeURIComponent(joined.token)}`;
         return;
       }
-      sessionStorage.setItem(`pnm_host_key_${res.meeting.room_id}`, res.host_key);
       onScheduled(res.meeting, res.host_key);
       onClose();
     } catch (err) {
@@ -103,78 +133,147 @@ const ScheduleMeetingDialog: React.FC<ScheduleMeetingDialogProps> = ({ user, onC
     }
   };
 
-  const inputCls =
-    'h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-[#1478F0] focus:ring-4 focus:ring-[#1478F0]/15 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
+  const copyKey = async () => {
+    if (!hostKeyPreview) return;
+    await window.navigator.clipboard.writeText(hostKeyPreview);
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="预定会议">
-      <div className="w-full max-w-xl rounded-2xl bg-white p-7 shadow-xl dark:bg-[#22262E]">
-        <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">预定会议</h2>
-          <button type="button" aria-label="关闭" onClick={onClose} className="text-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-            ✕
-          </button>
-        </div>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-xl" aria-label="预定会议">
+        <DialogHeader>
+          <DialogTitle className="text-xl">预定会议</DialogTitle>
+        </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto pr-1">
           <ErrorBanner message={error} />
-          <div className="grid grid-cols-[64px_1fr] items-center gap-3">
-            <label htmlFor="sch-title" className="text-sm font-medium text-slate-700 dark:text-slate-300">主题</label>
-            <input id="sch-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：项目周会" className={inputCls} />
+          <div className={rowGridCls}>
+            <label htmlFor="sch-title" className={rowLabelCls}>
+              主题
+            </label>
+            <Input
+              id="sch-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="例如：项目周会"
+            />
           </div>
-          <div className="grid grid-cols-[64px_1fr] items-center gap-3">
-            <label htmlFor="sch-nick" className="text-sm font-medium text-slate-700 dark:text-slate-300">昵称<span className="ml-0.5 text-red-500">*</span></label>
-            <input id="sch-nick" value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="主持人昵称" className={inputCls} />
+          <div className={rowGridCls}>
+            <label htmlFor="sch-nick" className={rowLabelCls}>
+              昵称<span className="ml-0.5 text-suite-danger dark:text-suite-danger-dark">*</span>
+            </label>
+            <Input
+              id="sch-nick"
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              placeholder="主持人昵称"
+            />
           </div>
-          <div className="grid grid-cols-[64px_1fr] items-center gap-3">
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">开始</span>
-            <div className="flex gap-2">
-              <input aria-label="开始日期" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
-              <input aria-label="开始时间" type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputCls} />
+          <div className={rowGridCls}>
+            <span className={rowLabelCls}>开始</span>
+            <div className="flex flex-wrap gap-2">
+              <Input
+                aria-label="开始日期"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="min-w-36 flex-1"
+              />
+              <Input
+                aria-label="开始时间"
+                type="time"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                className="min-w-28 flex-1"
+              />
             </div>
           </div>
-          <div className="grid grid-cols-[64px_1fr] items-center gap-3">
-            <label htmlFor="sch-duration" className="text-sm font-medium text-slate-700 dark:text-slate-300">时长</label>
-            <select id="sch-duration" value={duration} onChange={(e) => setDuration(Number(e.target.value))} className={inputCls}>
-              <option value={30}>30 分钟</option>
-              <option value={60}>1 小时</option>
-              <option value={90}>1.5 小时</option>
-              <option value={120}>2 小时</option>
-              <option value={180}>3 小时</option>
-            </select>
-          </div>
-          <div className="grid grid-cols-[64px_1fr] items-center gap-3">
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">安全</span>
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-              <input type="checkbox" checked={usePassword} onChange={(e) => setUsePassword(e.target.checked)} className="h-4 w-4 accent-[#1478F0]" />
-              入会密码
+          <div className={rowGridCls}>
+            <label htmlFor="sch-duration" className={rowLabelCls}>
+              时长
             </label>
+            <Select value={duration} onValueChange={setDuration}>
+              <SelectTrigger id="sch-duration">
+                <SelectValue placeholder="选择时长" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="30">30 分钟</SelectItem>
+                <SelectItem value="60">1 小时</SelectItem>
+                <SelectItem value="90">1.5 小时</SelectItem>
+                <SelectItem value="120">2 小时</SelectItem>
+                <SelectItem value="180">3 小时</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className={rowGridCls}>
+            <span className={rowLabelCls}>安全</span>
+            <div className="flex h-[46px] items-center gap-2 text-xs text-suite-text select-none dark:text-suite-text-dark">
+              <Checkbox
+                id="sch-use-password"
+                checked={usePassword}
+                onCheckedChange={(v) => setUsePassword(v === true)}
+                aria-label="入会密码"
+              />
+              <span>入会密码</span>
+            </div>
           </div>
           {usePassword && (
-            <div className="grid grid-cols-[64px_1fr] items-center gap-3">
-              <label htmlFor="sch-pwd" className="text-sm font-medium text-slate-700 dark:text-slate-300">密码</label>
-              <input id="sch-pwd" type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="输入入会密码" className={inputCls} />
+            <div className={rowGridCls}>
+              <label htmlFor="sch-pwd" className={rowLabelCls}>
+                密码
+              </label>
+              <Input
+                id="sch-pwd"
+                type="text"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="输入入会密码"
+              />
             </div>
           )}
-          <div className="grid grid-cols-[64px_1fr] items-start gap-3">
-            <span className="pt-2 text-sm font-medium text-slate-700 dark:text-slate-300">密钥</span>
-            <p className="rounded-lg bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-              预定成功后由服务端生成主持人密钥（仅展示一次）。凭此密钥以主持人身份进入该会议（“我的预定”会自动使用；分享给他人后，对方在加入会议时填写密钥同样可以成为主持人）。
-            </p>
+          <div className={rowGridCls}>
+            <span className={rowLabelCls}>密钥</span>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2 rounded-lg border border-dashed border-suite-border bg-suite-subtle px-3 py-2 dark:border-suite-border-dark dark:bg-suite-subtle-dark">
+                <code className="min-w-0 flex-1 truncate font-mono text-xs text-suite-text dark:text-suite-text-dark">
+                  {hostKeyPreview || '预定成功后自动生成'}
+                </code>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!hostKeyPreview}
+                  onClick={copyKey}
+                  className="h-7 px-2"
+                >
+                  <Copy width={13} height={13} aria-hidden="true" />
+                  复制
+                </Button>
+              </div>
+              <p className="text-xs leading-relaxed text-suite-muted dark:text-suite-muted-dark">
+                凭此密钥以主持人身份进入该会议（“我的预定”会自动使用；分享给他人后，对方在加入会议时填写密钥同样可以成为主持人）。
+              </p>
+            </div>
           </div>
         </div>
 
-        <div className="mt-7 flex justify-end gap-3">
-          <SecondaryButton type="button" onClick={onClose}>取消</SecondaryButton>
-          <SecondaryButton type="button" disabled={submitting !== null} onClick={() => submit(false)} className="border-[#1478F0]/40 text-[#1478F0] dark:text-[#3B8DFF]">
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            取消
+          </Button>
+          <Button
+            variant="outline"
+            disabled={submitting !== null}
+            onClick={() => submit(false)}
+            className="border-suite-primary/40 text-suite-primary dark:text-suite-primary-dark"
+          >
             {submitting === 'save' ? '预定中…' : '预定'}
-          </SecondaryButton>
-          <PrimaryButton type="button" disabled={submitting !== null} onClick={() => submit(true)}>
+          </Button>
+          <Button disabled={submitting !== null} onClick={() => submit(true)}>
             {submitting === 'join' ? '正在进入…' : '预定并加入'}
-          </PrimaryButton>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };
 

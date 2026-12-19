@@ -63,8 +63,8 @@ const SidePanel = ({
       <div
         className={clsx(
           panelClass,
-          'group/sidepanel bottom-0 absolute w-full',
-          APP_LAYOUT_CLASSES.sidePanel.width,
+          'group/sidepanel bottom-0 absolute z-20 w-full',
+          isLeft ? APP_LAYOUT_CLASSES.sidePanel.leftWidth : APP_LAYOUT_CLASSES.sidePanel.rightWidth,
           APP_LAYOUT_CLASSES.sidePanel.mobileHeight,
           'md:h-full',
           isLeft ? 'start-0' : 'end-0',
@@ -91,9 +91,7 @@ const SidePanel = ({
               if (e.key === widenKey) {
                 e.preventDefault();
                 onNudgeWidth?.(step);
-              } else if (
-                e.key === (widenKey === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight')
-              ) {
+              } else if (e.key === (widenKey === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight')) {
                 e.preventDefault();
                 onNudgeWidth?.(-step);
               } else if (e.key === 'Home') {
@@ -107,14 +105,14 @@ const SidePanel = ({
             onDoubleClick={() => onResetWidth?.()}
             title="Drag to resize (double-click to reset)"
             className={clsx(
-              'hidden md:block absolute top-0 bottom-0 w-[12px] cursor-col-resize z-30 touch-none select-none outline-none',
+              'absolute top-0 bottom-0 z-30 hidden w-[12px] cursor-col-resize touch-none outline-none select-none md:block',
               isLeft ? 'end-0 -me-[6px]' : 'start-0 -ms-[6px]',
             )}
             {...dragHandleProps}
           >
             <span
               aria-hidden="true"
-              className="absolute top-0 bottom-0 start-1/2 w-[3px] -translate-x-1/2 rtl:translate-x-1/2 rounded bg-transparent transition-colors group-hover/sidepanel:bg-Gray-300 dark:group-hover/sidepanel:bg-Gray-700 focus-visible:bg-Blue2-500"
+              className="absolute top-0 bottom-0 start-1/2 w-[3px] -translate-x-1/2 rounded bg-transparent transition-colors group-hover/sidepanel:bg-suite-primary/50 focus-visible:bg-suite-primary dark:group-hover/sidepanel:bg-suite-primary-dark/60 rtl:translate-x-1/2"
             />
           </div>
         ) : null}

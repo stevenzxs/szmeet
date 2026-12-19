@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { TooltipProvider } from '../components/ui/tooltip';
 import { apiRequest, clearSessionToken, getSessionToken } from './api';
 import { applyPortalTheme, getPortalTheme } from './theme';
 import { getManagerSection, getPortalRoute } from './route';
@@ -75,9 +76,11 @@ const PortalApp: React.FC = () => {
   };
 
   return (
-    <Suspense fallback={<div className="p-10 text-center text-sm text-slate-500">加载中…</div>}>
-      {renderPage()}
-    </Suspense>
+    <TooltipProvider delayDuration={120}>
+      <Suspense fallback={<div className="p-10 text-center text-sm text-slate-500">加载中…</div>}>
+        {renderPage()}
+      </Suspense>
+    </TooltipProvider>
   );
 };
 

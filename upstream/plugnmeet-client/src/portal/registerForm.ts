@@ -49,14 +49,14 @@ export function registerModeCopy(mode: RegisterMode): {
 } {
   if (mode === 'first-admin') {
     return {
-      title: '初始化管理员账户',
-      subtitle: '首次部署无需邮箱验证码，设置管理员账户与邮箱即可登录',
+      title: '创建管理员账户',
+      subtitle: '首次注册将创建系统管理员，无需邮箱验证码。',
       showEmailCode: false,
     };
   }
   return {
-    title: '注册账户',
-    subtitle: '使用账户名、密码与邮箱验证码完成注册',
+    title: '注册普通用户',
+    subtitle: '填写邮箱并完成验证码验证，创建账户。',
     showEmailCode: true,
   };
 }

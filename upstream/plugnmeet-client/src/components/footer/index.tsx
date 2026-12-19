@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ClipboardCheck, MessageCircle, Users } from '@ricons/tabler';
 
 import { store, useAppDispatch, useAppSelector } from '../../store';
 import { setActiveSidePanel } from '../../store/slices/bottomIconsActivitySlice';
-import { PollsIconSVG } from '../../assets/Icons/PollsIconSVG';
 import { APP_LAYOUT_CLASSES } from '../../helpers/dimensions';
 import { useHybridLockForwarder } from '../../helpers/nativeBridge';
 import { getVisibleToolbarItems, ToolbarItemKey } from '../../helpers/toolbarConfig';
@@ -11,8 +11,6 @@ import { participantsSelector } from '../../store/slices/participantSlice';
 
 import WebcamIcon from './icons/webcam';
 import MicrophoneIcon from './icons/microphone';
-import ChatIcon from './icons/chat';
-import ParticipantIcon from './icons/participant';
 import ScreenshareIcon from './icons/screenshare';
 import MenusIcon from './icons/menus';
 import WhiteboardIcon from './icons/whiteboard';
@@ -62,6 +60,7 @@ const Footer = () => {
   const isPollsEnabled = useAppSelector(
     (state) => !!state.session.currentRoom.metadata?.roomFeatures?.pollsFeatures?.isActive,
   );
+  const unreadChatCount = useAppSelector((state) => state.bottomIconsActivity.totalUnreadChatMsgs);
 
   // forwards lock-settings changes to the native host (hybrid mode only)
   useHybridLockForwarder();
@@ -70,6 +69,9 @@ const Footer = () => {
     return null;
   }
 
+  const micOff = !isMicActive || isMicMuted;
+  const webcamOff = !isWebcamActive || isWebcamMuted;
+
   const renderItem = (key: ToolbarItemKey) => {
     switch (key) {
       case 'mic':
@@ -77,9 +79,14 @@ const Footer = () => {
           <ToolbarButton
             key={key}
             toolbarKey={key}
-            label={t('productRoom.toolbar.mic')}
-            active={isMicActive && !isMicMuted}
-            danger={isMicActive && isMicMuted}
+            label={
+              !isMicActive
+                ? t('productRoom.toolbar.micStart', '开启音频')
+                : isMicMuted
+                  ? t('productRoom.toolbar.micUnmute', '取消静音')
+                  : t('productRoom.toolbar.micMute', '静音')
+            }
+            danger={micOff}
           >
             <MicrophoneIcon />
           </ToolbarButton>
@@ -89,8 +96,12 @@ const Footer = () => {
           <ToolbarButton
             key={key}
             toolbarKey={key}
-            label={t('productRoom.toolbar.webcam')}
-            active={isWebcamActive && !isWebcamMuted}
+            label={
+              webcamOff
+                ? t('productRoom.toolbar.webcamStart', '开启视频')
+                : t('productRoom.toolbar.webcamStop', '关闭视频')
+            }
+            danger={webcamOff}
           >
             <WebcamIcon />
           </ToolbarButton>
@@ -115,9 +126,19 @@ const Footer = () => {
             toolbarKey={key}
             label={t('productRoom.toolbar.participants', { total: participantsTotal })}
             active={activeRightPanel === 'PARTICIPANTS'}
-          >
-            <ParticipantIcon />
-          </ToolbarButton>
+            onClick={() => dispatch(setActiveSidePanel('PARTICIPANTS'))}
+            className="participants"
+            icon={
+              <>
+                <Users width={18} height={18} aria-hidden="true" />
+                {activeRightPanel !== 'PARTICIPANTS' && (
+                  <span className="unseen-message-count absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-suite-primary px-1 text-[10px] leading-none text-white">
+                    {participantsTotal}
+                  </span>
+                )}
+              </>
+            }
+          />
         );
       case 'chat':
         return (
@@ -126,9 +147,19 @@ const Footer = () => {
             toolbarKey={key}
             label={t('productRoom.toolbar.chat')}
             active={activeLeftPanel === 'CHAT'}
-          >
-            <ChatIcon />
-          </ToolbarButton>
+            onClick={() => dispatch(setActiveSidePanel('CHAT'))}
+            className="message"
+            icon={
+              <>
+                <MessageCircle width={18} height={18} aria-hidden="true" />
+                {activeLeftPanel !== 'CHAT' && unreadChatCount > 0 && (
+                  <span className="absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-suite-danger px-1 text-[10px] leading-none text-white">
+                    {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                  </span>
+                )}
+              </>
+            }
+          />
         );
       case 'layout':
         return <LayoutMenu key={key} />;
@@ -139,6 +170,11 @@ const Footer = () => {
             toolbarKey={key}
             label={t('productRoom.toolbar.whiteboard')}
             active={isWhiteboardActive}
+            className={
+              isWhiteboardActive
+                ? 'text-suite-speaker dark:text-suite-speaker-dark'
+                : 'text-suite-speaker hover:bg-sky-50 dark:text-suite-speaker-dark dark:hover:bg-sky-950/30'
+            }
           >
             <WhiteboardIcon />
           </ToolbarButton>
@@ -150,7 +186,7 @@ const Footer = () => {
               key={key}
               toolbarKey={key}
               label={t('productRoom.toolbar.polls')}
-              icon={<PollsIconSVG classes="h-5 w-auto" />}
+              icon={<ClipboardCheck width={18} height={18} aria-hidden="true" />}
               active={activeRightPanel === 'POLLS'}
               onClick={() => dispatch(setActiveSidePanel('POLLS'))}
             />
@@ -170,7 +206,16 @@ const Footer = () => {
         return <MeetingMinutesButton key={key} />;
       case 'leave':
         return (
-          <ToolbarButton key={key} toolbarKey={key} label={t('productRoom.toolbar.leave')} danger>
+          <ToolbarButton
+            key={key}
+            toolbarKey={key}
+            label={
+              isAdmin
+                ? t('productRoom.toolbar.endMeeting', '结束会议')
+                : t('productRoom.toolbar.leave')
+            }
+            danger
+          >
             <EndMeetingButton />
           </ToolbarButton>
         );
@@ -183,11 +228,11 @@ const Footer = () => {
     <footer
       id="main-footer"
       aria-label={t('footer.aria-label').toString()}
-      className={`px-1 md:px-3 flex items-center justify-center bg-white dark:border-Gray-800 dark:bg-dark-primary ${APP_LAYOUT_CLASSES.footerHeight} border-t border-Gray-200 relative z-[100]`}
+      className={`relative z-[100] flex items-center justify-center border-t border-suite-border bg-suite-surface px-1 md:px-3 dark:border-suite-border-dark dark:bg-suite-surface-dark ${APP_LAYOUT_CLASSES.footerHeight}`}
     >
-      <div className="footer-inner flex w-full max-w-full items-center justify-start gap-0.5 overflow-x-auto md:justify-center md:gap-1.5">
+      <div className="footer-inner flex w-full max-w-full items-center justify-start gap-0.5 overflow-x-auto md:justify-center md:gap-1">
         {visibleItems.map(renderItem)}
-        <div className="mx-1 hidden h-9 w-px shrink-0 bg-Gray-200 dark:bg-Gray-700 md:block" />
+        <div className="mx-1 hidden h-9 w-px shrink-0 bg-suite-border md:block dark:bg-suite-border-dark" />
         <ToolbarButton label={t('footer.icons.menu')} className="hidden md:flex" toolbarKey="more">
           <MenusIcon isAdmin={isAdmin} />
         </ToolbarButton>

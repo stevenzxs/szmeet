@@ -1,19 +1,66 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Copy, Dots, Plus, Trash, Video } from '@ricons/tabler';
 import { apiRequest, PortalUser } from '../api';
+import AdminViewToggle from '../components/AdminViewToggle';
 import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleMeetingDialog';
-import { buildMeetingLink, formatFullDateTime } from '../scheduleUtils';
-import { ErrorBanner, PrimaryButton } from '../ui';
+import AdminDataCard from '../components/admin/AdminDataCard';
+import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
+import AdminPagination from '../components/admin/AdminPagination';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu';
+import { Input } from '../../components/ui/input';
+import { cn } from '../../lib/utils';
+import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
+import { buildMeetingLink } from '../scheduleUtils';
+import { ErrorBanner } from '../ui';
+
+type StatusFilter = 'all' | 'upcoming' | 'ended';
+
+function formatScheduleRange(start: string, end: string): string {
+  const s = new Date(start);
+  const e = new Date(end);
+  if (Number.isNaN(s.getTime())) return '-';
+  const hm = (d: Date) =>
+    `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return `${s.getMonth() + 1}月${s.getDate()}日 ${hm(s)} - ${hm(e)}`;
+}
+
+function formatRoomId(roomId: string): string {
+  return roomId.replace(/(\d{3})(?=\d)/g, '$1 ');
+}
 
 const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
   const [meetings, setMeetings] = useState<ScheduledMeeting[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [keyword, setKeyword] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [applied, setApplied] = useState<{ keyword: string; status: StatusFilter }>({
+    keyword: '',
+    status: 'all',
+  });
   const [showSchedule, setShowSchedule] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ScheduledMeeting | null>(null);
+  const { view, setView } = useAdminViewPreference('scheduled');
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await apiRequest<{ meetings: ScheduledMeeting[] }>(
         '/api/v1/admin/meetings/scheduled',
@@ -31,12 +78,25 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
     void load();
   }, [load]);
 
+  const filtered = useMemo(() => {
+    const kw = applied.keyword.trim().toLowerCase();
+    return meetings.filter((m) => {
+      const matchKw = !kw || m.title.toLowerCase().includes(kw) || m.room_id.includes(kw);
+      const matchStatus =
+        applied.status === 'all' ||
+        (applied.status === 'upcoming' && m.status !== 'ended' && m.status !== 'cancelled') ||
+        (applied.status === 'ended' && (m.status === 'ended' || m.status === 'cancelled'));
+      return matchKw && matchStatus;
+    });
+  }, [meetings, applied]);
+
   const enter = async (m: ScheduledMeeting) => {
     try {
+      const hostKey = sessionStorage.getItem(`pnm_host_key_${m.room_id}`) || undefined;
       const res = await apiRequest<{ token: string }>('/api/v1/meetings/join', {
         method: 'POST',
         auth: true,
-        body: { room_id: m.room_id },
+        body: { room_id: m.room_id, ...(hostKey ? { host_key: hostKey } : {}) },
       });
       window.location.href = `/?access_token=${encodeURIComponent(res.token)}`;
     } catch (err) {
@@ -66,84 +126,188 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
     }
   };
 
+  const statusBadge = (m: ScheduledMeeting) => {
+    if (m.status === 'active') return <Badge variant="success">进行中</Badge>;
+    if (m.status === 'ended' || m.status === 'cancelled')
+      return <Badge variant="secondary">已结束</Badge>;
+    return <Badge>即将开始</Badge>;
+  };
+
+  const renderActions = (m: ScheduledMeeting) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="secondary" onClick={() => copyLink(m)}>
+        <Copy width={15} height={15} aria-hidden="true" />
+        复制链接
+      </Button>
+      <Button onClick={() => enter(m)}>
+        <Video width={15} height={15} aria-hidden="true" />
+        进入会议
+      </Button>
+      <Button variant="dangerGhost" onClick={() => setDeleteTarget(m)}>
+        <Trash width={15} height={15} aria-hidden="true" />
+        取消
+      </Button>
+    </div>
+  );
+
   return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-2">
-          <ErrorBanner message={error} />
-          {notice && <p className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
-        </div>
-        <PrimaryButton type="button" onClick={() => setShowSchedule(true)}>
-          ＋ 预定新会议
-        </PrimaryButton>
-      </div>
-      {loading ? (
-        <p className="py-10 text-center text-sm text-slate-400">加载中…</p>
-      ) : meetings.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 py-16 text-center text-sm text-slate-400 dark:border-slate-800">
-          暂无预定会议
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {meetings.map((m) => (
-            <div
-              key={m.id}
-              className="flex min-w-0 flex-col items-stretch gap-4 rounded-xl border border-slate-100 bg-white p-4 dark:border-slate-800 dark:bg-[#22262E] sm:flex-row sm:items-center sm:gap-5 sm:p-5"
+    <div className="flex flex-col gap-[18px]">
+      <AdminFilterBar
+        searchLabel="搜索会议预定"
+        onSearch={() => setApplied({ keyword, status: statusFilter })}
+        onReset={() => {
+          setKeyword('');
+          setStatusFilter('all');
+          setApplied({ keyword: '', status: 'all' });
+        }}
+      >
+        <label htmlFor="scheduled-kw" className={filterLabelCls}>
+          主题
+        </label>
+        <Input
+          id="scheduled-kw"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          placeholder="会议主题或会议号"
+          className={cn(filterInputCls, 'max-sm:w-full sm:w-55')}
+        />
+        <span className={filterLabelCls}>状态</span>
+        <div className="flex items-center gap-2">
+          {(
+            [
+              ['all', '全部'],
+              ['upcoming', '即将开始'],
+              ['ended', '已结束'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setStatusFilter(value)}
+              className={cn(
+                'flex h-6 cursor-pointer items-center rounded-xl px-[9px] text-xs font-medium transition-colors',
+                statusFilter === value
+                  ? 'bg-suite-primary-soft text-suite-primary dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark'
+                  : 'bg-suite-subtle text-suite-muted dark:bg-suite-subtle-dark dark:text-suite-muted-dark',
+              )}
             >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="break-words text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {m.title}
-                  </h3>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs ${m.status === 'active' ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'}`}
-                  >
-                    {m.status === 'active' ? '进行中' : '即将开始'}
-                  </span>
+              {label}
+            </button>
+          ))}
+        </div>
+      </AdminFilterBar>
+
+      <ErrorBanner message={error} />
+      {notice && (
+        <p role="status" className="text-xs text-suite-success dark:text-suite-success-dark">
+          {notice}
+        </p>
+      )}
+
+      <AdminDataCard
+        action={
+          <Button onClick={() => setShowSchedule(true)}>
+            <Plus width={15} height={15} aria-hidden="true" />
+            预定新会议
+          </Button>
+        }
+        toolbar={<AdminViewToggle value={view} onChange={setView} label="会议预定显示方式" />}
+        footer={<AdminPagination total={filtered.length} page={1} pageSize={10} />}
+      >
+        {loading ? (
+          <p className="py-10 text-center text-xs text-suite-muted dark:text-suite-muted-dark">
+            加载中…
+          </p>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-[10px] border border-dashed border-suite-border py-16 text-center text-xs text-suite-muted dark:border-suite-border-dark dark:text-suite-muted-dark">
+            暂无预定会议
+          </div>
+        ) : view === 'table' ? (
+          <div className="flex flex-col gap-3">
+            {filtered.map((m) => (
+              <article
+                key={m.id}
+                data-meeting-card
+                className="flex min-w-0 flex-col gap-3 rounded-[10px] border border-suite-border bg-suite-surface p-[18px] dark:border-suite-border-dark dark:bg-suite-surface-dark"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-sm text-suite-text dark:text-suite-text-dark">{m.title}</h2>
+                    {statusBadge(m)}
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" aria-label={`${m.title} 更多操作`}>
+                        <Dots width={18} height={18} aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => copyLink(m)}>复制链接</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => enter(m)}>进入会议</DropdownMenuItem>
+                      <DropdownMenuItem destructive onClick={() => setDeleteTarget(m)}>
+                        取消预定
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                  会议链接：
+                <div className="flex flex-wrap items-center gap-3">
+                  <Badge
+                    variant="secondary"
+                    className="font-normal text-suite-text dark:text-suite-text-dark"
+                  >
+                    日程　{formatScheduleRange(m.start_time, m.end_time)}
+                  </Badge>
+                  <Badge
+                    variant="secondary"
+                    className="font-normal text-suite-text dark:text-suite-text-dark"
+                  >
+                    会议号　{formatRoomId(m.room_id)}
+                  </Badge>
+                  <Badge
+                    variant="secondary"
+                    className="font-normal text-suite-text dark:text-suite-text-dark"
+                  >
+                    主持人　{m.host_username}
+                  </Badge>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={() => copyLink(m)}
-                    className="break-all text-left text-[#1478F0] hover:underline dark:text-[#3B8DFF]"
+                    className="min-w-0 break-all text-left text-xs text-suite-muted hover:text-suite-primary dark:text-suite-muted-dark dark:hover:text-suite-primary-dark"
                   >
                     {m.meeting_link || buildMeetingLink(window.location.origin, m.room_id)}
                   </button>
+                  {renderActions(m)}
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((m) => (
+              <article
+                key={m.id}
+                className="flex min-w-0 flex-col gap-3 rounded-[10px] border border-suite-border bg-suite-surface p-4 dark:border-suite-border-dark dark:bg-suite-surface-dark"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="break-words text-sm text-suite-text dark:text-suite-text-dark">
+                    {m.title}
+                  </h2>
+                  {statusBadge(m)}
+                </div>
+                <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                  {formatScheduleRange(m.start_time, m.end_time)} · 会议号 {formatRoomId(m.room_id)}
                 </p>
-                <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                  会议时间：{formatFullDateTime(m.start_time)} - {formatFullDateTime(m.end_time)}
-                  <span>会议号：{m.room_id}</span>
-                  <span>主持人：{m.host_username}</span>
+                <p className="break-all text-xs text-suite-muted dark:text-suite-muted-dark">
+                  {m.meeting_link || buildMeetingLink(window.location.origin, m.room_id)}
                 </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => copyLink(m)}
-                  className="h-9 rounded-lg border border-slate-200 px-3.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  复制链接
-                </button>
-                <button
-                  type="button"
-                  onClick={() => enter(m)}
-                  className="h-9 rounded-lg bg-[#E5F0FF] px-4 text-xs font-semibold text-[#1478F0] hover:bg-[#d6e7ff] dark:bg-[#253B56] dark:text-[#3B8DFF]"
-                >
-                  进入
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(m)}
-                  className="h-9 rounded-lg border border-slate-200 px-3.5 text-xs font-medium text-red-500 hover:bg-red-50 dark:border-slate-700 dark:hover:bg-red-950/30"
-                >
-                  删除
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                {renderActions(m)}
+              </article>
+            ))}
+          </div>
+        )}
+      </AdminDataCard>
 
       {showSchedule && (
         <ScheduleMeetingDialog
@@ -152,37 +316,26 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
           onScheduled={() => void load()}
         />
       )}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 dark:bg-[#22262E]">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">删除会议预定</h2>
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              确定要删除“{deleteTarget.title}”的预定吗？进行中的会议将同时结束。
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-sm dark:border-slate-700 dark:text-slate-200"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={remove}
-                className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white"
-              >
-                确认删除
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-lg">删除会议预定</DialogTitle>
+            <DialogDescription>
+              确定要删除“{deleteTarget?.title}”的预定吗？进行中的会议将同时结束。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+              取消
+            </Button>
+            <Button variant="destructive" onClick={remove}>
+              确认删除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 };
 

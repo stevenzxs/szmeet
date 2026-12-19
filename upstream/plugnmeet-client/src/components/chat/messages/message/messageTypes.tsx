@@ -5,7 +5,6 @@ import { formatDate, getPlainTextSnippet } from '../../utils';
 import { useAppSelector } from '../../../../store';
 import { participantsSelector } from '../../../../store/slices/participantSlice';
 import { selectMessageById } from '../../../../store/slices/chatMessagesSlice';
-import Avatar from './avatar';
 import DeferredMessageActions from './deferredMessageActions';
 import { AiIconSVG } from '../../../../assets/Icons/AiIconSVG';
 import { NotifyIconSVG } from '../../../../assets/Icons/NotifyIconSVG';
@@ -149,11 +148,11 @@ export const MyMessage = memo(
     const { t } = useTranslation();
     const isDeleted = !!body.meta?.isDeleted;
     return (
-      <div className="content me w-[calc(100%-36px)] 3xl:w-[calc(100%-48px)] ms-auto relative">
-        <div className="name min-h-5 flex items-center text-xs 3xl:text-sm text-Gray-800 dark:text-white font-medium pb-1.5 capitalize justify-between">
+      <div className="content me ms-auto relative w-full">
+        <div className="name flex min-h-5 items-center justify-between pb-1.5 text-xs font-medium text-suite-primary capitalize dark:text-suite-primary-dark">
           <p>{t('right-panel.you')}</p>
           <div className="flex items-center gap-1">
-            <p className="time text-xs text-Gray-600 dark:text-dark-text">
+            <p className="time text-xs text-suite-muted dark:text-suite-muted-dark">
               {formatDate(body.sentAt)}
               <EditedMark editedAt={body.meta?.editedAt} />
             </p>
@@ -168,10 +167,8 @@ export const MyMessage = memo(
         </div>
         <div
           dir="auto"
-          className={`message-content py-2 px-2.5 border border-Gray-200 dark:border-Gray-700 rounded-lg overflow-hidden rounded-ee-none text-sm text-Gray-950 dark:text-white break-words${
-            markdown
-              ? ' markdown-content bg-[#00A1F2]/10 dark:bg-[#00A1F2]/15 border-[#00A1F2]/40'
-              : ''
+          className={`message-content overflow-hidden rounded-lg border-0 bg-suite-primary-soft p-3 text-xs leading-[18px] break-words text-suite-text dark:bg-suite-primary-soft-dark dark:text-suite-text-dark${
+            markdown ? ' markdown-content' : ''
           }`}
         >
           {!isDeleted && body.meta?.replyToId && (
@@ -214,15 +211,14 @@ export const OtherUserMessage = memo(
 
     return (
       <>
-        <Avatar userId={body.fromUserId} name={body.fromName} />
-        <div className="content w-[calc(100%-36px)] 3xl:w-[calc(100%-48px)] flex-1 relative">
-          <div className="name min-h-5 flex items-center text-sm text-Gray-800 dark:text-white font-medium pb-1.5 capitalize justify-between">
+        <div className="content relative w-full flex-1">
+          <div className="name flex min-h-5 items-center justify-between pb-1.5 text-xs font-medium text-suite-speaker capitalize dark:text-suite-speaker-dark">
             <p>
               {displayName}
-              {!participantName && <span className="text-[10px] pl-1">(offline)</span>}
+              {!participantName && <span className="pl-1 text-xs">(offline)</span>}
             </p>
             <div className="flex items-center gap-1">
-              <p className="time text-xs text-Gray-600">
+              <p className="time text-xs text-suite-muted dark:text-suite-muted-dark">
                 {formatDate(body.sentAt)}
                 <EditedMark editedAt={body.meta?.editedAt} />
               </p>
@@ -237,7 +233,7 @@ export const OtherUserMessage = memo(
           </div>
           <div
             dir="auto"
-            className="message-content py-2 px-2.5 border border-Gray-200 dark:border-Gray-700 rounded-lg overflow-hidden text-sm text-Gray-950 dark:text-white break-words rounded-ss-none bg-Gray-50 dark:bg-Gray-800"
+            className="message-content overflow-hidden rounded-lg border-0 bg-suite-subtle p-3 text-xs leading-[18px] break-words text-suite-text dark:bg-suite-subtle-dark dark:text-suite-text-dark"
           >
             {!isDeleted && body.meta?.replyToId && (
               <ReplyQuote

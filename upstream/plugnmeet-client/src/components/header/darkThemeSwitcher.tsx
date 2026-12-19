@@ -1,10 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { Moon, Sun } from '@ricons/tabler';
 
 import { useAppDispatch, useAppSelector } from '../../store';
 import { updateTheme } from '../../store/slices/roomSettingsSlice';
-import { SunIcon } from '../../assets/Icons/SunIcon';
-import { MoonIcon } from '../../assets/Icons/MoonIcon';
 import { getConfigValue } from '../../helpers/utils';
 
 const DarkThemeSwitcher = () => {
@@ -14,43 +13,29 @@ const DarkThemeSwitcher = () => {
 
   const disableDarkMode = getConfigValue<boolean>('disableDarkMode', false, '');
   if (disableDarkMode) {
-    updateTheme('light');
+    if (theme !== 'light') updateTheme('light');
     return null;
   }
 
+  const isDark = theme === 'dark';
   const toggleDarkMode = () => {
-    dispatch(updateTheme(theme === 'light' ? 'dark' : 'light'));
+    dispatch(updateTheme(isDark ? 'light' : 'dark'));
   };
 
   return (
     <button
+      type="button"
       onClick={toggleDarkMode}
-      className="flex items-center shrink-0 h-8 w-8 md:w-auto justify-center focus-ring"
+      className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-xs whitespace-nowrap text-suite-muted transition-colors hover:bg-suite-subtle hover:text-suite-text focus-ring dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark"
       aria-label={t('header.menus.toggle-theme').toString()}
+      title={isDark ? '切换为浅色主题' : '切换为深色主题'}
     >
-      <div className="bg-Gray-200 dark:bg-Gray-700 p-0.5 3xl:p-1 rounded-[14px] overflow-hidden hidden md:flex items-center cursor-pointer transition-all duration-300">
-        <div
-          className={`item w-7 md:w-8 3xl:w-9 h-7 md:h-8 3xl:h-9 rounded-xl transition-all duration-300 flex items-center justify-center text-[#005580] dark:text-white dark:opacity-30 ${theme === 'light' ? 'bg-white dark:bg-Gray-950' : ''}`}
-        >
-          <SunIcon />
-        </div>
-        <div
-          className={`item w-7 md:w-8 3xl:w-9 h-7 md:h-8 3xl:h-9 rounded-xl transition-all duration-300 flex items-center justify-center text-[#005580] dark:text-white ${theme === 'dark' ? 'bg-white dark:bg-Gray-950' : ''}`}
-        >
-          <MoonIcon />
-        </div>
-      </div>
-      <div className="mobile flex md:hidden cursor-pointer items-center justify-center">
-        {theme === 'dark' ? (
-          <div className="moon w-8 h-8 rounded-full flex items-center justify-center">
-            <i className="pnm-moon w-4 h-4 text-primaryColor dark:text-white" />
-          </div>
-        ) : (
-          <div className="sun w-8 h-8 rounded-full flex items-center justify-center">
-            <i className="pnm-sun w-4 h-4 text-primaryColor dark:text-white" />
-          </div>
-        )}
-      </div>
+      {isDark ? (
+        <Sun width={16} height={16} aria-hidden="true" />
+      ) : (
+        <Moon width={16} height={16} aria-hidden="true" />
+      )}
+      <span className="hidden lg:inline">{isDark ? '浅色' : '深色'}</span>
     </button>
   );
 };

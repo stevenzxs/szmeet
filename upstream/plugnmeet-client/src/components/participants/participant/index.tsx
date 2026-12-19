@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
 import clsx from 'clsx';
+import { useTranslation } from 'react-i18next';
 
 import Avatar from './avatar';
 import ParticipantName from './name';
@@ -15,7 +16,8 @@ import ConnectionQualityIcon from './icons/connectionQuality';
 
 import { ICurrentUser } from '../../../store/slices/interfaces/session';
 import { IVisibleParticipantInfo } from '../../../store/slices/interfaces/participant';
-import { store } from '../../../store';
+import { store, useAppSelector } from '../../../store';
+import { participantsSelector } from '../../../store/slices/participantSlice';
 
 interface IParticipantComponentProps {
   participant: IVisibleParticipantInfo;
@@ -32,6 +34,11 @@ const ParticipantComponent = ({
   isHighlighted,
   openRemoveParticipantAlert,
 }: IParticipantComponentProps) => {
+  const { t } = useTranslation();
+  const isRaisedHand = useAppSelector(
+    (state) =>
+      participantsSelector.selectById(state, participant.userId)?.metadata.raisedHand?.isRaised,
+  );
   const onOpenRemoveParticipantAlert = (user_id: string, type: string) => {
     if (user_id === participant.userId) {
       openRemoveParticipantAlert(participant.name, user_id, type);
@@ -39,22 +46,40 @@ const ParticipantComponent = ({
   };
   const currentUserIsAdmin = !!store.getState().session.currentUser?.metadata?.isAdmin;
 
+  const roleLabel = isRaisedHand
+    ? t('productRoom.participants.raisedHand', '已举手')
+    : participant.isAdmin
+      ? t('productRoom.participants.host', '主持人')
+      : t('productRoom.participants.member', '普通成员');
+
   return (
     <div
       className={clsx(
-        'flex items-center justify-between relative w-full gap-2 rounded-lg px-1 -mx-1 transition-colors duration-200',
-        isHighlighted && 'bg-Green-100 dark:bg-Green-900',
+        'relative flex h-16 w-full items-center justify-between gap-2.5 rounded-lg bg-suite-subtle px-2.5 transition-colors duration-200 dark:bg-suite-subtle-dark',
+        isHighlighted && 'ring-2 ring-emerald-500',
       )}
     >
-      <div className="left flex items-center gap-1.5 3xl:gap-[10px]">
+      <div className="left flex min-w-0 flex-1 items-center gap-2.5">
         <Avatar participant={participant} />
-        <ParticipantName
-          name={participant.name}
-          isCurrentUser={currentUser?.userId === participant.userId}
-        />
+        <div className="flex min-w-0 flex-col gap-1">
+          <ParticipantName
+            name={participant.name}
+            isCurrentUser={currentUser?.userId === participant.userId}
+          />
+          <span
+            className={clsx(
+              'truncate text-xs leading-tight',
+              isRaisedHand
+                ? 'text-amber-800 dark:text-suite-warning-dark'
+                : 'text-suite-muted dark:text-suite-muted-dark',
+            )}
+          >
+            {roleLabel}
+          </span>
+        </div>
       </div>
-      <div className="right flex-auto flex items-center justify-end ms-2">
-        <div className="icon-group flex items-center justify-center gap-1">
+      <div className="right flex shrink-0 items-center justify-end">
+        <div className="icon-group flex items-center justify-center gap-1 text-suite-muted dark:text-suite-muted-dark [&_svg]:!h-[15px] [&_svg]:!w-[15px]">
           <ConnectionQualityIcon userId={participant.userId} />
           <RaiseHandIcon userId={participant.userId} />
           <VisibilityIcon userId={participant.userId} />

@@ -30,15 +30,34 @@ export class ApiError extends Error {
 const SESSION_KEY = 'pnm_session';
 
 export function getSessionToken(): string | null {
-  return window.sessionStorage.getItem(SESSION_KEY);
+  try {
+    return window.sessionStorage.getItem(SESSION_KEY) ?? window.localStorage.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
 }
 
-export function setSessionToken(token: string): void {
-  window.sessionStorage.setItem(SESSION_KEY, token);
+export function setSessionToken(token: string, remember = true): void {
+  try {
+    if (remember) {
+      window.localStorage.setItem(SESSION_KEY, token);
+      window.sessionStorage.removeItem(SESSION_KEY);
+    } else {
+      window.sessionStorage.setItem(SESSION_KEY, token);
+      window.localStorage.removeItem(SESSION_KEY);
+    }
+  } catch {
+    // Storage may be unavailable (private mode); in-memory navigation still works for this load.
+  }
 }
 
 export function clearSessionToken(): void {
-  window.sessionStorage.removeItem(SESSION_KEY);
+  try {
+    window.sessionStorage.removeItem(SESSION_KEY);
+    window.localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Ignore storage errors during logout.
+  }
 }
 
 function serverBase(): string {

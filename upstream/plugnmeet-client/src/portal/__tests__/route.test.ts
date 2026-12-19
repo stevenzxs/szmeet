@@ -17,6 +17,8 @@ describe('getPortalRoute', () => {
     expect(getPortalRoute('#/manager')).toEqual({ route: '/manager', isRoot: false });
     expect(getPortalRoute('#/admin/users')).toEqual({ route: '/manager', isRoot: false });
     expect(getPortalRoute('#/admin/scheduled')).toEqual({ route: '/manager', isRoot: false });
+    expect(getPortalRoute('#/admin/permissions')).toEqual({ route: '/manager', isRoot: false });
+    expect(getPortalRoute('#/admin/menus')).toEqual({ route: '/manager', isRoot: false });
     expect(getPortalRoute('#/admin/history')).toEqual({ route: '/manager', isRoot: false });
   });
 
@@ -33,12 +35,16 @@ describe('getManagerSection', () => {
     expect(getManagerSection('#/manager')).toBe('users');
     expect(getManagerSection('#/manager?section=users')).toBe('users');
     expect(getManagerSection('#/manager?section=scheduled')).toBe('scheduled');
+    expect(getManagerSection('#/manager?section=permissions')).toBe('permissions');
+    expect(getManagerSection('#/manager?section=menus')).toBe('menus');
     expect(getManagerSection('#/manager?section=history')).toBe('history');
   });
 
   it('maps legacy admin routes and defaults invalid sections to users', () => {
     expect(getManagerSection('#/admin/users')).toBe('users');
     expect(getManagerSection('#/admin/scheduled')).toBe('scheduled');
+    expect(getManagerSection('#/admin/permissions')).toBe('permissions');
+    expect(getManagerSection('#/admin/menus')).toBe('menus');
     expect(getManagerSection('#/admin/history')).toBe('history');
     expect(getManagerSection('#/manager?section=unknown')).toBe('users');
   });
@@ -54,7 +60,7 @@ describe('admin manager shell contract', () => {
     expect(adminLayout).toContain('onSectionChange');
     expect(adminLayout).toContain('type="button"');
     expect(adminLayout).not.toContain("href: '#/admin/");
-    expect(adminLayout).toContain("aria-current={active === item.key ? 'page' : undefined}");
+    expect(adminLayout).toContain("aria-current={isActive ? 'page' : undefined}");
   });
 
   it('keeps the shell around the selected section content', () => {
