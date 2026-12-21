@@ -9,7 +9,8 @@ export function getPortalRoute(hash: string): { route: string; isRoot: boolean }
     route.startsWith('/admin/scheduled') ||
     route.startsWith('/admin/permissions') ||
     route.startsWith('/admin/menus') ||
-    route.startsWith('/admin/history')
+    route.startsWith('/admin/history') ||
+    route.startsWith('/admin/settings')
   ) {
     return { route: '/manager', isRoot: false };
   }
@@ -20,7 +21,7 @@ export function getHomeTab(hash: string): 'scheduled' | 'history' {
   return hash.includes('tab=history') ? 'history' : 'scheduled';
 }
 
-export type ManagerSection = 'users' | 'scheduled' | 'permissions' | 'menus' | 'history';
+export type ManagerSection = 'users' | 'scheduled' | 'permissions' | 'menus' | 'history' | 'settings';
 
 export const MANAGER_SECTIONS: readonly ManagerSection[] = [
   'users',
@@ -28,6 +29,7 @@ export const MANAGER_SECTIONS: readonly ManagerSection[] = [
   'permissions',
   'menus',
   'history',
+  'settings',
 ];
 
 export function getManagerSection(hash: string): ManagerSection {
@@ -36,6 +38,7 @@ export function getManagerSection(hash: string): ManagerSection {
   if (route.startsWith('/admin/permissions')) return 'permissions';
   if (route.startsWith('/admin/menus')) return 'menus';
   if (route.startsWith('/admin/history')) return 'history';
+  if (route.startsWith('/admin/settings')) return 'settings';
   const query = route.includes('?') ? route.slice(route.indexOf('?') + 1) : '';
   const section = new URLSearchParams(query).get('section');
   return MANAGER_SECTIONS.includes(section as ManagerSection)

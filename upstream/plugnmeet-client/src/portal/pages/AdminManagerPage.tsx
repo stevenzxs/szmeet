@@ -8,6 +8,7 @@ import AdminScheduledPage from './AdminScheduledPage';
 import AdminPermissionsPage from './AdminPermissionsPage';
 import AdminMenusPage from './AdminMenusPage';
 import AdminHistoryPage from './AdminHistoryPage';
+import AdminSystemSettingsPage from './AdminSystemSettingsPage';
 import type { ManagerSection } from '../route';
 
 const sectionContent: Record<ManagerSection, { title: string; subtitle: string }> = {
@@ -19,6 +20,7 @@ const sectionContent: Record<ManagerSection, { title: string; subtitle: string }
     title: '会议历史',
     subtitle: '查看系统内已结束会议；仅开启并完成录制的会议支持下载录制文件',
   },
+  settings: { title: '系统设置', subtitle: '管理外观、邮箱 SMTP 与会议纪要服务' },
 };
 
 const AdminManagerPage: React.FC<{ initialSection: ManagerSection }> = ({ initialSection }) => {
@@ -95,6 +97,7 @@ const AdminManagerPage: React.FC<{ initialSection: ManagerSection }> = ({ initia
           {section === 'permissions' && <AdminPermissionsPage />}
           {section === 'menus' && <AdminMenusPage />}
           {section === 'history' && <AdminHistoryPage />}
+          {section === 'settings' && <AdminSystemSettingsPage />}
         </AdminLayout>
       )}
     </div>

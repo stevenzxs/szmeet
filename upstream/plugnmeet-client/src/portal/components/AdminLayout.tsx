@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CalendarEvent, History, LayoutSidebar, Logout, ShieldCheck, Users } from '@ricons/tabler';
+import { CalendarEvent, History, LayoutSidebar, Logout, Settings, ShieldCheck, Users } from '@ricons/tabler';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,
@@ -30,6 +30,7 @@ const navItems = [
   { key: 'permissions', label: '权限管理', icon: ShieldCheck },
   { key: 'menus', label: '菜单管理', icon: LayoutSidebar },
   { key: 'history', label: '会议历史', icon: History },
+  { key: 'settings', label: '系统管理', icon: Settings },
 ] as const;
 
 const AdminLayout: React.FC<AdminLayoutProps> = ({
