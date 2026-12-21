@@ -570,107 +570,239 @@ const AdminSystemSettingsPage: React.FC = () => {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {/* Bailian Provider */}
-            <button
-              type="button"
-              onClick={() => {
-                if (settings.meetingNotes.provider !== 'bailian') {
-                  void switchProvider('bailian');
-                }
-              }}
-              disabled={fieldLoading['notes.provider']}
-              className={cn(
-                'relative flex flex-col gap-2 rounded-lg border p-3 text-left transition-colors',
-                settings.meetingNotes.provider === 'bailian'
-                  ? 'border-suite-primary bg-suite-subtle dark:border-suite-primary-dark dark:bg-suite-subtle-dark'
-                  : 'border-suite-border bg-suite-surface hover:border-suite-border-hover dark:border-suite-border-dark dark:bg-suite-surface-dark',
-              )}
-            >
-              <div className="flex items-center gap-2">
-                <CircleDot
-                  width={14}
-                  height={14}
-                  className={cn(
-                    settings.meetingNotes.provider === 'bailian'
-                      ? 'text-suite-primary dark:text-suite-primary-dark'
-                      : 'text-suite-muted dark:text-suite-muted-dark',
-                  )}
-                />
-                <span className="text-sm font-bold text-suite-text dark:text-suite-text-dark">
-                  阿里百炼
-                </span>
-                {settings.meetingNotes.provider === 'bailian' && (
-                  <span className="ml-auto rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900/30 dark:text-green-400">
-                    当前方案
-                  </span>
-                )}
-              </div>
-            </button>
-
-            {/* Management Platform Provider */}
-            <button
-              type="button"
-              onClick={() => {
-                if (settings.meetingNotes.provider !== 'management-platform') {
-                  void switchProvider('management-platform');
-                }
-              }}
-              disabled={fieldLoading['notes.provider']}
-              className={cn(
-                'relative flex flex-col gap-2 rounded-lg border p-3 text-left transition-colors',
-                settings.meetingNotes.provider === 'management-platform'
-                  ? 'border-suite-primary bg-suite-subtle dark:border-suite-primary-dark dark:bg-suite-subtle-dark'
-                  : 'border-suite-border bg-suite-surface hover:border-suite-border-hover dark:border-suite-border-dark dark:bg-suite-surface-dark',
-              )}
-            >
-              <div className="flex items-center gap-2">
-                <CircleDot
-                  width={14}
-                  height={14}
-                  className={cn(
-                    settings.meetingNotes.provider === 'management-platform'
-                      ? 'text-suite-primary dark:text-suite-primary-dark'
-                      : 'text-suite-muted dark:text-suite-muted-dark',
-                  )}
-                />
-                <span className="text-sm font-bold text-suite-text dark:text-suite-text-dark">
-                  会管理平台
-                </span>
-                {settings.meetingNotes.provider === 'management-platform' && (
-                  <span className="ml-auto rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900/30 dark:text-green-400">
-                    当前方案
-                  </span>
-                )}
-              </div>
-            </button>
-          </div>
-
           {fieldErrors['notes.provider'] && (
             <p className="text-xs text-suite-danger dark:text-suite-danger-dark">
               {fieldErrors['notes.provider']}
             </p>
           )}
 
-          {/* Provider-specific configuration fields - simplified for now */}
-          <div className="space-y-3 rounded-lg border border-suite-border bg-suite-subtle p-3 dark:border-suite-border-dark dark:bg-suite-subtle-dark">
-            <div className="space-y-2">
-              <Label htmlFor="notes-prompt" className="text-xs font-medium">
-                全局提示词
-              </Label>
-              <Textarea
-                id="notes-prompt"
-                value={settings.meetingNotes.prompt}
-                onBlur={(e) => {
-                  if (e.target.value !== settings.meetingNotes.prompt) {
-                    void updateMeetingNotesField('prompt', e.target.value);
-                  }
-                }}
-                disabled={fieldLoading['notes.prompt']}
-                rows={3}
-                className="text-xs"
-              />
+          {/* Two-column layout for provider configurations */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {/* Bailian Configuration */}
+            <div
+              className={cn(
+                'space-y-3 rounded-lg border p-4',
+                settings.meetingNotes.provider === 'bailian'
+                  ? 'border-suite-primary dark:border-suite-primary-dark'
+                  : 'border-suite-border dark:border-suite-border-dark',
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CircleDot
+                    width={16}
+                    height={16}
+                    className={cn(
+                      settings.meetingNotes.provider === 'bailian'
+                        ? 'text-suite-primary dark:text-suite-primary-dark'
+                        : 'text-suite-muted dark:text-suite-muted-dark',
+                    )}
+                  />
+                  <h3 className="text-sm font-bold text-suite-text dark:text-suite-text-dark">
+                    阿里百炼
+                  </h3>
+                </div>
+                {settings.meetingNotes.provider === 'bailian' && (
+                  <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900/30 dark:text-green-400">
+                    当前方案
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="bailian-asr-api-key" className="text-xs font-medium">
+                    ASR API Key
+                  </Label>
+                  <Input
+                    id="bailian-asr-api-key"
+                    type="password"
+                    placeholder="已配置（仅写入，不回显）"
+                    onBlur={(e) => {
+                      if (e.target.value) {
+                        void updateMeetingNotesField('config.asrApiKey', e.target.value);
+                        e.target.value = '';
+                      }
+                    }}
+                    disabled={fieldLoading['notes.config.asrApiKey']}
+                    className="h-[34px] text-xs"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="bailian-asr-model" className="text-xs font-medium">
+                    ASR 模型
+                  </Label>
+                  <Input
+                    id="bailian-asr-model"
+                    type="text"
+                    value={settings.meetingNotes.config.asrAppKey || 'qwen-audio-3.0-asr-flash-st'}
+                    onBlur={(e) => {
+                      void updateMeetingNotesField('config.asrAppKey', e.target.value);
+                    }}
+                    disabled={fieldLoading['notes.config.asrAppKey']}
+                    className="h-[34px] text-xs"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="bailian-endpoint" className="text-xs font-medium">
+                    总结 Endpoint
+                  </Label>
+                  <Input
+                    id="bailian-endpoint"
+                    type="url"
+                    placeholder="https://dashscope.aliyuncs.com"
+                    disabled
+                    className="h-[34px] text-xs"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="bailian-workspace-id" className="text-xs font-medium">
+                    北京 Workspace ID
+                  </Label>
+                  <Input
+                    id="bailian-workspace-id"
+                    type="text"
+                    placeholder="ws-t73p4k2hmgxodfdb"
+                    disabled
+                    className="h-[34px] text-xs"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="bailian-llm-api-key" className="text-xs font-medium">
+                    总结 API Key
+                  </Label>
+                  <Input
+                    id="bailian-llm-api-key"
+                    type="password"
+                    placeholder="已配置（仅写入，不回显）"
+                    onBlur={(e) => {
+                      if (e.target.value) {
+                        void updateMeetingNotesField('config.llmApiKey', e.target.value);
+                        e.target.value = '';
+                      }
+                    }}
+                    disabled={fieldLoading['notes.config.llmApiKey']}
+                    className="h-[34px] text-xs"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="bailian-llm-model" className="text-xs font-medium">
+                    总结模型
+                  </Label>
+                  <Input
+                    id="bailian-llm-model"
+                    type="text"
+                    value={settings.meetingNotes.config.llmModelId || 'qwen3.7-flash'}
+                    onBlur={(e) => {
+                      void updateMeetingNotesField('config.llmModelId', e.target.value);
+                    }}
+                    disabled={fieldLoading['notes.config.llmModelId']}
+                    className="h-[34px] text-xs"
+                  />
+                </div>
+              </div>
             </div>
+
+            {/* Management Platform Configuration */}
+            <div
+              className={cn(
+                'space-y-3 rounded-lg border p-4',
+                settings.meetingNotes.provider === 'management-platform'
+                  ? 'border-suite-primary dark:border-suite-primary-dark'
+                  : 'border-suite-border dark:border-suite-border-dark',
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CircleDot
+                    width={16}
+                    height={16}
+                    className={cn(
+                      settings.meetingNotes.provider === 'management-platform'
+                        ? 'text-suite-primary dark:text-suite-primary-dark'
+                        : 'text-suite-muted dark:text-suite-muted-dark',
+                    )}
+                  />
+                  <h3 className="text-sm font-bold text-suite-text dark:text-suite-text-dark">
+                    会管理平台
+                  </h3>
+                </div>
+                {settings.meetingNotes.provider === 'management-platform' && (
+                  <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900/30 dark:text-green-400">
+                    当前方案
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="platform-asr-url" className="text-xs font-medium">
+                    ASR WebSocket URL
+                  </Label>
+                  <Input
+                    id="platform-asr-url"
+                    type="url"
+                    value={settings.meetingNotes.config.platformUrl || 'wss://192.168.199.157:8090/v1/asr'}
+                    onBlur={(e) => {
+                      void updateMeetingNotesField('config.platformUrl', e.target.value);
+                    }}
+                    disabled={fieldLoading['notes.config.platformUrl']}
+                    className="h-[34px] text-xs"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="platform-summary-url" className="text-xs font-medium">
+                    会议总结 URL
+                  </Label>
+                  <Input
+                    id="platform-summary-url"
+                    type="url"
+                    placeholder="http://192.168.199.157/v1/ai/summary"
+                    disabled
+                    className="h-[34px] text-xs"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="platform-minutes-url" className="text-xs font-medium">
+                    会议纪要 URL
+                  </Label>
+                  <Input
+                    id="platform-minutes-url"
+                    type="url"
+                    placeholder="http://192.168.199.157/v1/ai/minutes"
+                    disabled
+                    className="h-[34px] text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Global Prompt */}
+          <div className="space-y-2 rounded-lg border border-suite-border bg-suite-subtle p-3 dark:border-suite-border-dark dark:bg-suite-subtle-dark">
+            <Label htmlFor="notes-prompt" className="text-xs font-medium">
+              全局提示词
+            </Label>
+            <Textarea
+              id="notes-prompt"
+              value={settings.meetingNotes.prompt}
+              onBlur={(e) => {
+                if (e.target.value !== settings.meetingNotes.prompt) {
+                  void updateMeetingNotesField('prompt', e.target.value);
+                }
+              }}
+              disabled={fieldLoading['notes.prompt']}
+              rows={3}
+              className="text-xs"
+              placeholder="请生成本次会议的详细纪要，包括关键讨论点、决策和行动项。"
+            />
             <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
               配置字段将根据所选方案自动显示（待后端 API 就绪）
             </p>
