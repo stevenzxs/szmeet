@@ -116,6 +116,7 @@ const AdminSystemSettingsPage: React.FC = () => {
         document.documentElement.classList.remove('dark');
       }
     } catch (error) {
+      console.error('Theme update failed:', error);
       setFieldErrors((prev) => ({ ...prev, theme: '主题切换失败，请重试' }));
     } finally {
       setFieldLoading((prev) => ({ ...prev, theme: false }));
@@ -145,6 +146,7 @@ const AdminSystemSettingsPage: React.FC = () => {
         };
       });
     } catch (error) {
+      console.error('SMTP field update failed:', error);
       setFieldErrors((prev) => ({
         ...prev,
         [`smtp.${field}`]: '保存失败，请检查配置后重试',
@@ -152,7 +154,7 @@ const AdminSystemSettingsPage: React.FC = () => {
     } finally {
       setFieldLoading((prev) => ({ ...prev, [`smtp.${field}`]: false }));
     }
-  }, [settings?.smtp]);
+  }, []); // 移除 settings?.smtp 依赖（使用函数式更新不需要外部依赖）
 
   const sendSmtpTest = useCallback(async () => {
     setSmtpTestLoading(true);
@@ -171,6 +173,7 @@ const AdminSystemSettingsPage: React.FC = () => {
       
       setSmtpTestMessage({ type: 'success', text: '测试邮件发送成功！' });
     } catch (error) {
+      console.error('SMTP test failed:', error);
       setSmtpTestMessage({ type: 'error', text: '测试邮件发送失败，请检查配置' });
     } finally {
       setSmtpTestLoading(false);
@@ -200,6 +203,7 @@ const AdminSystemSettingsPage: React.FC = () => {
         };
       });
     } catch (error) {
+      console.error('Meeting notes field update failed:', error);
       setFieldErrors((prev) => ({
         ...prev,
         [`notes.${field}`]: '保存失败，请重试',
@@ -207,7 +211,7 @@ const AdminSystemSettingsPage: React.FC = () => {
     } finally {
       setFieldLoading((prev) => ({ ...prev, [`notes.${field}`]: false }));
     }
-  }, [settings?.meetingNotes]);
+  }, []); // 移除 settings?.meetingNotes 依赖（使用函数式更新不需要外部依赖）
 
   const switchProvider = useCallback(async (provider: 'bailian' | 'management-platform') => {
     if (!window.confirm('切换服务方案将替换当前配置，确认？')) {
@@ -248,6 +252,7 @@ const AdminSystemSettingsPage: React.FC = () => {
         };
       });
     } catch (error) {
+      console.error('Provider switch failed:', error);
       setFieldErrors((prev) => ({
         ...prev,
         'notes.provider': '切换失败，保留原配置',

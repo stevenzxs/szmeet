@@ -139,6 +139,7 @@ var ModelModule = fx.Module("models",
 		models.NewProductAdminUserModel,
 		models.NewProductScheduleModel,
 		models.NewProductHistoryModel,
+		models.NewProductAdminSystemSettingsModel,
 	),
 	fx.Invoke(wireCircularModels),
 )
@@ -165,6 +166,7 @@ var ControllerModule = fx.Module("controllers",
 		controllers.NewProductAdminUserController,
 		controllers.NewProductScheduleController,
 		controllers.NewProductAdminMeetingController,
+		controllers.NewProductAdminSystemSettingsController,
 	),
 )
 

@@ -44,6 +44,7 @@ func (s *DatabaseService) AutoMigrate() error {
 		&dbmodels.SystemState{},
 		&dbmodels.EmailVerificationCode{},
 		&dbmodels.ScheduledMeeting{},
+		&dbmodels.SystemSettings{},
 	)
 	if err != nil {
 		log.WithError(err).Error("Failed to migrate database")
@@ -77,6 +78,7 @@ func (s *DatabaseService) alignProductTableCollations(log *logrus.Entry) error {
 		(&dbmodels.SystemState{}).TableName(),
 		(&dbmodels.EmailVerificationCode{}).TableName(),
 		(&dbmodels.ScheduledMeeting{}).TableName(),
+		(&dbmodels.SystemSettings{}).TableName(),
 	}
 	for _, table := range tables {
 		var collation string

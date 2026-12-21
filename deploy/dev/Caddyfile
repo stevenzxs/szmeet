@@ -1,4 +1,4 @@
-http://meet.localhost {
+http://localhost {
 	@portalRoot {
 		path /
 		not {
