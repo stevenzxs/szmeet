@@ -213,55 +213,6 @@ const AdminSystemSettingsPage: React.FC = () => {
     }
   }, []); // 移除 settings?.meetingNotes 依赖（使用函数式更新不需要外部依赖）
 
-  const switchProvider = useCallback(async (provider: 'bailian' | 'management-platform') => {
-    if (!window.confirm('切换服务方案将替换当前配置，确认？')) {
-      return;
-    }
-    
-    setFieldLoading((prev) => ({ ...prev, 'notes.provider': true }));
-    setFieldErrors((prev) => ({ ...prev, 'notes.provider': '' }));
-    
-    try {
-      // TODO: Replace with actual API call
-      // await apiRequest('/api/admin/system-settings/meeting-notes', {
-      //   method: 'PUT',
-      //   body: { provider, ...defaultConfigForProvider },
-      //   auth: true,
-      // });
-      
-      // Mock: simulate API delay
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      
-      setSettings((prev) => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          meetingNotes: {
-            ...prev.meetingNotes,
-            provider,
-            config: provider === 'bailian' ? {
-              asrApiKey: '',
-              asrAppKey: '',
-              llmApiKey: '',
-              llmModelId: 'qwen-plus',
-            } : {
-              platformUrl: '',
-              apiKey: '',
-            },
-          },
-        };
-      });
-    } catch (error) {
-      console.error('Provider switch failed:', error);
-      setFieldErrors((prev) => ({
-        ...prev,
-        'notes.provider': '切换失败，保留原配置',
-      }));
-    } finally {
-      setFieldLoading((prev) => ({ ...prev, 'notes.provider': false }));
-    }
-  }, []);
-
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
