@@ -15,7 +15,7 @@ describe('AdminLayout responsive shell contract', () => {
     expect(adminLayout).toContain('h-dvh flex-col overflow-hidden');
     expect(adminLayout).toContain('md:h-full md:w-[160px]');
     expect(adminLayout).toContain('min-h-0 min-w-0 flex-1 overflow-y-auto');
-    expect(adminLayout).toContain('系统管理 /');
+    expect(adminLayout).not.toContain('系统管理 /');
     expect(adminLayout).toContain('onSectionChange');
     expect(adminLayout).toContain('ThemeToggle');
     expect(adminLayout).toContain('退出登录');

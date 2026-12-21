@@ -114,9 +114,6 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-suite-border bg-suite-surface px-6 dark:border-suite-border-dark dark:bg-suite-surface-dark">
             <div className="flex min-w-0 items-center gap-2 text-xs">
-              <span className="shrink-0 text-suite-muted dark:text-suite-muted-dark">
-                系统管理 /
-              </span>
               <h1 className="truncate font-normal text-suite-text dark:text-suite-text-dark">
                 {title}
               </h1>
