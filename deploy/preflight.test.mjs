@@ -169,3 +169,11 @@ test('the deployed client config and externally advertised LiveKit host use publ
   assert.match(config, /livekit_info:[\s\S]*?host: "https:\/\/livekit\.example\.com"/);
   assert.doesNotMatch(config, /host\.docker\.internal|http:\/\/localhost:8080|http:\/\/livekit:7880/);
 });
+
+test('production LiveKit example enables external IP discovery for public UDP ICE candidates', async () => {
+  const config = await readFile(new URL('./production/livekit.yaml.example', import.meta.url), 'utf8');
+  const compose = await composeForValidation();
+  assert.match(config, /rtc:\s*[\s\S]*?use_external_ip:\s*true/);
+  assert.match(config, /udp_port:\s*7882/);
+  assert.match(compose, /"7882:7882\/udp"/);
+});

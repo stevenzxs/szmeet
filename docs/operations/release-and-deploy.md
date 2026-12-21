@@ -8,7 +8,11 @@
 
 ## 部署
 
-将 `deploy/production/compose.yaml` 放在目标服务器的部署目录。单独准备 server、recorder、LiveKit 和 NATS 配置文件；应用密钥留在外置 server config，数据库 root 密码放入外置 Compose 插值 env 文件（从 `.env.example` 复制并限制权限），不得提交真实值或写入镜像。Compose 中路径按目标主机设置，镜像变量必须填写发布输出中的 `@sha256:<digest>`，并设置 `PNM_PLATFORM`。Recorder 需要可用的音频设备 `/dev/snd` 和匹配的 `AUDIO_GID`；部署主机未提供该设备时，不能启用 recorder 服务。
+将 `deploy/production/compose.yaml` 放在目标服务器的部署目录。单独准备 server、recorder、LiveKit 和 NATS 配置文件；`deploy/production/livekit.yaml.example` 是 LiveKit 配置起点，复制到仓库外并替换 API key/secret 占位值。应用密钥留在外置配置，数据库 root 密码放入外置 Compose 插值 env 文件（从 `.env.example` 复制并限制权限），不得提交真实值或写入镜像。Compose 中路径按目标主机设置，镜像变量必须填写发布输出中的 `@sha256:<digest>`，并设置 `PNM_PLATFORM`。Recorder 需要可用的音频设备 `/dev/snd` 和匹配的 `AUDIO_GID`；部署主机未提供该设备时，不能启用 recorder 服务。
+
+### LiveKit ICE/UDP 网络要求
+
+生产 LiveKit 配置应启用 `rtc.use_external_ip: true`，让 LiveKit 通过 STUN 发现并公布外部地址，而不是将 Docker bridge 私有地址作为公网浏览器的 ICE 候选。生产 Compose 将容器 UDP/7882 映射到主机 UDP/7882；必须同时在云安全组和主机防火墙允许公网 UDP/7882 入站，并确保公网 NAT/端口转发将**同一 UDP 端口**转发到该主机。`use_external_ip` 只影响地址发现/候选公布，不能开放防火墙，也不能修复端口重映射或非对称 NAT；若无法保证 1:1 UDP/7882 可达，应另行配置并验证 LiveKit TURN/TLS fallback，而不能把该选项当作充分修复。
 
 `node deploy/preflight.mjs deploy/production/compose.yaml` 只做本地输入预检，不连接服务器；先加载外部 Compose env 文件中的插值变量，再运行预检。正式远程部署通过 `szmeet-deploy-help` 技能使用 SSH MCP 完成；需先确认 SSH profile、主机、Compose 路径、服务、版本和 digest。保留 Compose named volumes，升级前备份 Compose 文件，部署后核验容器、digest、健康状态和日志。
 
