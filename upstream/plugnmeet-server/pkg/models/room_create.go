@@ -249,6 +249,12 @@ func (m *RoomModel) setRoomDefaults(r *plugnmeet.CreateRoomReq) {
 				}
 				r.Metadata.RoomFeatures.InsightsFeatures.ChatTranslationFeatures.MaxSelectedTransLangs = int32(maxSelectedChatTransLangs)
 			}
+
+			// Inject meeting notes configuration from system settings
+			if r.Metadata.RoomFeatures.InsightsFeatures.AiFeatures != nil &&
+				r.Metadata.RoomFeatures.InsightsFeatures.AiFeatures.MeetingSummarizationFeatures != nil {
+				m.injectMeetingNotesConfig(r)
+			}
 		}
 	}
 
@@ -378,6 +384,66 @@ func (m *RoomModel) prepareWhiteboardPreloadFile(meta *plugnmeet.RoomMetadata, r
 	}
 
 	log.Info("Successfully proceeded preload file and cleared from room metadata")
+}
+
+// injectMeetingNotesConfig injects meeting notes configuration from system settings.
+// Only injects IsAllow flag and SummarizationPrompt, never credentials/URLs.
+func (m *RoomModel) injectMeetingNotesConfig(r *plugnmeet.CreateRoomReq) {
+	log := m.logger.WithFields(logrus.Fields{
+		"room_id": r.GetRoomId(),
+		"method":  "injectMeetingNotesConfig",
+	})
+
+	// Create settings model to access system settings
+	settingsModel := NewProductAdminSystemSettingsModel(m.ctx, m.app, m.ds)
+
+	// Get meeting notes configuration from system settings
+	settings, err := settingsModel.GetSettings()
+	if err != nil {
+		log.WithError(err).Debug("Failed to get system settings, skipping meeting notes injection")
+		return
+	}
+
+	// If no meeting notes configured in system settings, skip injection
+	if settings.MeetingNotesConfigs == nil || len(settings.MeetingNotesConfigs) == 0 {
+		log.Debug("No meeting notes configured in system settings")
+		return
+	}
+
+	// Find first enabled provider configuration
+	var enabledConfig *plugnmeet.MeetingNotesConfig
+	for _, config := range settings.MeetingNotesConfigs {
+		if config.IsEnabled {
+			enabledConfig = config
+			break
+		}
+	}
+
+	if enabledConfig == nil {
+		log.Debug("No enabled meeting notes provider in system settings")
+		return
+	}
+
+	// Inject only IsAllow and SummarizationPrompt
+	// Never inject credentials, provider type, or API URLs
+	sumFeatures := r.Metadata.RoomFeatures.InsightsFeatures.AiFeatures.MeetingSummarizationFeatures
+	
+	// Set IsAllow if not explicitly set by room creator
+	if !sumFeatures.IsAllow {
+		sumFeatures.IsAllow = true
+		log.Debug("Enabled meeting summarization from system settings")
+	}
+
+	// Set default prompt if none provided
+	if sumFeatures.SummarizationPrompt == "" && enabledConfig.Prompt != "" {
+		sumFeatures.SummarizationPrompt = enabledConfig.Prompt
+		log.Debug("Injected summarization prompt from system settings")
+	}
+
+	log.WithFields(logrus.Fields{
+		"is_allow": sumFeatures.IsAllow,
+		"has_prompt": sumFeatures.SummarizationPrompt != "",
+	}).Info("Meeting notes configuration injected from system settings")
 }
 
 // sendRoomCreatedWebhook to send webhook
