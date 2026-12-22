@@ -104,10 +104,18 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateSMTP(ctx fiber.Ctx) e
 		}
 	}
 
+	// Return the actual saved password configuration state
 	configured := req.Password != ""
+	if settings, err := c.SettingsModel.GetSettings(ctx.Context()); err == nil {
+		if smtpMap, ok := settings["smtp"].(map[string]interface{}); ok {
+			if saved, ok := smtpMap["passwordConfigured"].(bool); ok {
+				configured = saved
+			}
+		}
+	}
 	return ctx.JSON(fiber.Map{
-		"success":    true,
-		"configured": configured,
+		"success":            true,
+		"passwordConfigured": configured,
 	})
 }
 
@@ -162,7 +170,13 @@ func (c *ProductAdminSystemSettingsController) HandleSendTestEmail(ctx fiber.Ctx
 func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fiber.Ctx) error {
 	actor := fiber.Locals[*dbmodels.ProductUser](ctx, "productUser")
 
-	var req models.MeetingNotesConfig
+	var req struct {
+		Enabled        bool        `json:"enabled"`
+		Provider       string      `json:"provider,omitempty"`
+		Prompt         string      `json:"prompt,omitempty"`
+		ConfigProvider string      `json:"configProvider,omitempty"`
+		Config         interface{} `json:"config,omitempty"`
+	}
 	if err := ctx.Bind().JSON(&req); err != nil {
 		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"error":   "INVALID_REQUEST",
@@ -170,18 +184,34 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fibe
 		})
 	}
 
-	err := c.SettingsModel.UpdateMeetingNotes(ctx.Context(), actor.ID, req)
+	err := c.SettingsModel.UpdateMeetingNotes(
+		ctx.Context(),
+		actor.ID,
+		req.Enabled,
+		req.Provider,
+		req.Prompt,
+		req.ConfigProvider,
+		req.Config,
+	)
 	if err != nil {
 		switch {
 		case errors.Is(err, models.ErrInvalidNotesConfig):
+			providerMsg := ""
+			if req.Provider != "" {
+				providerMsg = " for provider '" + req.Provider + "'"
+			}
 			return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"error":   "INVALID_NOTES_CONFIG",
-				"message": "Invalid configuration for provider '" + req.Provider + "'",
+				"message": "Invalid configuration" + providerMsg,
 			})
 		case errors.Is(err, models.ErrProviderValidationFailed):
+			providerMsg := ""
+			if req.Provider != "" {
+				providerMsg = req.Provider
+			}
 			return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 				"error":   "PROVIDER_VALIDATION_FAILED",
-				"message": "Cannot validate " + req.Provider + " configuration",
+				"message": "Cannot validate " + providerMsg + " configuration",
 				"details": err.Error(),
 			})
 		default:
@@ -192,11 +222,25 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fibe
 		}
 	}
 
-	return ctx.JSON(fiber.Map{
-		"success":  true,
-		"provider": req.Provider,
-		"enabled":  req.Enabled,
-	})
+	// Get updated settings to return complete meetingNotes configuration
+	settings, err := c.SettingsModel.GetSettings(ctx.Context())
+	if err != nil {
+		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error":   "INTERNAL_ERROR",
+			"message": "Updated successfully but failed to retrieve settings",
+		})
+	}
+
+	response := fiber.Map{
+		"success": true,
+	}
+
+	// Include complete meetingNotes configuration in response
+	if meetingNotes, ok := settings["meetingNotes"]; ok {
+		response["meetingNotes"] = meetingNotes
+	}
+
+	return ctx.JSON(response)
 }
 
 // HandleDeleteRoomNotesSettings deletes old room-level notes configuration
