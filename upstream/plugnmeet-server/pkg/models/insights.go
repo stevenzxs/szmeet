@@ -17,6 +17,7 @@ import (
 	insightsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/insights"
 	natsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/nats"
 	redisservice "github.com/mynaparrot/plugnmeet-server/pkg/services/redis"
+	systemsettingservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/redis/go-redis/v9"
@@ -446,7 +447,7 @@ func (s *InsightsModel) OnAfterRoomEnded(dbTableId uint64, roomId, roomSid strin
 //   - (nil, nil) if meeting notes is enabled but required credentials are missing
 //   - (nil, err) on unexpected errors
 func (s *InsightsModel) applySystemSettingsCredentials(ctx context.Context, account *config.ProviderAccount, serviceConfig *config.ServiceConfig) (*config.ProviderAccount, error) {
-	settingsModel := NewProductAdminSystemSettingsModel(s.db, s.appConfig, s.logger.Logger)
+	settingsModel := systemsettingservice.NewProductAdminSystemSettingsModel(s.db, s.appConfig.Client.Secret, s.logger.Logger)
 	runtimeCfg, err := settingsModel.GetMeetingNotesRuntimeConfig(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read meeting notes runtime config: %w", err)

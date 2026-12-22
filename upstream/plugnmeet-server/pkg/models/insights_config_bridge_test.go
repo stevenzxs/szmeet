@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
+	systemsettingstypes "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/types"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -132,12 +133,12 @@ func TestGetMeetingNotesRuntimeConfig_OnlySelectedProviderDecrypted(t *testing.T
 // TestConfigurationBridge_Scenarios documents the expected behavior matrix.
 func TestConfigurationBridge_Scenarios(t *testing.T) {
 	scenarios := []struct {
-		name             string
+		name                string
 		meetingNotesEnabled bool
-		provider         string
-		bailianCfg       *BailianConfig
-		mgmtCfg          *ManagementPlatformConfig
-		expectedResult   string // "override", "no-override", "error", "nil-account"
+		provider            string
+		bailianCfg          *systemsettingstypes.BailianConfig
+		mgmtCfg             *systemsettingstypes.ManagementPlatformConfig
+		expectedResult      string // "override", "no-override", "error", "nil-account"
 	}{
 		{
 			name:                "disabled - no override",
@@ -149,7 +150,7 @@ func TestConfigurationBridge_Scenarios(t *testing.T) {
 			name:                "bailian enabled with credentials - override",
 			meetingNotesEnabled: true,
 			provider:            "bailian",
-			bailianCfg: &BailianConfig{
+			bailianCfg: &systemsettingstypes.BailianConfig{
 				AsrApiKey:   "encrypted-asr-key",
 				AsrAppKey:   "qwen3-asr-flash-realtime",
 				WorkspaceId: "ws-test",
@@ -162,7 +163,7 @@ func TestConfigurationBridge_Scenarios(t *testing.T) {
 			name:                "bailian enabled missing asrApiKey - nil account",
 			meetingNotesEnabled: true,
 			provider:            "bailian",
-			bailianCfg: &BailianConfig{
+			bailianCfg: &systemsettingstypes.BailianConfig{
 				AsrApiKey:   "", // missing
 				AsrAppKey:   "qwen3-asr-flash-realtime",
 				WorkspaceId: "ws-test",
@@ -173,7 +174,7 @@ func TestConfigurationBridge_Scenarios(t *testing.T) {
 			name:                "bailian enabled missing workspaceId - nil account",
 			meetingNotesEnabled: true,
 			provider:            "bailian",
-			bailianCfg: &BailianConfig{
+			bailianCfg: &systemsettingstypes.BailianConfig{
 				AsrApiKey:   "encrypted-asr-key",
 				AsrAppKey:   "qwen3-asr-flash-realtime",
 				WorkspaceId: "", // missing
@@ -184,7 +185,7 @@ func TestConfigurationBridge_Scenarios(t *testing.T) {
 			name:                "management-platform enabled - error (not implemented)",
 			meetingNotesEnabled: true,
 			provider:            "management-platform",
-			mgmtCfg: &ManagementPlatformConfig{
+			mgmtCfg: &systemsettingstypes.ManagementPlatformConfig{
 				ApiKey:      "encrypted-mp-key",
 				PlatformUrl: "wss://example.com/asr",
 			},

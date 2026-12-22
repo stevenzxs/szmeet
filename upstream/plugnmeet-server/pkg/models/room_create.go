@@ -12,6 +12,7 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights"
 	natsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/nats"
+	systemsettingservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cast"
 )
@@ -396,7 +397,7 @@ func (m *RoomModel) injectMeetingNotesConfig(r *plugnmeet.CreateRoomReq) {
 
 	// Create settings model to access system settings
 	// Signature: NewProductAdminSystemSettingsModel(db *gorm.DB, appConfig *config.AppConfig, logger *logrus.Logger)
-	settingsModel := NewProductAdminSystemSettingsModel(m.db, m.app, m.logger.Logger)
+	settingsModel := systemsettingservice.NewProductAdminSystemSettingsModel(m.db, m.app.Client.Secret, m.logger.Logger)
 
 	// Get meeting notes configuration from system settings
 	settings, err := settingsModel.GetSettings(m.ctx)
@@ -432,7 +433,7 @@ func (m *RoomModel) injectMeetingNotesConfig(r *plugnmeet.CreateRoomReq) {
 	// Inject only IsAllow and SummarizationPrompt
 	// Never inject credentials, provider type, or API URLs
 	sumFeatures := r.Metadata.RoomFeatures.InsightsFeatures.AiFeatures.MeetingSummarizationFeatures
-	
+
 	// Set IsAllow if not explicitly set by room creator
 	if !sumFeatures.IsAllow {
 		sumFeatures.IsAllow = true
@@ -446,7 +447,7 @@ func (m *RoomModel) injectMeetingNotesConfig(r *plugnmeet.CreateRoomReq) {
 	}
 
 	log.WithFields(logrus.Fields{
-		"is_allow": sumFeatures.IsAllow,
+		"is_allow":   sumFeatures.IsAllow,
 		"has_prompt": sumFeatures.SummarizationPrompt != "",
 	}).Info("Meeting notes configuration injected from system settings")
 }

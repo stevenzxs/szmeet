@@ -18,6 +18,7 @@ import (
 	"github.com/gofiber/template/html/v3"
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/controllers"
+	systemsettingshttp "github.com/mynaparrot/plugnmeet-server/pkg/http/systemsettings"
 	"github.com/mynaparrot/plugnmeet-server/version"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/sirupsen/logrus"
@@ -106,7 +107,8 @@ func NewRouter(appConfig *config.AppConfig, ctrl ApplicationControllers, ll *log
 	r.registerAuthRoutes()
 	r.registerBBBRoutes()
 	// Register /api/v1 product routes before /api group middleware so Fiber matches exact product routes first.
-	controllers.RegisterProductRoutes(r.fiberApp, r.ctrl.ProductAuthController, r.ctrl.ProductMeetingController, r.ctrl.ProductAdminUserController, r.ctrl.ProductScheduleController, r.ctrl.ProductAdminMeetingController, r.ctrl.ProductAdminSystemSettingsController)
+	controllers.RegisterProductRoutes(r.fiberApp, r.ctrl.ProductAuthController, r.ctrl.ProductMeetingController, r.ctrl.ProductAdminUserController, r.ctrl.ProductScheduleController, r.ctrl.ProductAdminMeetingController)
+	systemsettingshttp.RegisterRoutes(r.fiberApp.Group("/api/v1", r.ctrl.ProductAuthController.RequireProductAuth).Group("/admin", r.ctrl.ProductAuthController.RequireAdmin), r.ctrl.ProductAdminSystemSettingsController)
 	r.registerAPIRoutes()
 
 	// --- Final Catch-All 404 Handler ---

@@ -1,4 +1,4 @@
-package controllers
+package systemsettings
 
 import (
 	"errors"
@@ -6,17 +6,18 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
-	"github.com/mynaparrot/plugnmeet-server/pkg/models"
+	systemsettingservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
+
 	"go.uber.org/fx"
 )
 
 type ProductAdminSystemSettingsController struct {
-	SettingsModel *models.ProductAdminSystemSettingsModel
+	SettingsModel *systemsettingservice.ProductAdminSystemSettingsModel
 }
 
 type ProductAdminSystemSettingsControllerArgs struct {
 	fx.In
-	SettingsModel *models.ProductAdminSystemSettingsModel
+	SettingsModel *systemsettingservice.ProductAdminSystemSettingsModel
 }
 
 func NewProductAdminSystemSettingsController(args ProductAdminSystemSettingsControllerArgs) *ProductAdminSystemSettingsController {
@@ -52,7 +53,7 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateTheme(ctx fiber.Ctx) 
 
 	err := c.SettingsModel.UpdateTheme(ctx.Context(), actor.ID, req.Theme)
 	if err != nil {
-		if errors.Is(err, models.ErrInvalidTheme) {
+		if errors.Is(err, systemsettingservice.ErrInvalidTheme) {
 			return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"error":   "INVALID_THEME",
 				"message": "Theme must be 'light' or 'dark'",
@@ -74,7 +75,7 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateTheme(ctx fiber.Ctx) 
 func (c *ProductAdminSystemSettingsController) HandleUpdateSMTP(ctx fiber.Ctx) error {
 	actor := fiber.Locals[*dbmodels.ProductUser](ctx, "productUser")
 
-	var req models.SmtpConfig
+	var req systemsettingservice.SmtpConfig
 	if err := ctx.Bind().JSON(&req); err != nil {
 		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"error":   "INVALID_REQUEST",
@@ -85,12 +86,12 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateSMTP(ctx fiber.Ctx) e
 	err := c.SettingsModel.UpdateSMTP(ctx.Context(), actor.ID, req)
 	if err != nil {
 		switch {
-		case errors.Is(err, models.ErrInvalidSMTPConfig):
+		case errors.Is(err, systemsettingservice.ErrInvalidSMTPConfig):
 			return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"error":   "INVALID_SMTP_CONFIG",
 				"message": "Invalid server address or port",
 			})
-		case errors.Is(err, models.ErrSMTPConnectionFailed):
+		case errors.Is(err, systemsettingservice.ErrSMTPConnectionFailed):
 			return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 				"error":   "SMTP_CONNECTION_FAILED",
 				"message": "Cannot connect to SMTP server",
@@ -141,12 +142,12 @@ func (c *ProductAdminSystemSettingsController) HandleSendTestEmail(ctx fiber.Ctx
 	err := c.SettingsModel.SendTestEmail(ctx.Context(), req.ToEmail)
 	if err != nil {
 		switch {
-		case errors.Is(err, models.ErrSMTPNotConfigured):
+		case errors.Is(err, systemsettingservice.ErrSMTPNotConfigured):
 			return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"error":   "SMTP_NOT_CONFIGURED",
 				"message": "SMTP settings are not configured. Please save valid settings first.",
 			})
-		case errors.Is(err, models.ErrEmailSendFailed):
+		case errors.Is(err, systemsettingservice.ErrEmailSendFailed):
 			return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 				"error":   "EMAIL_SEND_FAILED",
 				"message": "Failed to send test email",
@@ -195,7 +196,7 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fibe
 	)
 	if err != nil {
 		switch {
-		case errors.Is(err, models.ErrInvalidNotesConfig):
+		case errors.Is(err, systemsettingservice.ErrInvalidNotesConfig):
 			providerMsg := ""
 			if req.Provider != "" {
 				providerMsg = " for provider '" + req.Provider + "'"
@@ -204,7 +205,7 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fibe
 				"error":   "INVALID_NOTES_CONFIG",
 				"message": "Invalid configuration" + providerMsg,
 			})
-		case errors.Is(err, models.ErrProviderValidationFailed):
+		case errors.Is(err, systemsettingservice.ErrProviderValidationFailed):
 			providerMsg := ""
 			if req.Provider != "" {
 				providerMsg = req.Provider

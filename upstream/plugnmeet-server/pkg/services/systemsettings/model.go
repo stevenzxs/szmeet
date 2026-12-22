@@ -1,4 +1,4 @@
-package models
+package systemsettings
 
 import (
 	"context"
@@ -10,8 +10,6 @@ import (
 	"net/smtp"
 	"time"
 
-	"github.com/mynaparrot/plugnmeet-server/pkg/config"
-	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
 	systemsettingscrypto "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/crypto"
 	systemsettingsmerge "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/merge"
 	systemsettingsruntime "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/runtime"
@@ -44,22 +42,22 @@ type MeetingNotesRuntimeConfig = systemsettingstypes.MeetingNotesRuntimeConfig
 
 type ProductAdminSystemSettingsModel struct {
 	db        *gorm.DB
-	appConfig *config.AppConfig
+	secretKey string
 	logger    *logrus.Entry
 }
 
-func NewProductAdminSystemSettingsModel(db *gorm.DB, appConfig *config.AppConfig, logger *logrus.Logger) *ProductAdminSystemSettingsModel {
+func NewProductAdminSystemSettingsModel(db *gorm.DB, secretKey string, logger *logrus.Logger) *ProductAdminSystemSettingsModel {
 	return &ProductAdminSystemSettingsModel{
 		db:        db,
-		appConfig: appConfig,
+		secretKey: secretKey,
 		logger:    logger.WithField("model", "product_admin_system_settings"),
 	}
 }
 
 // GetSettings retrieves system settings with sanitized sensitive fields
 func (m *ProductAdminSystemSettingsModel) GetSettings(ctx context.Context) (map[string]interface{}, error) {
-	var settings dbmodels.SystemSettings
-	err := m.db.WithContext(ctx).FirstOrCreate(&settings, dbmodels.SystemSettings{ID: systemSettingsSingleton}).Error
+	var settings systemSettingsRecord
+	err := m.db.WithContext(ctx).FirstOrCreate(&settings, systemSettingsRecord{ID: systemSettingsSingleton}).Error
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +76,7 @@ func (m *ProductAdminSystemSettingsModel) UpdateTheme(ctx context.Context, actor
 	}
 
 	// Use field-level update to avoid overwriting other fields
-	result := m.db.WithContext(ctx).Model(&dbmodels.SystemSettings{}).
+	result := m.db.WithContext(ctx).Model(&systemSettingsRecord{}).
 		Where("id = ?", systemSettingsSingleton).
 		Updates(map[string]interface{}{
 			"theme":      theme,
@@ -91,7 +89,7 @@ func (m *ProductAdminSystemSettingsModel) UpdateTheme(ctx context.Context, actor
 
 	// Create record if it doesn't exist
 	if result.RowsAffected == 0 {
-		settings := dbmodels.SystemSettings{
+		settings := systemSettingsRecord{
 			ID:        systemSettingsSingleton,
 			Theme:     theme,
 			UpdatedBy: actorID,
@@ -123,8 +121,8 @@ func (m *ProductAdminSystemSettingsModel) UpdateSMTP(ctx context.Context, actorI
 	}
 
 	// Get existing settings to preserve password if not provided
-	var settings dbmodels.SystemSettings
-	err := m.db.WithContext(ctx).FirstOrCreate(&settings, dbmodels.SystemSettings{ID: systemSettingsSingleton}).Error
+	var settings systemSettingsRecord
+	err := m.db.WithContext(ctx).FirstOrCreate(&settings, systemSettingsRecord{ID: systemSettingsSingleton}).Error
 	if err != nil {
 		return err
 	}
@@ -168,7 +166,7 @@ func (m *ProductAdminSystemSettingsModel) UpdateSMTP(ctx context.Context, actorI
 	}
 
 	// Use field-level update to avoid overwriting other fields
-	result := m.db.WithContext(ctx).Model(&dbmodels.SystemSettings{}).
+	result := m.db.WithContext(ctx).Model(&systemSettingsRecord{}).
 		Where("id = ?", systemSettingsSingleton).
 		Updates(map[string]interface{}{
 			"smtp_config": string(configJSON),
@@ -190,7 +188,7 @@ func (m *ProductAdminSystemSettingsModel) UpdateSMTP(ctx context.Context, actorI
 
 // SendTestEmail sends a test email using saved SMTP configuration
 func (m *ProductAdminSystemSettingsModel) SendTestEmail(ctx context.Context, toEmail string) error {
-	var settings dbmodels.SystemSettings
+	var settings systemSettingsRecord
 	err := m.db.WithContext(ctx).First(&settings, systemSettingsSingleton).Error
 	if err != nil {
 		return ErrSMTPNotConfigured
@@ -239,8 +237,8 @@ func (m *ProductAdminSystemSettingsModel) UpdateMeetingNotes(ctx context.Context
 	}
 
 	// Get existing settings
-	var settings dbmodels.SystemSettings
-	err := m.db.WithContext(ctx).FirstOrCreate(&settings, dbmodels.SystemSettings{ID: systemSettingsSingleton}).Error
+	var settings systemSettingsRecord
+	err := m.db.WithContext(ctx).FirstOrCreate(&settings, systemSettingsRecord{ID: systemSettingsSingleton}).Error
 	if err != nil {
 		return err
 	}
@@ -323,7 +321,7 @@ func (m *ProductAdminSystemSettingsModel) UpdateMeetingNotes(ctx context.Context
 	}
 
 	// Use field-level update to avoid overwriting other fields
-	result := m.db.WithContext(ctx).Model(&dbmodels.SystemSettings{}).
+	result := m.db.WithContext(ctx).Model(&systemSettingsRecord{}).
 		Where("id = ?", systemSettingsSingleton).
 		Updates(map[string]interface{}{
 			"meeting_notes_config": string(configJSON),
@@ -364,11 +362,11 @@ func (m *ProductAdminSystemSettingsModel) isEncrypted(text string) bool {
 }
 
 func (m *ProductAdminSystemSettingsModel) encryptSecret(plaintext string) (string, error) {
-	return systemsettingscrypto.EncryptSecret(m.appConfig.Client.Secret, plaintext)
+	return systemsettingscrypto.EncryptSecret(m.secretKey, plaintext)
 }
 
 func (m *ProductAdminSystemSettingsModel) decryptSecret(ciphertext string) (string, error) {
-	return systemsettingscrypto.DecryptSecret(m.appConfig.Client.Secret, ciphertext)
+	return systemsettingscrypto.DecryptSecret(m.secretKey, ciphertext)
 }
 
 // GetMeetingNotesRuntimeConfig reads the meeting notes configuration from the database
@@ -385,8 +383,8 @@ func (m *ProductAdminSystemSettingsModel) decryptSecret(ciphertext string) (stri
 // The sanitized GetSettings() method (which returns *Configured flags) is the
 // correct source for admin UI and other non-runtime consumers.
 func (m *ProductAdminSystemSettingsModel) GetMeetingNotesRuntimeConfig(ctx context.Context) (*MeetingNotesRuntimeConfig, error) {
-	var settings dbmodels.SystemSettings
-	err := m.db.WithContext(ctx).FirstOrCreate(&settings, dbmodels.SystemSettings{ID: systemSettingsSingleton}).Error
+	var settings systemSettingsRecord
+	err := m.db.WithContext(ctx).FirstOrCreate(&settings, systemSettingsRecord{ID: systemSettingsSingleton}).Error
 	if err != nil {
 		return nil, err
 	}
