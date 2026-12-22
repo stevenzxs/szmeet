@@ -30,6 +30,11 @@ func (t *ProductUser) TableName() string {
 	return config.FormatDBTable("product_users")
 }
 
+// GetID returns the user ID.
+func (t *ProductUser) GetID() uint64 {
+	return t.ID
+}
+
 type SystemState struct {
 	ID               uint64 `gorm:"column:id;primaryKey"`
 	AdminInitialized bool   `gorm:"column:admin_initialized;not null;default:false"`

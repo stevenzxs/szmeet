@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
 	systemsettingservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
 
 	"go.uber.org/fx"
@@ -39,7 +38,7 @@ func (c *ProductAdminSystemSettingsController) HandleGetSettings(ctx fiber.Ctx) 
 
 // HandleUpdateTheme updates the global theme
 func (c *ProductAdminSystemSettingsController) HandleUpdateTheme(ctx fiber.Ctx) error {
-	actor := fiber.Locals[*dbmodels.ProductUser](ctx, "productUser")
+	actor := fiber.Locals[actorIdentity](ctx, "productUser")
 
 	var req struct {
 		Theme string `json:"theme"`
@@ -51,7 +50,7 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateTheme(ctx fiber.Ctx) 
 		})
 	}
 
-	err := c.SettingsModel.UpdateTheme(ctx.Context(), actor.ID, req.Theme)
+	err := c.SettingsModel.UpdateTheme(ctx.Context(), actor.GetID(), req.Theme)
 	if err != nil {
 		if errors.Is(err, systemsettingservice.ErrInvalidTheme) {
 			return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
@@ -73,7 +72,7 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateTheme(ctx fiber.Ctx) 
 
 // HandleUpdateSMTP updates SMTP configuration
 func (c *ProductAdminSystemSettingsController) HandleUpdateSMTP(ctx fiber.Ctx) error {
-	actor := fiber.Locals[*dbmodels.ProductUser](ctx, "productUser")
+	actor := fiber.Locals[actorIdentity](ctx, "productUser")
 
 	var req systemsettingservice.SmtpConfig
 	if err := ctx.Bind().JSON(&req); err != nil {
@@ -83,7 +82,7 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateSMTP(ctx fiber.Ctx) e
 		})
 	}
 
-	err := c.SettingsModel.UpdateSMTP(ctx.Context(), actor.ID, req)
+	err := c.SettingsModel.UpdateSMTP(ctx.Context(), actor.GetID(), req)
 	if err != nil {
 		switch {
 		case errors.Is(err, systemsettingservice.ErrInvalidSMTPConfig):
@@ -169,7 +168,7 @@ func (c *ProductAdminSystemSettingsController) HandleSendTestEmail(ctx fiber.Ctx
 
 // HandleUpdateMeetingNotes updates meeting notes configuration
 func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fiber.Ctx) error {
-	actor := fiber.Locals[*dbmodels.ProductUser](ctx, "productUser")
+	actor := fiber.Locals[actorIdentity](ctx, "productUser")
 
 	var req struct {
 		Enabled        bool        `json:"enabled"`
@@ -187,7 +186,7 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fibe
 
 	err := c.SettingsModel.UpdateMeetingNotes(
 		ctx.Context(),
-		actor.ID,
+		actor.GetID(),
 		req.Enabled,
 		req.Provider,
 		req.Prompt,
@@ -246,9 +245,9 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fibe
 
 // HandleDeleteRoomNotesSettings deletes old room-level notes configuration
 func (c *ProductAdminSystemSettingsController) HandleDeleteRoomNotesSettings(ctx fiber.Ctx) error {
-	actor := fiber.Locals[*dbmodels.ProductUser](ctx, "productUser")
+	actor := fiber.Locals[actorIdentity](ctx, "productUser")
 
-	deletedCount, err := c.SettingsModel.DeleteRoomNotesSettings(ctx.Context(), actor.ID)
+	deletedCount, err := c.SettingsModel.DeleteRoomNotesSettings(ctx.Context(), actor.GetID())
 	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error":   "INTERNAL_ERROR",
