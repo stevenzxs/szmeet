@@ -1,0 +1,65 @@
+# plugNmeet 回归测试配置
+# 由 regression-test skill 模板生成，按项目实际值填写
+
+project:
+  name: "plugNmeet"
+  version: "2.5.7"
+  description: "会聚会议系统"
+
+environment:
+  compose_file: "deploy/dev/compose.yaml"
+  health_check_url: "http://localhost:8080/healthCheck"
+  startup_timeout: 120
+  health_check_interval: 5
+  cleanup: false
+
+auth:
+  login_endpoint: "/api/v1/auth/login"
+  token_header: "Authorization"
+  token_prefix: "Bearer"
+  username_field: "username"
+  password_field: "password"
+
+accounts:
+  admin:
+    username: "admin"
+    role: "admin"
+  user:
+    username: "testuser_regression"
+    role: "user"
+
+test:
+  cases_file: "docs/test/regression-test-cases.md"
+  reports_dir: "docs/test/reports"
+  on_failure: "continue"
+  request_delay: 200
+
+  modules:
+    auth:
+      enabled: true
+      description: "用户认证"
+      priority: ["P0", "P1"]
+    settings:
+      enabled: true
+      description: "系统设置"
+      priority: ["P0", "P1", "P2"]
+    notes:
+      enabled: true
+      description: "会议纪要"
+      priority: ["P0", "P1"]
+    meeting:
+      enabled: true
+      description: "会议管理"
+      priority: ["P0", "P1"]
+    admin:
+      enabled: true
+      description: "管理员功能"
+      priority: ["P1"]
+    ui:
+      enabled: false
+      description: "前端界面"
+      priority: ["P1", "P2"]
+
+notification:
+  enabled: false
+  trigger: "on_failure"

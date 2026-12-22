@@ -8,6 +8,7 @@ import (
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/controllers"
+	systemsettingshttp "github.com/mynaparrot/plugnmeet-server/pkg/http/systemsettings"
 	"github.com/mynaparrot/plugnmeet-server/pkg/models"
 	"github.com/mynaparrot/plugnmeet-server/pkg/services/livekit"
 	"github.com/mynaparrot/plugnmeet-server/version"
@@ -18,27 +19,27 @@ import (
 // ApplicationControllers holds all the controllers.
 type ApplicationControllers struct {
 	fx.In
-	AnalyticsController                 *controllers.AnalyticsController
-	AuthController                      *controllers.AuthController
-	BBBController                       *controllers.BBBController
-	BreakoutRoomController              *controllers.BreakoutRoomController
-	FileController                      *controllers.FileController
-	LtiV1Controller                     *controllers.LtiV1Controller
-	PollsController                     *controllers.PollsController
-	RecordingController                 *controllers.RecordingController
-	RoomController                      *controllers.RoomController
-	UserController                      *controllers.UserController
-	WebhookController                   *controllers.WebhookController
-	NatsController                      *controllers.NatsController
-	HealthCheckController               *controllers.HealthCheckController
-	InsightsController                  *controllers.InsightsController
-	ArtifactController                  *controllers.ArtifactController
-	ProductAuthController               *controllers.ProductAuthController
-	ProductMeetingController            *controllers.ProductMeetingController
-	ProductAdminUserController          *controllers.ProductAdminUserController
-	ProductScheduleController           *controllers.ProductScheduleController
-	ProductAdminMeetingController       *controllers.ProductAdminMeetingController
-	ProductAdminSystemSettingsController *controllers.ProductAdminSystemSettingsController
+	AnalyticsController                  *controllers.AnalyticsController
+	AuthController                       *controllers.AuthController
+	BBBController                        *controllers.BBBController
+	BreakoutRoomController               *controllers.BreakoutRoomController
+	FileController                       *controllers.FileController
+	LtiV1Controller                      *controllers.LtiV1Controller
+	PollsController                      *controllers.PollsController
+	RecordingController                  *controllers.RecordingController
+	RoomController                       *controllers.RoomController
+	UserController                       *controllers.UserController
+	WebhookController                    *controllers.WebhookController
+	NatsController                       *controllers.NatsController
+	HealthCheckController                *controllers.HealthCheckController
+	InsightsController                   *controllers.InsightsController
+	ArtifactController                   *controllers.ArtifactController
+	ProductAuthController                *controllers.ProductAuthController
+	ProductMeetingController             *controllers.ProductMeetingController
+	ProductAdminUserController           *controllers.ProductAdminUserController
+	ProductScheduleController            *controllers.ProductScheduleController
+	ProductAdminMeetingController        *controllers.ProductAdminMeetingController
+	ProductAdminSystemSettingsController *systemsettingshttp.ProductAdminSystemSettingsController
 }
 
 // Application is the root struct holding all dependencies for lifecycle management.

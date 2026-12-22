@@ -11,12 +11,14 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/controllers"
 	"github.com/mynaparrot/plugnmeet-server/pkg/helpers"
+	systemsettingshttp "github.com/mynaparrot/plugnmeet-server/pkg/http/systemsettings"
 	"github.com/mynaparrot/plugnmeet-server/pkg/models"
 	dbservice "github.com/mynaparrot/plugnmeet-server/pkg/services/db"
 	livekitservice "github.com/mynaparrot/plugnmeet-server/pkg/services/livekit"
 	"github.com/mynaparrot/plugnmeet-server/pkg/services/mailer"
 	natsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/nats"
 	redisservice "github.com/mynaparrot/plugnmeet-server/pkg/services/redis"
+	systemsettingservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
 	turnservice "github.com/mynaparrot/plugnmeet-server/pkg/services/turn"
 	"github.com/sirupsen/logrus"
 	"go.uber.org/fx"
@@ -139,7 +141,7 @@ var ModelModule = fx.Module("models",
 		models.NewProductAdminUserModel,
 		models.NewProductScheduleModel,
 		models.NewProductHistoryModel,
-		models.NewProductAdminSystemSettingsModel,
+		systemsettingservice.NewProductAdminSystemSettingsModel,
 	),
 	fx.Invoke(wireCircularModels),
 )
@@ -166,7 +168,7 @@ var ControllerModule = fx.Module("controllers",
 		controllers.NewProductAdminUserController,
 		controllers.NewProductScheduleController,
 		controllers.NewProductAdminMeetingController,
-		controllers.NewProductAdminSystemSettingsController,
+		systemsettingshttp.NewProductAdminSystemSettingsController,
 	),
 )
 
