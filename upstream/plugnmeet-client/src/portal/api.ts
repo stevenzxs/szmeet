@@ -21,7 +21,7 @@ export interface BootstrapStatusResponse {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, public readonly code?: string) {
     super(message);
     this.status = status;
   }
@@ -81,7 +81,7 @@ export async function apiRequest<T>(
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  const data = (await res.json().catch(() => ({}))) as T & { msg?: string };
+  const data = (await res.json().catch(() => ({}))) as T & { msg?: string; error?: string };
   if (res.status === 401 && auth) {
     clearSessionToken();
     if (!window.location.hash.startsWith('#/login')) {
@@ -89,7 +89,7 @@ export async function apiRequest<T>(
     }
   }
   if (!res.ok) {
-    throw new ApiError(res.status, data.msg || `request failed (${res.status})`);
+    throw new ApiError(res.status, data?.msg || `request failed (${res.status})`, data?.error);
   }
   return data;
 }
