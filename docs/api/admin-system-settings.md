@@ -146,7 +146,7 @@
 
 **业务规则：**
 1. 更新时后端应测试 SMTP 服务器可达性（快速连接测试，不发邮件）
-2. 密码字段为空或不提供时，保留现有密码（不重复加密已加密密码）
+2. 密码字段为空或不提供时，保留现有密码
 3. 密码替换需明确提供新明文值
 4. 配置成功保存后，`passwordConfigured` 字段变为 `true`
 
@@ -285,7 +285,7 @@
    - 只提供 `provider` 时：切换活动方案，不影响任一方案配置
    - 提供 `configProvider` + `config` 时：只更新指定方案，另一方案配置保持不变
 3. 密钥字段（asrApiKey/llmApiKey/apiKey）为空或不提供时，保留该方案已存密钥
-4. 密钥替换需提供新明文值，自动加密存储
+4. 密钥按原样存储，不提供加密；页面不回显密钥原文，仅返回 `*Configured` 布尔状态
 5. `enabled` 和 `prompt` 为全局字段，影响所有方案
 
 ---
@@ -358,17 +358,13 @@ interface MeetingNotesConfig {
 
 interface BailianConfig {
   asrApiKey: string; // 加密存储
-  asrAppKey: string; // ASR 模型/App Key
-  summaryEndpoint: string; // 总结服务 Endpoint
-  workspaceId: string; // 北京 Workspace ID
+  asrAppKey: string; // 加密存储
   llmApiKey: string; // 加密存储
-  llmModelId: string; // 总结模型
+  llmModelId: string;
 }
 
 interface ManagementPlatformConfig {
-  platformUrl: string; // ASR WebSocket URL
-  summaryUrl: string; // 会议总结 URL
-  minutesUrl: string; // 会议纪要 URL
+  platformUrl: string;
   apiKey: string; // 加密存储
 }
 ```
