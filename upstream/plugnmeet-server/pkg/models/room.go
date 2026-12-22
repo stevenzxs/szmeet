@@ -15,6 +15,7 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/services/redis"
 	"github.com/sirupsen/logrus"
 	"go.uber.org/fx"
+	"gorm.io/gorm"
 )
 
 const (
@@ -38,6 +39,7 @@ var timeoutErr = errors.New("timeout reached")
 type RoomModel struct {
 	ctx             context.Context
 	app             *config.AppConfig
+	db              *gorm.DB
 	ds              *dbservice.DatabaseService
 	rs              *redisservice.RedisService
 	lk              *livekitservice.LivekitService
@@ -64,6 +66,7 @@ type RoomModelArgs struct {
 	fx.In
 	Ctx             context.Context
 	App             *config.AppConfig
+	DB              *gorm.DB
 	Ds              *dbservice.DatabaseService
 	Rs              *redisservice.RedisService
 	Lk              *livekitservice.LivekitService
@@ -82,6 +85,7 @@ func NewRoomModel(args RoomModelArgs) *RoomModel {
 	return &RoomModel{
 		ctx:             args.Ctx,
 		app:             args.App,
+		db:              args.DB,
 		ds:              args.Ds,
 		rs:              args.Rs,
 		lk:              args.Lk,

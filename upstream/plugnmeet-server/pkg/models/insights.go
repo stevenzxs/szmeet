@@ -22,6 +22,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/sirupsen/logrus"
 	"go.uber.org/fx"
+	"gorm.io/gorm"
 )
 
 const (
@@ -41,6 +42,7 @@ type AgentTaskResponse struct {
 type InsightsModel struct {
 	ctx           context.Context
 	appConfig     *config.AppConfig
+	db            *gorm.DB
 	rds           *redis.Client
 	natsConn      *nats.Conn
 	js            jetstream.JetStream
@@ -56,6 +58,7 @@ type InsightsModelArgs struct {
 	fx.In
 	Ctx           context.Context
 	AppConfig     *config.AppConfig
+	DB            *gorm.DB
 	RDS           *redis.Client
 	NatsConn      *nats.Conn
 	JS            jetstream.JetStream
@@ -69,6 +72,7 @@ func NewInsightsModel(args InsightsModelArgs) *InsightsModel {
 	return &InsightsModel{
 		ctx:           args.Ctx,
 		appConfig:     args.AppConfig,
+		db:            args.DB,
 		rds:           args.RDS,
 		natsConn:      args.NatsConn,
 		js:            args.JS,
@@ -318,6 +322,22 @@ func (s *InsightsModel) StartProcessingSummarizeJob(payload *insights.SummarizeJ
 		return err
 	}
 
+	// 1.5. Configuration bridge: if system settings has meeting notes enabled with
+	// decrypted credentials for the selected provider, use them instead of config.yaml.
+	// This is a server-side private path - credentials never leave this function.
+	if s.db != nil {
+		targetAccount, err = s.applySystemSettingsCredentials(s.ctx, targetAccount, serviceConfig)
+		if err != nil {
+			log.WithError(err).Error("failed to apply system settings credentials")
+			return err
+		}
+		if targetAccount == nil {
+			err = fmt.Errorf("meeting notes enabled but provider credentials not configured")
+			log.Error(err.Error())
+			return err
+		}
+	}
+
 	// 2. Create a new provider instance.
 	args := &insightsservice.ProviderArgs{
 		Ctx:             s.ctx,
@@ -408,4 +428,81 @@ func (s *InsightsModel) OnAfterRoomEnded(dbTableId uint64, roomId, roomSid strin
 	}
 
 	s.artifactModel.CreateAllRoomUsageArtifacts(roomId, roomSid, dbTableId, log)
+}
+
+// applySystemSettingsCredentials checks if system settings has meeting notes enabled
+// with decrypted credentials for the selected provider. If so, it returns a new
+// ProviderAccount with the decrypted credentials, suitable for creating an Insights provider.
+//
+// SECURITY: This function handles plaintext credentials. The returned ProviderAccount
+// must ONLY be used to create a provider instance and must never be:
+//   - serialized into HTTP responses
+//   - stored in room metadata
+//   - written to logs
+//   - sent to any client
+//
+// Returns:
+//   - (account, nil) if system settings provides valid credentials (or no override needed)
+//   - (nil, nil) if meeting notes is enabled but required credentials are missing
+//   - (nil, err) on unexpected errors
+func (s *InsightsModel) applySystemSettingsCredentials(ctx context.Context, account *config.ProviderAccount, serviceConfig *config.ServiceConfig) (*config.ProviderAccount, error) {
+	settingsModel := NewProductAdminSystemSettingsModel(s.db, s.appConfig, s.logger.Logger)
+	runtimeCfg, err := settingsModel.GetMeetingNotesRuntimeConfig(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read meeting notes runtime config: %w", err)
+	}
+
+	// If meeting notes is globally disabled, do not override.
+	if !runtimeCfg.Enabled {
+		return account, nil
+	}
+
+	// Only apply credentials for the selected provider.
+	// This does not affect Azure/Google/OpenAI existing capabilities.
+	switch runtimeCfg.Provider {
+	case "bailian":
+		// Validate required Bailian fields
+		if runtimeCfg.BailianAsrApiKey == "" || runtimeCfg.BailianWorkspaceId == "" {
+			return nil, nil // enabled but missing required credentials
+		}
+
+		// Create a copy of the account with decrypted credentials
+		newAccount := &config.ProviderAccount{
+			ID: account.ID,
+			Credentials: config.CredentialsConfig{
+				APIKey: runtimeCfg.BailianAsrApiKey,
+				Region: "", // not used for Bailian
+			},
+			Options: map[string]interface{}{},
+		}
+		// Copy existing options
+		for k, v := range account.Options {
+			newAccount.Options[k] = v
+		}
+		// Override with system settings values
+		newAccount.Options["workspace_id"] = runtimeCfg.BailianWorkspaceId
+		if runtimeCfg.BailianAsrAppKey != "" {
+			newAccount.Options["asr_model"] = runtimeCfg.BailianAsrAppKey
+		}
+		if runtimeCfg.BailianLlmApiKey != "" {
+			newAccount.Options["llm_api_key"] = runtimeCfg.BailianLlmApiKey
+		}
+		if runtimeCfg.BailianLlmModelId != "" {
+			newAccount.Options["llm_model"] = runtimeCfg.BailianLlmModelId
+		}
+		return newAccount, nil
+
+	case "management-platform":
+		// For management-platform, the provider implementation is not yet available.
+		// Return nil to indicate credentials are configured but provider is missing.
+		if runtimeCfg.MgmtApiKey == "" {
+			return nil, nil
+		}
+		// When management-platform provider is implemented, construct the account here.
+		return nil, fmt.Errorf("management-platform provider not yet implemented")
+
+	default:
+		// Unknown provider - do not override
+		return account, nil
+	}
 }

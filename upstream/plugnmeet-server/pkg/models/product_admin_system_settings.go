@@ -567,6 +567,115 @@ func (m *ProductAdminSystemSettingsModel) decryptSecret(ciphertext string) (stri
 	return string(plaintext), nil
 }
 
+// MeetingNotesRuntimeConfig holds the decrypted runtime configuration for meeting notes.
+// This is ONLY used server-side to create Insights provider instances.
+// It must NEVER be exposed to HTTP responses, room metadata, logs, or client-visible fields.
+type MeetingNotesRuntimeConfig struct {
+	Enabled  bool
+	Provider string // "bailian" or "management-platform"
+	Prompt   string
+
+	// Bailian-specific (decrypted)
+	BailianAsrApiKey   string
+	BailianAsrAppKey   string
+	BailianWorkspaceId string
+	BailianLlmApiKey   string
+	BailianLlmModelId  string
+
+	// Management-platform-specific (decrypted)
+	MgmtApiKey      string
+	MgmtPlatformUrl string
+	MgmtSummaryUrl  string
+	MgmtMinutesUrl  string
+}
+
+// GetMeetingNotesRuntimeConfig reads the meeting notes configuration from the database
+// and decrypts the credentials for the SELECTED provider only.
+//
+// SECURITY: This method returns plaintext credentials and must ONLY be called
+// in server-side runtime paths (e.g., before creating an Insights provider).
+// The result must never be:
+//   - serialized into HTTP responses
+//   - stored in room metadata
+//   - written to logs
+//   - sent to any client
+//
+// The sanitized GetSettings() method (which returns *Configured flags) is the
+// correct source for admin UI and other non-runtime consumers.
+func (m *ProductAdminSystemSettingsModel) GetMeetingNotesRuntimeConfig(ctx context.Context) (*MeetingNotesRuntimeConfig, error) {
+	var settings dbmodels.SystemSettings
+	err := m.db.WithContext(ctx).FirstOrCreate(&settings, dbmodels.SystemSettings{ID: systemSettingsSingleton}).Error
+	if err != nil {
+		return nil, err
+	}
+
+	cfg := &MeetingNotesRuntimeConfig{
+		Enabled:  false,
+		Provider: "",
+	}
+
+	if settings.MeetingNotesConfig == "" {
+		return cfg, nil
+	}
+
+	var notesCfg MeetingNotesConfig
+	if err := json.Unmarshal([]byte(settings.MeetingNotesConfig), &notesCfg); err != nil {
+		return nil, fmt.Errorf("failed to parse meeting notes config: %w", err)
+	}
+
+	cfg.Enabled = notesCfg.Enabled
+	cfg.Provider = notesCfg.Provider
+	cfg.Prompt = notesCfg.Prompt
+
+	// Only decrypt credentials for the SELECTED provider.
+	// The other provider's credentials remain encrypted and untouched.
+	switch notesCfg.Provider {
+	case "bailian":
+		if notesCfg.Configs.Bailian != nil {
+			bc := notesCfg.Configs.Bailian
+			cfg.BailianAsrAppKey = bc.AsrAppKey
+			cfg.BailianWorkspaceId = bc.WorkspaceId
+			cfg.BailianLlmModelId = bc.LlmModelId
+
+			// Decrypt ASR API key if present
+			if bc.AsrApiKey != "" {
+				decrypted, err := m.decryptSecret(bc.AsrApiKey)
+				if err != nil {
+					return nil, fmt.Errorf("failed to decrypt bailian asrApiKey: %w", err)
+				}
+				cfg.BailianAsrApiKey = decrypted
+			}
+
+			// Decrypt LLM API key if present
+			if bc.LlmApiKey != "" {
+				decrypted, err := m.decryptSecret(bc.LlmApiKey)
+				if err != nil {
+					return nil, fmt.Errorf("failed to decrypt bailian llmApiKey: %w", err)
+				}
+				cfg.BailianLlmApiKey = decrypted
+			}
+		}
+
+	case "management-platform":
+		if notesCfg.Configs.ManagementPlatform != nil {
+			mp := notesCfg.Configs.ManagementPlatform
+			cfg.MgmtPlatformUrl = mp.PlatformUrl
+			cfg.MgmtSummaryUrl = mp.SummaryUrl
+			cfg.MgmtMinutesUrl = mp.MinutesUrl
+
+			if mp.ApiKey != "" {
+				decrypted, err := m.decryptSecret(mp.ApiKey)
+				if err != nil {
+					return nil, fmt.Errorf("failed to decrypt management-platform apiKey: %w", err)
+				}
+				cfg.MgmtApiKey = decrypted
+			}
+		}
+	}
+
+	return cfg, nil
+}
+
 func (m *ProductAdminSystemSettingsModel) testSMTPConnection(cfg SmtpConfig, timeout time.Duration) error {
 	addr := net.JoinHostPort(cfg.Server, fmt.Sprintf("%d", cfg.Port))
 	dialer := &net.Dialer{Timeout: timeout}

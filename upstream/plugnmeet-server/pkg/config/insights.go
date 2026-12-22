@@ -11,9 +11,10 @@ import (
 type ProviderType string
 
 const (
-	ProviderAzure  ProviderType = "azure"
-	ProviderGoogle ProviderType = "google"
-	ProviderOpenAI ProviderType = "openai"
+	ProviderAzure   ProviderType = "azure"
+	ProviderGoogle  ProviderType = "google"
+	ProviderOpenAI  ProviderType = "openai"
+	ProviderBailian ProviderType = "bailian"
 )
 
 // ModelPricing holds pricing information for a service.
