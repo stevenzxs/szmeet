@@ -11,3 +11,4 @@ upstream/plugnmeet-client/node_modules/
 tools/e2e/node_modules/
 *.log
 *.png
+/upstream/plugnmeet-client/dist.backup-20261221-170805

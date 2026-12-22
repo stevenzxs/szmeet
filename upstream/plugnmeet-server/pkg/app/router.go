@@ -92,7 +92,7 @@ func NewRouter(appConfig *config.AppConfig, ctrl ApplicationControllers, ll *log
 	}
 
 	app.Use(cors.New(cors.Config{
-		AllowMethods: []string{"POST", "GET", "OPTIONS", "HEAD"},
+		AllowMethods: []string{"POST", "GET", "OPTIONS", "HEAD", "PUT", "DELETE"},
 	}))
 
 	// --- Route Registration ---

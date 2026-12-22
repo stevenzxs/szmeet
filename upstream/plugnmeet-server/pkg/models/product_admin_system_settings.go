@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/smtp"
+	"strings"
 	"time"
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
@@ -36,32 +37,42 @@ var (
 )
 
 type SmtpConfig struct {
-	Server       string `json:"server"`
-	Port         int    `json:"port"`
-	Encryption   string `json:"encryption"` // "NONE", "STARTTLS", "SSL/TLS"
-	Username     string `json:"username"`
-	Password     string `json:"password"`
-	FromAddress  string `json:"fromAddress"`
-	FromName     string `json:"fromName"`
+	Server      string `json:"server"`
+	Port        int    `json:"port"`
+	Encryption  string `json:"encryption"` // "NONE", "STARTTLS", "SSL/TLS"
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+	FromAddress string `json:"fromAddress"`
+	FromName    string `json:"fromName"`
 }
 
 type BailianConfig struct {
-	AsrApiKey   string `json:"asrApiKey"`
-	AsrAppKey   string `json:"asrAppKey"`
-	LlmApiKey   string `json:"llmApiKey"`
-	LlmModelId  string `json:"llmModelId"`
+	AsrApiKey       string `json:"asrApiKey"`       // 加密存储
+	AsrAppKey       string `json:"asrAppKey"`       // ASR 模型/App Key
+	SummaryEndpoint string `json:"summaryEndpoint"` // 总结服务 Endpoint
+	WorkspaceId     string `json:"workspaceId"`     // 北京 Workspace ID
+	LlmApiKey       string `json:"llmApiKey"`       // 加密存储
+	LlmModelId      string `json:"llmModelId"`      // 总结模型
 }
 
 type ManagementPlatformConfig struct {
-	PlatformUrl string `json:"platformUrl"`
-	ApiKey      string `json:"apiKey"`
+	PlatformUrl string `json:"platformUrl"` // ASR WebSocket URL
+	SummaryUrl  string `json:"summaryUrl"`  // 会议总结 URL
+	MinutesUrl  string `json:"minutesUrl"`  // 会议纪要 URL
+	ApiKey      string `json:"apiKey"`      // 加密存储
+}
+
+// MeetingNotesConfigs stores both provider configurations independently
+type MeetingNotesConfigs struct {
+	Bailian            *BailianConfig            `json:"bailian,omitempty"`
+	ManagementPlatform *ManagementPlatformConfig `json:"management-platform,omitempty"`
 }
 
 type MeetingNotesConfig struct {
-	Enabled  bool        `json:"enabled"`
-	Provider string      `json:"provider"` // "bailian", "management-platform"
-	Prompt   string      `json:"prompt"`
-	Config   interface{} `json:"config"` // BailianConfig or ManagementPlatformConfig
+	Enabled  bool                `json:"enabled"`
+	Provider string              `json:"provider"` // "bailian", "management-platform"
+	Prompt   string              `json:"prompt"`
+	Configs  MeetingNotesConfigs `json:"configs"` // Both provider configs
 }
 
 type ProductAdminSystemSettingsModel struct {
@@ -96,13 +107,13 @@ func (m *ProductAdminSystemSettingsModel) GetSettings(ctx context.Context) (map[
 		if err := json.Unmarshal([]byte(settings.SmtpConfig), &smtpCfg); err == nil {
 			configured := smtpCfg.Password != ""
 			result["smtp"] = map[string]interface{}{
-				"server":      smtpCfg.Server,
-				"port":        smtpCfg.Port,
-				"encryption":  smtpCfg.Encryption,
-				"username":    smtpCfg.Username,
-				"fromAddress": smtpCfg.FromAddress,
-				"fromName":    smtpCfg.FromName,
-				"configured":  configured,
+				"server":             smtpCfg.Server,
+				"port":               smtpCfg.Port,
+				"encryption":         smtpCfg.Encryption,
+				"username":           smtpCfg.Username,
+				"fromAddress":        smtpCfg.FromAddress,
+				"fromName":           smtpCfg.FromName,
+				"passwordConfigured": configured,
 			}
 		}
 	}
@@ -111,23 +122,26 @@ func (m *ProductAdminSystemSettingsModel) GetSettings(ctx context.Context) (map[
 	if settings.MeetingNotesConfig != "" {
 		var notesCfg MeetingNotesConfig
 		if err := json.Unmarshal([]byte(settings.MeetingNotesConfig), &notesCfg); err == nil {
-			sanitizedConfig := map[string]interface{}{}
-			
-			if notesCfg.Provider == "bailian" {
-				configBytes, _ := json.Marshal(notesCfg.Config)
-				var bailianCfg BailianConfig
-				if json.Unmarshal(configBytes, &bailianCfg) == nil {
-					sanitizedConfig["asrApiKey"] = m.sanitizeSecret(bailianCfg.AsrApiKey)
-					sanitizedConfig["asrAppKey"] = m.sanitizeSecret(bailianCfg.AsrAppKey)
-					sanitizedConfig["llmApiKey"] = m.sanitizeSecret(bailianCfg.LlmApiKey)
-					sanitizedConfig["llmModelId"] = bailianCfg.LlmModelId
+			configs := map[string]interface{}{}
+
+			// Always return both provider configs
+			if notesCfg.Configs.Bailian != nil {
+				configs["bailian"] = map[string]interface{}{
+					"asrApiKeyConfigured": notesCfg.Configs.Bailian.AsrApiKey != "",
+					"asrAppKey":           notesCfg.Configs.Bailian.AsrAppKey,
+					"summaryEndpoint":     notesCfg.Configs.Bailian.SummaryEndpoint,
+					"workspaceId":         notesCfg.Configs.Bailian.WorkspaceId,
+					"llmApiKeyConfigured": notesCfg.Configs.Bailian.LlmApiKey != "",
+					"llmModelId":          notesCfg.Configs.Bailian.LlmModelId,
 				}
-			} else if notesCfg.Provider == "management-platform" {
-				configBytes, _ := json.Marshal(notesCfg.Config)
-				var platformCfg ManagementPlatformConfig
-				if json.Unmarshal(configBytes, &platformCfg) == nil {
-					sanitizedConfig["platformUrl"] = platformCfg.PlatformUrl
-					sanitizedConfig["apiKey"] = m.sanitizeSecret(platformCfg.ApiKey)
+			}
+
+			if notesCfg.Configs.ManagementPlatform != nil {
+				configs["management-platform"] = map[string]interface{}{
+					"platformUrl":      notesCfg.Configs.ManagementPlatform.PlatformUrl,
+					"summaryUrl":       notesCfg.Configs.ManagementPlatform.SummaryUrl,
+					"minutesUrl":       notesCfg.Configs.ManagementPlatform.MinutesUrl,
+					"apiKeyConfigured": notesCfg.Configs.ManagementPlatform.ApiKey != "",
 				}
 			}
 
@@ -135,7 +149,7 @@ func (m *ProductAdminSystemSettingsModel) GetSettings(ctx context.Context) (map[
 				"enabled":  notesCfg.Enabled,
 				"provider": notesCfg.Provider,
 				"prompt":   notesCfg.Prompt,
-				"config":   sanitizedConfig,
+				"configs":  configs,
 			}
 		}
 	}
@@ -149,17 +163,28 @@ func (m *ProductAdminSystemSettingsModel) UpdateTheme(ctx context.Context, actor
 		return ErrInvalidTheme
 	}
 
-	var settings dbmodels.SystemSettings
-	err := m.db.WithContext(ctx).FirstOrCreate(&settings, dbmodels.SystemSettings{ID: systemSettingsSingleton}).Error
-	if err != nil {
-		return err
+	// Use field-level update to avoid overwriting other fields
+	result := m.db.WithContext(ctx).Model(&dbmodels.SystemSettings{}).
+		Where("id = ?", systemSettingsSingleton).
+		Updates(map[string]interface{}{
+			"theme":      theme,
+			"updated_by": actorID,
+		})
+
+	if result.Error != nil {
+		return result.Error
 	}
 
-	settings.Theme = theme
-	settings.UpdatedBy = actorID
-	
-	if err := m.db.WithContext(ctx).Save(&settings).Error; err != nil {
-		return err
+	// Create record if it doesn't exist
+	if result.RowsAffected == 0 {
+		settings := dbmodels.SystemSettings{
+			ID:        systemSettingsSingleton,
+			Theme:     theme,
+			UpdatedBy: actorID,
+		}
+		if err := m.db.WithContext(ctx).Create(&settings).Error; err != nil {
+			return err
+		}
 	}
 
 	m.logger.WithFields(logrus.Fields{
@@ -190,7 +215,7 @@ func (m *ProductAdminSystemSettingsModel) UpdateSMTP(ctx context.Context, actorI
 		return err
 	}
 
-	// If password is empty, try to preserve existing password
+	// If password is empty, preserve existing password
 	if cfg.Password == "" && settings.SmtpConfig != "" {
 		var existingCfg SmtpConfig
 		if err := json.Unmarshal([]byte(settings.SmtpConfig), &existingCfg); err == nil {
@@ -198,14 +223,24 @@ func (m *ProductAdminSystemSettingsModel) UpdateSMTP(ctx context.Context, actorI
 		}
 	}
 
+	// Test connection with decrypted password
+	testCfg := cfg
+	if testCfg.Password != "" && m.isEncrypted(testCfg.Password) {
+		decrypted, err := m.decryptSecret(testCfg.Password)
+		if err != nil {
+			return err
+		}
+		testCfg.Password = decrypted
+	}
+
 	// Quick connection test (3 seconds timeout)
-	if err := m.testSMTPConnection(cfg, 3*time.Second); err != nil {
+	if err := m.testSMTPConnection(testCfg, 3*time.Second); err != nil {
 		m.logger.WithError(err).Error("SMTP connection test failed")
 		return ErrSMTPConnectionFailed
 	}
 
-	// Encrypt password before storing
-	if cfg.Password != "" {
+	// Encrypt password only if it's not already encrypted
+	if cfg.Password != "" && !m.isEncrypted(cfg.Password) {
 		encrypted, err := m.encryptSecret(cfg.Password)
 		if err != nil {
 			return err
@@ -218,11 +253,16 @@ func (m *ProductAdminSystemSettingsModel) UpdateSMTP(ctx context.Context, actorI
 		return err
 	}
 
-	settings.SmtpConfig = string(configJSON)
-	settings.UpdatedBy = actorID
+	// Use field-level update to avoid overwriting other fields
+	result := m.db.WithContext(ctx).Model(&dbmodels.SystemSettings{}).
+		Where("id = ?", systemSettingsSingleton).
+		Updates(map[string]interface{}{
+			"smtp_config": string(configJSON),
+			"updated_by":  actorID,
+		})
 
-	if err := m.db.WithContext(ctx).Save(&settings).Error; err != nil {
-		return err
+	if result.Error != nil {
+		return result.Error
 	}
 
 	m.logger.WithFields(logrus.Fields{
@@ -275,55 +315,156 @@ func (m *ProductAdminSystemSettingsModel) SendTestEmail(ctx context.Context, toE
 }
 
 // UpdateMeetingNotes updates meeting notes configuration
-func (m *ProductAdminSystemSettingsModel) UpdateMeetingNotes(ctx context.Context, actorID uint64, cfg MeetingNotesConfig) error {
+func (m *ProductAdminSystemSettingsModel) UpdateMeetingNotes(ctx context.Context, actorID uint64, enabled bool, provider string, prompt string, configProvider string, config interface{}) error {
 	// Validate provider
-	if cfg.Provider != "bailian" && cfg.Provider != "management-platform" {
+	if provider != "" && provider != "bailian" && provider != "management-platform" {
 		return ErrInvalidNotesConfig
 	}
 
-	// Validate prompt length
-	if len(cfg.Prompt) < 1 || len(cfg.Prompt) > 500 {
+	// Validate prompt length if provided
+	if prompt != "" && (len(prompt) < 1 || len(prompt) > 500) {
 		return ErrInvalidNotesConfig
 	}
 
-	// Get existing settings to preserve secrets if not provided
+	// Get existing settings
 	var settings dbmodels.SystemSettings
 	err := m.db.WithContext(ctx).FirstOrCreate(&settings, dbmodels.SystemSettings{ID: systemSettingsSingleton}).Error
 	if err != nil {
 		return err
 	}
 
-	// Preserve existing secrets if new config doesn't provide them
+	// Parse existing config
+	var notesCfg MeetingNotesConfig
 	if settings.MeetingNotesConfig != "" {
-		var existingCfg MeetingNotesConfig
-		if err := json.Unmarshal([]byte(settings.MeetingNotesConfig), &existingCfg); err == nil {
-			cfg = m.mergeNotesConfig(existingCfg, cfg)
+		if err := json.Unmarshal([]byte(settings.MeetingNotesConfig), &notesCfg); err != nil {
+			// Initialize empty config if parse fails
+			notesCfg = MeetingNotesConfig{
+				Configs: MeetingNotesConfigs{},
+			}
+		}
+	} else {
+		notesCfg = MeetingNotesConfig{
+			Configs: MeetingNotesConfigs{},
 		}
 	}
 
-	// Encrypt secrets
-	cfg, err = m.encryptNotesConfig(cfg)
+	// Update global fields
+	notesCfg.Enabled = enabled
+	if provider != "" {
+		notesCfg.Provider = provider
+	}
+	if prompt != "" {
+		notesCfg.Prompt = prompt
+	}
+
+	// Update specific provider config if provided
+	if configProvider != "" && config != nil {
+		configBytes, _ := json.Marshal(config)
+
+		if configProvider == "bailian" {
+			var newCfg BailianConfig
+			if err := json.Unmarshal(configBytes, &newCfg); err != nil {
+				return err
+			}
+
+			// Preserve existing config and merge with new values
+			if notesCfg.Configs.Bailian == nil {
+				notesCfg.Configs.Bailian = &BailianConfig{}
+			}
+
+			// Preserve encrypted keys if not provided or empty
+			if newCfg.AsrApiKey != "" {
+				if !m.isEncrypted(newCfg.AsrApiKey) {
+					encrypted, err := m.encryptSecret(newCfg.AsrApiKey)
+					if err != nil {
+						return err
+					}
+					notesCfg.Configs.Bailian.AsrApiKey = encrypted
+				} else {
+					notesCfg.Configs.Bailian.AsrApiKey = newCfg.AsrApiKey
+				}
+			}
+
+			if newCfg.AsrAppKey != "" {
+				notesCfg.Configs.Bailian.AsrAppKey = newCfg.AsrAppKey
+			}
+
+			if newCfg.LlmApiKey != "" {
+				if !m.isEncrypted(newCfg.LlmApiKey) {
+					encrypted, err := m.encryptSecret(newCfg.LlmApiKey)
+					if err != nil {
+						return err
+					}
+					notesCfg.Configs.Bailian.LlmApiKey = encrypted
+				} else {
+					notesCfg.Configs.Bailian.LlmApiKey = newCfg.LlmApiKey
+				}
+			}
+
+			if newCfg.LlmModelId != "" {
+				notesCfg.Configs.Bailian.LlmModelId = newCfg.LlmModelId
+			}
+
+		} else if configProvider == "management-platform" {
+			var newCfg ManagementPlatformConfig
+			if err := json.Unmarshal(configBytes, &newCfg); err != nil {
+				return err
+			}
+
+			// Preserve existing config and merge with new values
+			if notesCfg.Configs.ManagementPlatform == nil {
+				notesCfg.Configs.ManagementPlatform = &ManagementPlatformConfig{}
+			}
+
+			if newCfg.PlatformUrl != "" {
+				notesCfg.Configs.ManagementPlatform.PlatformUrl = newCfg.PlatformUrl
+			}
+
+			if newCfg.SummaryUrl != "" {
+				notesCfg.Configs.ManagementPlatform.SummaryUrl = newCfg.SummaryUrl
+			}
+
+			if newCfg.MinutesUrl != "" {
+				notesCfg.Configs.ManagementPlatform.MinutesUrl = newCfg.MinutesUrl
+			}
+
+			if newCfg.ApiKey != "" {
+				if !m.isEncrypted(newCfg.ApiKey) {
+					encrypted, err := m.encryptSecret(newCfg.ApiKey)
+					if err != nil {
+						return err
+					}
+					notesCfg.Configs.ManagementPlatform.ApiKey = encrypted
+				} else {
+					notesCfg.Configs.ManagementPlatform.ApiKey = newCfg.ApiKey
+				}
+			}
+		}
+	}
+
+	configJSON, err := json.Marshal(notesCfg)
 	if err != nil {
 		return err
 	}
 
-	configJSON, err := json.Marshal(cfg)
-	if err != nil {
-		return err
-	}
+	// Use field-level update to avoid overwriting other fields
+	result := m.db.WithContext(ctx).Model(&dbmodels.SystemSettings{}).
+		Where("id = ?", systemSettingsSingleton).
+		Updates(map[string]interface{}{
+			"meeting_notes_config": string(configJSON),
+			"updated_by":           actorID,
+		})
 
-	settings.MeetingNotesConfig = string(configJSON)
-	settings.UpdatedBy = actorID
-
-	if err := m.db.WithContext(ctx).Save(&settings).Error; err != nil {
-		return err
+	if result.Error != nil {
+		return result.Error
 	}
 
 	m.logger.WithFields(logrus.Fields{
-		"audit_action": "update_meeting_notes",
-		"actor_id":     actorID,
-		"provider":     cfg.Provider,
-		"enabled":      cfg.Enabled,
+		"audit_action":    "update_meeting_notes",
+		"actor_id":        actorID,
+		"provider":        notesCfg.Provider,
+		"enabled":         notesCfg.Enabled,
+		"config_provider": configProvider,
 	}).Info("system settings audit")
 
 	return nil
@@ -337,17 +478,24 @@ func (m *ProductAdminSystemSettingsModel) DeleteRoomNotesSettings(ctx context.Co
 		"audit_action": "delete_room_notes_migration",
 		"actor_id":     actorID,
 	}).Info("system settings audit")
-	
+
 	return 0, nil
 }
 
 // Helper functions
 
-func (m *ProductAdminSystemSettingsModel) sanitizeSecret(secret string) interface{} {
-	if secret == "" {
-		return nil
+func (m *ProductAdminSystemSettingsModel) isEncrypted(text string) bool {
+	// Check if the text is base64 encoded and has reasonable length for encrypted data
+	if len(text) < 20 {
+		return false
 	}
-	return "***已配置***"
+	// Try to decode as base64
+	_, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		return false
+	}
+	// Additional heuristic: encrypted data shouldn't contain spaces or common password characters
+	return !strings.ContainsAny(text, " !@#$%^&*()_+-=[]{}|;:',.<>?/")
 }
 
 func (m *ProductAdminSystemSettingsModel) encryptSecret(plaintext string) (string, error) {
@@ -449,7 +597,7 @@ func (m *ProductAdminSystemSettingsModel) sendSMTPEmail(cfg SmtpConfig, toEmail 
 
 	subject := "[会聚会议] SMTP 配置测试"
 	body := "这是一封测试邮件，用于验证 SMTP 配置是否正确。如果您收到此邮件，说明配置成功。"
-	
+
 	msg := []byte(fmt.Sprintf(
 		"From: %s <%s>\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n",
 		cfg.FromName, from, toEmail, subject, body,
@@ -461,7 +609,7 @@ func (m *ProductAdminSystemSettingsModel) sendSMTPEmail(cfg SmtpConfig, toEmail 
 	}
 
 	dialer := &net.Dialer{Timeout: timeout}
-	
+
 	if cfg.Encryption == "SSL/TLS" || cfg.Port == 465 {
 		conn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{ServerName: cfg.Server, MinVersion: tls.VersionTLS12})
 		if err != nil {
@@ -497,94 +645,4 @@ func (m *ProductAdminSystemSettingsModel) sendSMTPEmail(cfg SmtpConfig, toEmail 
 	}
 
 	return smtp.SendMail(addr, auth, from, []string{toEmail}, msg)
-}
-
-func (m *ProductAdminSystemSettingsModel) mergeNotesConfig(existing, new MeetingNotesConfig) MeetingNotesConfig {
-	// Merge logic: preserve existing secrets if new ones are empty or placeholder
-	if new.Provider == existing.Provider {
-		existingBytes, _ := json.Marshal(existing.Config)
-		newBytes, _ := json.Marshal(new.Config)
-		
-		if new.Provider == "bailian" {
-			var existingCfg, newCfg BailianConfig
-			json.Unmarshal(existingBytes, &existingCfg)
-			json.Unmarshal(newBytes, &newCfg)
-			
-			if newCfg.AsrApiKey == "" {
-				newCfg.AsrApiKey = existingCfg.AsrApiKey
-			}
-			if newCfg.AsrAppKey == "" {
-				newCfg.AsrAppKey = existingCfg.AsrAppKey
-			}
-			if newCfg.LlmApiKey == "" {
-				newCfg.LlmApiKey = existingCfg.LlmApiKey
-			}
-			new.Config = newCfg
-		} else if new.Provider == "management-platform" {
-			var existingCfg, newCfg ManagementPlatformConfig
-			json.Unmarshal(existingBytes, &existingCfg)
-			json.Unmarshal(newBytes, &newCfg)
-			
-			if newCfg.ApiKey == "" {
-				newCfg.ApiKey = existingCfg.ApiKey
-			}
-			new.Config = newCfg
-		}
-	}
-	
-	return new
-}
-
-func (m *ProductAdminSystemSettingsModel) encryptNotesConfig(cfg MeetingNotesConfig) (MeetingNotesConfig, error) {
-	configBytes, _ := json.Marshal(cfg.Config)
-	
-	if cfg.Provider == "bailian" {
-		var bailianCfg BailianConfig
-		if err := json.Unmarshal(configBytes, &bailianCfg); err != nil {
-			return cfg, err
-		}
-		
-		if bailianCfg.AsrApiKey != "" && bailianCfg.AsrApiKey != "***已配置***" {
-			encrypted, err := m.encryptSecret(bailianCfg.AsrApiKey)
-			if err != nil {
-				return cfg, err
-			}
-			bailianCfg.AsrApiKey = encrypted
-		}
-		
-		if bailianCfg.AsrAppKey != "" && bailianCfg.AsrAppKey != "***已配置***" {
-			encrypted, err := m.encryptSecret(bailianCfg.AsrAppKey)
-			if err != nil {
-				return cfg, err
-			}
-			bailianCfg.AsrAppKey = encrypted
-		}
-		
-		if bailianCfg.LlmApiKey != "" && bailianCfg.LlmApiKey != "***已配置***" {
-			encrypted, err := m.encryptSecret(bailianCfg.LlmApiKey)
-			if err != nil {
-				return cfg, err
-			}
-			bailianCfg.LlmApiKey = encrypted
-		}
-		
-		cfg.Config = bailianCfg
-	} else if cfg.Provider == "management-platform" {
-		var platformCfg ManagementPlatformConfig
-		if err := json.Unmarshal(configBytes, &platformCfg); err != nil {
-			return cfg, err
-		}
-		
-		if platformCfg.ApiKey != "" && platformCfg.ApiKey != "***已配置***" {
-			encrypted, err := m.encryptSecret(platformCfg.ApiKey)
-			if err != nil {
-				return cfg, err
-			}
-			platformCfg.ApiKey = encrypted
-		}
-		
-		cfg.Config = platformCfg
-	}
-	
-	return cfg, nil
 }

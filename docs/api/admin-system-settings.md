@@ -12,7 +12,7 @@
 
 ### 1. 获取系统设置
 
-**GET** `/api/admin/system-settings`
+**GET** `/api/v1/admin/system-settings`
 
 获取当前系统所有配置（密钥字段不返回）。
 
@@ -27,17 +27,23 @@
     "username": "mailer@example.com",
     "fromAddress": "noreply@example.com",
     "fromName": "会聚会议",
-    "configured": true
+    "passwordConfigured": true
   },
   "meetingNotes": {
     "enabled": true,
     "provider": "bailian",
     "prompt": "请生成本次会议的详细纪要...",
-    "config": {
-      "asrApiKey": "***已配置***",
-      "asrAppKey": "***已配置***",
-      "llmApiKey": "***已配置***",
-      "llmModelId": "qwen-plus"
+    "configs": {
+      "bailian": {
+        "asrApiKeyConfigured": true,
+        "asrAppKey": "app-key-value",
+        "llmApiKeyConfigured": true,
+        "llmModelId": "qwen-plus"
+      },
+      "management-platform": {
+        "platformUrl": "https://meet-mgmt.example.com",
+        "apiKeyConfigured": true
+      }
     }
   }
 }
@@ -45,17 +51,19 @@
 
 **字段说明：**
 - `theme`: `"light"` | `"dark"`
-- `smtp.configured`: SMTP 是否已完整配置（密码已保存）
+- `smtp.passwordConfigured`: SMTP 密码是否已配置（布尔标志）
 - `smtp.password`: **不返回**（write-only）
 - `meetingNotes.enabled`: 全局启用/禁用会议纪要
+- `meetingNotes.provider`: 当前活动的 provider
 - `meetingNotes.prompt`: 全局纪要生成提示词
-- `meetingNotes.config.*ApiKey`: 密钥显示为 `"***已配置***"`，未配置显示 `null`
+- `meetingNotes.configs`: **两套方案配置独立保存**，始终返回已配置的所有方案
+- `meetingNotes.configs.*.asrApiKeyConfigured/llmApiKeyConfigured/apiKeyConfigured`: 密钥配置状态布尔标志，不返回密钥原文
 
 ---
 
 ### 2. 更新外观主题
 
-**PUT** `/api/admin/system-settings/theme`
+**PUT** `/api/v1/admin/system-settings/theme`
 
 立即切换全局主题，所有在线管理员会话即时生效。
 
@@ -86,9 +94,9 @@
 
 ### 3. 更新 SMTP 配置
 
-**PUT** `/api/admin/system-settings/smtp`
+**PUT** `/api/v1/admin/system-settings/smtp`
 
-更新 SMTP 发件配置。字段修改后自动保存，密码仅在提供时更新。
+更新 SMTP 发件配置。支持局部更新，未提供的字段（包括密码）保留已存值。
 
 **Request**
 ```json
@@ -111,7 +119,7 @@
 ```json
 {
   "success": true,
-  "configured": true
+  "passwordConfigured": true
 }
 ```
 
@@ -138,15 +146,15 @@
 
 **业务规则：**
 1. 更新时后端应测试 SMTP 服务器可达性（快速连接测试，不发邮件）
-2. 密码字段为空或不提供时，保留现有密码
-3. 密码替换需明确提供新值
-4. 配置成功保存后，`configured` 字段变为 `true`
+2. 密码字段为空或不提供时，保留现有密码（不重复加密已加密密码）
+3. 密码替换需明确提供新明文值
+4. 配置成功保存后，`passwordConfigured` 字段变为 `true`
 
 ---
 
 ### 4. 发送 SMTP 测试邮件
 
-**POST** `/api/admin/system-settings/smtp/test`
+**POST** `/api/v1/admin/system-settings/smtp/test`
 
 使用**当前已保存**的 SMTP 配置发送测试邮件。若配置未完整保存或上次更新失败，返回错误。
 
@@ -193,16 +201,26 @@
 
 ### 5. 更新会议纪要服务配置
 
-**PUT** `/api/admin/system-settings/meeting-notes`
+**PUT** `/api/v1/admin/system-settings/meeting-notes`
 
-更新会议纪要全局配置。切换 provider 时，配置原子切换，失败保留上次有效配置。
+更新会议纪要全局配置。支持局部更新：
+- 仅更新全局开关/提示词/活动 provider：不提供 `configProvider` 和 `config`
+- 更新特定方案配置：提供 `configProvider` + `config`，只更新该方案，不影响另一方案
+- 切换活动方案：只提供 `provider`，不清空任一方案配置
 
-**Request - 阿里百炼**
+**Request - 仅切换活动 provider**
 ```json
 {
   "enabled": true,
-  "provider": "bailian",
-  "prompt": "请生成本次会议的详细纪要，包括关键讨论点、决策和行动项。",
+  "provider": "management-platform"
+}
+```
+
+**Request - 更新百炼配置（不影响管理平台配置）**
+```json
+{
+  "enabled": true,
+  "configProvider": "bailian",
   "config": {
     "asrApiKey": "new_asr_key_optional",
     "asrAppKey": "new_app_key_optional",
@@ -212,12 +230,11 @@
 }
 ```
 
-**Request - 会管理平台**
+**Request - 更新管理平台配置（不影响百炼配置）**
 ```json
 {
   "enabled": true,
-  "provider": "management-platform",
-  "prompt": "生成会议纪要",
+  "configProvider": "management-platform",
   "config": {
     "platformUrl": "https://meet-mgmt.example.com",
     "apiKey": "new_key_optional"
@@ -227,16 +244,18 @@
 
 **字段说明：**
 - `enabled`: 全局启用/禁用会议纪要功能
-- `provider`: `"bailian"` | `"management-platform"`
+- `provider`: `"bailian"` | `"management-platform"` - 当前活动的方案
 - `prompt`: 全局纪要生成提示词（1-500字符）
-- `config.*ApiKey`: 密钥字段可选，仅在需要更新时提供
+- `configProvider`: 要更新配置的方案，可选，不提供则不更新任何方案配置
+- `config`: 对应方案的配置，密钥字段可选，仅在需要更新时提供
 
 **Response 200**
 ```json
 {
   "success": true,
   "provider": "bailian",
-  "enabled": true
+  "enabled": true,
+  "configProvider": "bailian"
 }
 ```
 
@@ -261,17 +280,19 @@
 ```
 
 **业务规则：**
-1. 切换 provider 时，后端应校验新 provider 配置完整性
-2. 配置校验失败，保留最后一次成功的 provider 和配置
-3. `enabled` 可单独更新，不影响 provider 和配置
-4. 密钥字段为空或不提供时，保留现有密钥
-5. 密钥替换或清除需明确操作：提供新值替换，提供 `null` 清除
+1. **两套方案独立保存**：百炼和管理平台配置各自独立存储，互不影响
+2. **局部更新**：
+   - 只提供 `provider` 时：切换活动方案，不影响任一方案配置
+   - 提供 `configProvider` + `config` 时：只更新指定方案，另一方案配置保持不变
+3. 密钥字段（asrApiKey/llmApiKey/apiKey）为空或不提供时，保留该方案已存密钥
+4. 密钥替换需提供新明文值，自动加密存储
+5. `enabled` 和 `prompt` 为全局字段，影响所有方案
 
 ---
 
 ### 6. 删除旧房间级纪要配置（迁移）
 
-**DELETE** `/api/admin/system-settings/migration/room-notes`
+**DELETE** `/api/v1/admin/system-settings/migration/room-notes`
 
 删除所有房间 metadata 中的旧纪要配置字段（`summaryEnabled`, `summaryPrompt`）。
 
@@ -329,18 +350,25 @@ interface MeetingNotesConfig {
   enabled: boolean;
   provider: "bailian" | "management-platform";
   prompt: string;
-  config: BailianConfig | ManagementPlatformConfig;
+  configs: {
+    bailian?: BailianConfig;
+    "management-platform"?: ManagementPlatformConfig;
+  };
 }
 
 interface BailianConfig {
   asrApiKey: string; // 加密存储
-  asrAppKey: string; // 加密存储
+  asrAppKey: string; // ASR 模型/App Key
+  summaryEndpoint: string; // 总结服务 Endpoint
+  workspaceId: string; // 北京 Workspace ID
   llmApiKey: string; // 加密存储
-  llmModelId: string;
+  llmModelId: string; // 总结模型
 }
 
 interface ManagementPlatformConfig {
-  platformUrl: string;
+  platformUrl: string; // ASR WebSocket URL
+  summaryUrl: string; // 会议总结 URL
+  minutesUrl: string; // 会议纪要 URL
   apiKey: string; // 加密存储
 }
 ```
