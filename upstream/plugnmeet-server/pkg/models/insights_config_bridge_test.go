@@ -1,12 +1,10 @@
 package models
 
 import (
-	"context"
 	"testing"
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestApplySystemSettingsCredentials_Disabled verifies no override when meeting notes is disabled.
