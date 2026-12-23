@@ -118,7 +118,9 @@ body[dir='rtl'] span.tooltip.tooltip-left::before {
 .header-reactions .tooltip-header::before {
   bottom: auto;
   top: -6px;
-  transform: rotate(225deg);
+  /* No rotation override: the base 45° diamond presents an upward corner
+     here. Tailwind v4's rotate-45 is the native `rotate` property, so a
+     `transform: rotate(...)` would multiply with it instead of replacing it. */
 }
 /* The footer's bottom mask would draw over the header surface — hide it. */
 .header-reactions .tooltip-header::after {

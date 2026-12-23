@@ -6,6 +6,11 @@ import {
   type ReactionsSurface,
 } from '../reactionSurface';
 
+// Coverage note: these tests pin the surface-class helpers only. They do
+// not render ReactionsIcon (repo vitest runs in node env without
+// @testing-library/react), so wiring regressions in reactions.tsx itself
+// are caught by typecheck and the visual check, not by this suite.
+
 describe('reaction surface classes', () => {
   it('scopes tooltips downward for the header surface', () => {
     expect(reactionsScopeClass('header')).toBe('header-reactions');
