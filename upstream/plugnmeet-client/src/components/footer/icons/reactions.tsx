@@ -17,12 +17,14 @@ import { addReaction, REACTION_EMOJIS } from '../../../store/slices/reactionsSli
 import { ReactionsIconSVG } from '../../../assets/Icons/ReactionsIconSVG';
 import { HandsIconSVG } from '../../../assets/Icons/HandsIconSVG';
 import {
+  reactionsButtonClass,
+  reactionsPanelClass,
   reactionsScopeClass,
   reactionsTooltipClass,
   type ReactionsSurface,
 } from './reactionSurface';
 
-const ReactionsIcon = ({ surface = 'footer' }: { surface?: ReactionsSurface }) => {
+const ReactionsIcon = ({ surface }: { surface?: ReactionsSurface }) => {
   const { t } = useTranslation();
   const conn = getNatsConn();
   const dispatch = useAppDispatch();
@@ -144,7 +146,7 @@ const ReactionsIcon = ({ surface = 'footer' }: { surface?: ReactionsSurface }) =
           <>
             <PopoverButton
               className={clsx(
-                'w-10 md:w-11 3xl:w-[52px] h-10 md:h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4 cursor-pointer outline-none focus-ring',
+                reactionsButtonClass(surface),
                 open
                   ? 'border-[rgba(124,206,247,0.25)] dark:border-Gray-800'
                   : isActiveRaisehand
@@ -158,15 +160,14 @@ const ReactionsIcon = ({ surface = 'footer' }: { surface?: ReactionsSurface }) =
                   'bg-gray-100 dark:bg-Gray-700': open,
                 })}
               >
-                <span className={reactionsTooltipClass(surface)}>{t('footer.icons.reactions')}</span>
+                <span className={reactionsTooltipClass(surface)}>
+                  {t('footer.icons.reactions')}
+                </span>
                 <ReactionsIconSVG classes={'h-[18px] 3xl:h-[22px] w-auto'} />
               </div>
             </PopoverButton>
 
-            <PopoverPanel
-              transition
-              className="absolute bottom-full start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 mb-3 z-50 transition ease-out data-[closed]:scale-95 data-[closed]:opacity-0 data-[enter]:duration-200 data-[leave]:duration-150"
-            >
+            <PopoverPanel transition className={reactionsPanelClass(surface)}>
               <div className="flex flex-col gap-2 p-2 rounded-2xl bg-white dark:bg-dark-primary border border-Gray-100 dark:border-Gray-700 shadow-lg">
                 {canReact && (
                   <div className="flex items-center gap-1">
