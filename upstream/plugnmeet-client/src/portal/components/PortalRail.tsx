@@ -16,6 +16,7 @@ import {
 } from '../../components/ui/tooltip';
 import { Button } from '../../components/ui/button';
 import { cn } from '../../lib/utils';
+import { logoAssetUrl } from '../../helpers/logoUrls';
 import { apiRequest, getSessionToken, PortalUser } from '../api';
 import { logoutToLogin } from '../PortalApp';
 import { ThemeToggle } from '../ui';
@@ -93,9 +94,13 @@ const PortalRail: React.FC<PortalRailProps> = ({ className }) => {
               <a
                 href="#/home"
                 aria-label="会聚会议首页"
-                className="flex h-10 w-10 items-center justify-center rounded-xl bg-suite-primary text-lg font-bold text-white"
+                className="flex h-10 w-10 items-center justify-center rounded-xl"
               >
-                会
+                <img
+                  src={logoAssetUrl('./assets', 'main-logo-light.png')}
+                  alt=""
+                  className="h-10 w-10 rounded-xl object-contain"
+                />
               </a>
             </TooltipTrigger>
             <TooltipContent side="right">会聚会议</TooltipContent>
