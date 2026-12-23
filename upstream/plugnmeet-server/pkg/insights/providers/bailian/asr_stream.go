@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
 	"strings"
 	"sync"
@@ -20,17 +19,33 @@ import (
 )
 
 const (
-	// Audio format constants
-	sampleRate = 16000
-	chunkMs    = 100
-	chunkBytes = sampleRate * chunkMs / 1000 * 2 // 单声道 PCM16
+	// Audio format constants. The insights media pipeline resamples every track
+	// to 16kHz mono before WriteSample (pkg/insights/media/transcoder.go
+	// targetSampleRate=16000 via lkmedia.WithTargetSampleRate), so the input
+	// sample rate is 16kHz by construction; Bailian receives sample_rate=16000.
+	inputSampleRate = 16000
+	sampleRate      = inputSampleRate
+	chunkMs         = 100
+	chunkBytes      = sampleRate * chunkMs / 1000 * 2 // 单声道 PCM16
+
+	// Realtime pacing: one input_audio_buffer.append per tick, exactly
+	// sendChunkSamples samples, so audio leaves at ~1.0x wall-clock speed.
+	sendInterval     = 100 * time.Millisecond
+	sendChunkSamples = sampleRate / 10 // 100ms of 16kHz mono PCM
+
+	// Backpressure: at most 30s of audio buffered; the oldest audio is dropped
+	// so the transcript can never lag minutes behind the meeting.
+	maxBufferedSamples = sampleRate * 30
+
+	throughputLogInterval = 5 * time.Second
 
 	// Timeouts
-	connectTimeout = 10 * time.Second
-	writeTimeout   = 5 * time.Second
-	sessionTimeout = 15 * time.Second
-	maxReconnects  = 3
-	reconnectDelay = 2 * time.Second
+	connectTimeout    = 10 * time.Second
+	writeTimeout      = 5 * time.Second
+	sessionTimeout    = 15 * time.Second
+	finishWaitTimeout = 5 * time.Second
+	maxReconnects     = 3
+	reconnectDelay    = 2 * time.Second
 )
 
 var bailianCodeToLocale = map[string]string{
@@ -65,13 +80,31 @@ type realtimeStream struct {
 	opts        insights.TranscriptionOptions
 	logger      *logrus.Entry
 
-	// Audio buffer is intentionally not closed; WriteSample checks ctx/closed instead.
-	audioBuffer chan media.PCM16Sample
-	resultsCh   chan *insights.TranscriptionEvent
+	// audioBuf holds not-yet-sent input samples; WriteSample only appends here
+	// and the write loop drains it on a fixed realtime ticker. Bounded: the
+	// oldest samples are dropped once maxBuffered is exceeded.
+	audioMu     sync.Mutex
+	audioBuf    []int16
+	maxBuffered int
 
-	ready  atomic.Bool
-	closed atomic.Bool
-	wg     sync.WaitGroup
+	// writeStop/writeStopped shut down the write loop for a graceful close.
+	writeStop    chan struct{}
+	writeStopped chan struct{}
+	// finishedCh closes when session.finished (or the read loop) ends the session.
+	finishedCh chan struct{}
+	finishOnce sync.Once
+
+	resultsCh chan *insights.TranscriptionEvent
+
+	ready   atomic.Bool
+	closing atomic.Bool
+	closed  atomic.Bool
+	wg      sync.WaitGroup
+
+	receivedSamples atomic.Int64
+	sentSamples     atomic.Int64
+	droppedSamples  atomic.Int64
+	startedAt       time.Time
 
 	closeOnce sync.Once
 }
@@ -127,8 +160,12 @@ func newRealtimeStreamWithURL(
 			"room_id":  roomId,
 			"user_id":  userId,
 		}),
-		audioBuffer: make(chan media.PCM16Sample, 100),
-		resultsCh:   make(chan *insights.TranscriptionEvent, 50),
+		maxBuffered:  maxBufferedSamples,
+		writeStop:    make(chan struct{}),
+		writeStopped: make(chan struct{}),
+		finishedCh:   make(chan struct{}),
+		resultsCh:    make(chan *insights.TranscriptionEvent, 50),
+		startedAt:    time.Now(),
 	}
 
 	if err := stream.connect(); err != nil {
@@ -136,14 +173,14 @@ func newRealtimeStreamWithURL(
 		return nil, err
 	}
 
+	stream.wg.Add(2)
+	go stream.readLoop()
+	go stream.writeLoop()
+
 	if err := stream.sendSessionUpdate(opts.SpokenLang); err != nil {
 		_ = stream.Close()
 		return nil, fmt.Errorf("failed to send session.update: %w", err)
 	}
-
-	stream.wg.Add(2)
-	go stream.readLoop()
-	go stream.writeLoop()
 
 	return stream, nil
 }
@@ -207,80 +244,141 @@ func (s *realtimeStream) sendSessionUpdate(spokenLang string) error {
 	return s.writeMessage(payload)
 }
 
-// WriteSample accepts a chunk of audio data to be sent to Bailian.
+// WriteSample accepts a chunk of audio data. It only appends to the internal
+// bounded buffer; the write loop forwards audio to Bailian on a fixed
+// realtime ticker so the provider receives a steady 1.0x stream regardless
+// of upstream chunk sizes or flushPending bursts.
 func (s *realtimeStream) WriteSample(sample media.PCM16Sample) error {
-	if s.closed.Load() {
+	if s.closed.Load() || s.closing.Load() {
 		return insights.ErrTranscriptionUnrecoverable
 	}
-
-	select {
-	case s.audioBuffer <- sample:
+	if len(sample) == 0 {
 		return nil
-	case <-s.ctx.Done():
-		return insights.ErrTranscriptionUnrecoverable
-	default:
-		s.logger.Warn("Bailian ASR audio buffer full, dropping sample")
-		return fmt.Errorf("audio buffer full")
+	}
+	s.appendAudio(sample)
+	s.receivedSamples.Add(int64(len(sample)))
+	return nil
+}
+
+// appendAudio appends samples to the bounded buffer, dropping the oldest
+// audio when the buffer exceeds its cap so transcription never lags behind.
+func (s *realtimeStream) appendAudio(pcm []int16) {
+	s.audioMu.Lock()
+	defer s.audioMu.Unlock()
+
+	s.audioBuf = append(s.audioBuf, pcm...)
+	if over := len(s.audioBuf) - s.maxBuffered; over > 0 {
+		s.audioBuf = append(s.audioBuf[:0], s.audioBuf[over:]...)
+		s.droppedSamples.Add(int64(over))
+		s.logger.Warnf("Bailian ASR audio buffer over %d samples, dropped oldest %d", s.maxBuffered, over)
 	}
 }
 
-// writeLoop continuously sends audio chunks to Bailian.
+// writeLoop drains the audio buffer on a fixed realtime ticker: one
+// input_audio_buffer.append of exactly sendChunkSamples per tick.
 func (s *realtimeStream) writeLoop() {
 	defer s.wg.Done()
+	defer close(s.writeStopped)
 	defer s.logger.Debug("Bailian ASR write loop exited")
 
-	chunksSent := 0
+	ticker := time.NewTicker(sendInterval)
+	defer ticker.Stop()
+
+	lastLog := time.Now()
 	for {
 		select {
 		case <-s.ctx.Done():
 			return
-
-		case sample := <-s.audioBuffer:
-			byteSlice := make([]byte, len(sample)*2)
-			for i, v := range sample {
-				byteSlice[i*2] = byte(v)
-				byteSlice[i*2+1] = byte(v >> 8)
-			}
-			encoded := base64.StdEncoding.EncodeToString(byteSlice)
-
-			event := map[string]interface{}{
-				"event_id": fmt.Sprintf("event_%d", time.Now().UnixMilli()),
-				"type":     "input_audio_buffer.append",
-				"audio":    encoded,
-			}
-
-			payload, err := json.Marshal(event)
-			if err != nil {
-				s.logger.WithError(err).Error("Failed to marshal Bailian audio event")
-				continue
-			}
-
-			if err := s.writeMessage(payload); err != nil {
-				if s.ctx.Err() == nil && !s.closed.Load() {
+		case <-s.writeStop:
+			return
+		case <-ticker.C:
+			if _, err := s.sendBuffered(sendChunkSamples); err != nil {
+				if s.ctx.Err() == nil && !s.closed.Load() && !s.closing.Load() {
 					s.logger.WithError(err).Error("Failed to send Bailian audio chunk")
 					s.sendError(fmt.Sprintf("write error: %v", err))
 				}
 				return
 			}
-
-			chunksSent++
-			if chunksSent == 1 || chunksSent%50 == 0 {
-				s.logger.Infof("Sent Bailian audio chunks: %d (rms=%.4f)", chunksSent, pcmRMS(sample))
+			if time.Since(lastLog) >= throughputLogInterval {
+				s.logThroughput()
+				lastLog = time.Now()
 			}
 		}
 	}
 }
 
-func pcmRMS(sample media.PCM16Sample) float64 {
-	if len(sample) == 0 {
-		return 0
+// sendBuffered takes up to maxSamples from the buffer and sends them as one
+// input_audio_buffer.append. It returns false when the buffer was empty.
+func (s *realtimeStream) sendBuffered(maxSamples int) (bool, error) {
+	s.audioMu.Lock()
+	n := min(len(s.audioBuf), maxSamples)
+	if n == 0 {
+		s.audioMu.Unlock()
+		return false, nil
 	}
-	var sum float64
-	for _, v := range sample {
-		f := float64(v) / 32768
-		sum += f * f
+	chunk := make([]int16, n)
+	copy(chunk, s.audioBuf[:n])
+	s.audioBuf = append(s.audioBuf[:0], s.audioBuf[n:]...)
+	s.audioMu.Unlock()
+
+	if err := s.sendAudioChunk(chunk); err != nil {
+		return true, err
 	}
-	return math.Sqrt(sum / float64(len(sample)))
+	s.sentSamples.Add(int64(n))
+	return true, nil
+}
+
+// flushRemaining sends every buffered sample, split into realtime-sized
+// chunks. Used during graceful shutdown.
+func (s *realtimeStream) flushRemaining() {
+	for {
+		sent, err := s.sendBuffered(sendChunkSamples)
+		if err != nil {
+			s.logger.WithError(err).Warn("Failed to flush remaining Bailian audio")
+			return
+		}
+		if !sent {
+			return
+		}
+	}
+}
+
+func (s *realtimeStream) sendAudioChunk(sample []int16) error {
+	byteSlice := make([]byte, len(sample)*2)
+	for i, v := range sample {
+		byteSlice[i*2] = byte(v)
+		byteSlice[i*2+1] = byte(v >> 8)
+	}
+	encoded := base64.StdEncoding.EncodeToString(byteSlice)
+
+	event := map[string]interface{}{
+		"event_id": fmt.Sprintf("event_%d", time.Now().UnixMilli()),
+		"type":     "input_audio_buffer.append",
+		"audio":    encoded,
+	}
+
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("marshal audio event: %w", err)
+	}
+	return s.writeMessage(payload)
+}
+
+// logThroughput periodically reports the audio pipeline rate so runtime
+// health is visible at a glance (realtimeRatio should hover around 1.0).
+func (s *realtimeStream) logThroughput() {
+	sent := s.sentSamples.Load()
+	wall := time.Since(s.startedAt).Seconds()
+	ratio := 0.0
+	if wall > 0 {
+		ratio = float64(sent) / float64(sampleRate) / wall
+	}
+	s.audioMu.Lock()
+	buffered := len(s.audioBuf)
+	s.audioMu.Unlock()
+
+	s.logger.Infof("Bailian audio throughput: sentSamples=%d wall=%.1fs realtimeRatio=%.2f bufferedSamples=%d receivedSamples=%d droppedSamples=%d",
+		sent, wall, ratio, buffered, s.receivedSamples.Load(), s.droppedSamples.Load())
 }
 
 func truncateForLog(s string, max int) string {
@@ -307,6 +405,7 @@ func readOneBailianMessage(conn *websocket.Conn) <-chan bailianReadResult {
 
 func (s *realtimeStream) readLoop() {
 	defer s.wg.Done()
+	defer s.signalFinished()
 	defer s.logger.Debug("Bailian ASR read loop exited")
 
 	conn := s.getConn()
@@ -413,6 +512,7 @@ func (s *realtimeStream) handleEvent(eventType string, event map[string]interfac
 
 	case "session.finished":
 		s.logger.Info("Bailian ASR session finished")
+		s.signalFinished()
 		s.sendTranscriptionEvent(insights.EventTypeSessionStopped, nil)
 
 	case "error":
@@ -580,11 +680,32 @@ func (s *realtimeStream) Results() <-chan *insights.TranscriptionEvent {
 	return s.resultsCh
 }
 
-// Close closes the transcription stream.
+// signalFinished unblocks a graceful Close waiting for session.finished.
+func (s *realtimeStream) signalFinished() {
+	s.finishOnce.Do(func() { close(s.finishedCh) })
+}
+
+// Close closes the transcription stream gracefully: it stops accepting new
+// audio, flushes the remaining buffer, sends session.finish, waits briefly
+// for the server's session.finished (which commits any in-progress item per
+// the Bailian interaction protocol), then tears down the connection.
 func (s *realtimeStream) Close() error {
 	s.closeOnce.Do(func() {
 		s.logger.Info("Closing Bailian ASR stream")
+		s.closing.Store(true)
+		close(s.writeStop)
+		<-s.writeStopped
+
+		s.flushRemaining()
 		s.sendSessionFinish()
+
+		select {
+		case <-s.finishedCh:
+			s.logger.Info("Bailian ASR session.finished received; closing connection")
+		case <-time.After(finishWaitTimeout):
+			s.logger.Warn("Timed out waiting for Bailian session.finished; closing connection anyway")
+		}
+
 		s.closed.Store(true)
 		s.cancel()
 		s.closeConn()
