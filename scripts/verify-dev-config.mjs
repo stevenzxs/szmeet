@@ -38,8 +38,8 @@ export function validateDevConfig(files) {
     }
   }
 
-  if (sectionValue(plugnmeet, 'livekit_info', 'host') !== 'http://host.docker.internal:7880') {
-    errors.push('livekit_info.host must be http://host.docker.internal:7880 (upstream rewrites host.docker.internal to localhost for browser)');
+  if (sectionValue(plugnmeet, 'livekit_info', 'host') !== 'http://host.docker.internal:80') {
+    errors.push('livekit_info.host must be http://host.docker.internal:80 so the browser uses Caddy :80 and Caddy proxies /rtc/* and /twirp/* to livekit:7880');
   }
   if (sectionValue(plugnmeet, 'redis_info', 'host') !== 'redis:6379') {
     errors.push('redis_info.host must be redis:6379');
@@ -50,8 +50,8 @@ export function validateDevConfig(files) {
   if (!sectionList(plugnmeet, 'nats_info', 'nats_urls').includes('nats://nats:4222')) {
     errors.push('nats_info.nats_urls must include nats://nats:4222');
   }
-  if (!sectionList(plugnmeet, 'nats_info', 'nats_ws_urls').includes('http://localhost:8222')) {
-    errors.push('nats_ws_urls must include http://localhost:8222 for browser connectivity');
+  if (!sectionList(plugnmeet, 'nats_info', 'nats_ws_urls').includes('http://localhost/ws')) {
+    errors.push('nats_ws_urls must include http://localhost/ws for browser connectivity through the Caddy WebSocket gateway');
   }
   if (sectionValue(plugnmeet, 'livekit_sip_info', 'enabled') !== 'false') {
     errors.push('livekit_sip_info.enabled must be false for the minimal MVP');

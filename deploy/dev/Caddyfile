@@ -1,4 +1,13 @@
 http://localhost {
+	@livekit path /rtc/* /twirp/*
+	handle @livekit {
+		reverse_proxy livekit:7880
+	}
+
+	handle_path /ws* {
+		reverse_proxy nats:8222
+	}
+
 	@portalRoot {
 		path /
 		not {
@@ -6,6 +15,7 @@ http://localhost {
 		}
 	}
 	rewrite @portalRoot /portal.html
+
 	handle {
 		root * /srv/client
 		file_server
