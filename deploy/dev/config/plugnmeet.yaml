@@ -125,6 +125,12 @@ insights:
         options:
           region: "cn-beijing"
   services:
+    transcription:
+      provider: "bailian"
+      id: "system-settings-bailian"
+      options:
+        model: "qwen3-asr-flash-realtime"
+        max_selected_trans_langs: 2
     meeting_summarizing:
       provider: "bailian"
       id: "system-settings-bailian"

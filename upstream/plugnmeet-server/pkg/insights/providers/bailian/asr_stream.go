@@ -23,11 +23,11 @@ const (
 	chunkBytes = sampleRate * chunkMs / 1000 * 2 // 单声道 PCM16
 
 	// Timeouts
-	connectTimeout  = 10 * time.Second
-	writeTimeout    = 5 * time.Second
-	sessionTimeout  = 15 * time.Second
-	maxReconnects   = 3
-	reconnectDelay  = 2 * time.Second
+	connectTimeout = 10 * time.Second
+	writeTimeout   = 5 * time.Second
+	sessionTimeout = 15 * time.Second
+	maxReconnects  = 3
+	reconnectDelay = 2 * time.Second
 )
 
 // realtimeStream implements insights.TranscriptionStream for Bailian Realtime ASR.
@@ -37,23 +37,24 @@ type realtimeStream struct {
 	conn        *websocket.Conn
 	url         string
 	apiKey      string
+	workspaceID string
 	roomId      string
 	userId      string
 	logger      *logrus.Entry
-	
+
 	// Audio buffer
 	audioBuffer chan media.PCM16Sample
-	
+
 	// Results channel
 	resultsCh chan *insights.TranscriptionEvent
-	
+
 	// State
-	mu              sync.RWMutex
-	connected       bool
-	sessionStarted  bool
-	speechStarted   bool
-	reconnectCount  int
-	
+	mu             sync.RWMutex
+	connected      bool
+	sessionStarted bool
+	speechStarted  bool
+	reconnectCount int
+
 	// Close once
 	closeOnce sync.Once
 }
@@ -75,15 +76,16 @@ func newRealtimeStream(
 		workspaceID, region, model)
 
 	streamCtx, cancel := context.WithCancel(ctx)
-	
+
 	stream := &realtimeStream{
 		ctx:         streamCtx,
 		cancel:      cancel,
 		url:         url,
 		apiKey:      apiKey,
+		workspaceID: workspaceID,
 		roomId:      roomId,
 		userId:      userId,
-		logger:      logger.WithFields(logrus.Fields{
+		logger: logger.WithFields(logrus.Fields{
 			"provider": "bailian",
 			"room_id":  roomId,
 			"user_id":  userId,
@@ -98,8 +100,15 @@ func newRealtimeStream(
 		return nil, err
 	}
 
-	// Send session.update to configure VAD mode
-	if err := stream.sendSessionUpdate(); err != nil {
+	// Send session.update to configure VAD mode and recognition language.
+	spokenLang := ""
+	if len(options) > 0 {
+		var opts insights.TranscriptionOptions
+		if err := json.Unmarshal(options, &opts); err == nil {
+			spokenLang = opts.SpokenLang
+		}
+	}
+	if err := stream.sendSessionUpdate(spokenLang); err != nil {
 		stream.Close()
 		return nil, fmt.Errorf("failed to send session.update: %w", err)
 	}
@@ -118,6 +127,8 @@ func (s *realtimeStream) connect() error {
 	headers := http.Header{}
 	headers.Set("Authorization", "Bearer "+s.apiKey)
 	headers.Set("OpenAI-Beta", "realtime=v1")
+	headers.Set("X-DashScope-WorkSpace", s.workspaceID)
+	headers.Set("User-Agent", "plugnmeet-insights-agent")
 
 	dialer := websocket.Dialer{
 		HandshakeTimeout: connectTimeout,
@@ -141,20 +152,25 @@ func (s *realtimeStream) connect() error {
 }
 
 // sendSessionUpdate sends session configuration to enable VAD mode.
-func (s *realtimeStream) sendSessionUpdate() error {
+func (s *realtimeStream) sendSessionUpdate(spokenLang string) error {
+	session := map[string]interface{}{
+		"input_audio_format": "pcm",
+		"sample_rate":        sampleRate,
+		"turn_detection": map[string]interface{}{
+			"type":                "server_vad",
+			"threshold":           0.2,
+			"silence_duration_ms": 400,
+		},
+	}
+	if spokenLang != "" {
+		session["input_audio_transcription"] = map[string]interface{}{
+			"language": spokenLang,
+		}
+	}
 	event := map[string]interface{}{
 		"event_id": fmt.Sprintf("event_%d", time.Now().UnixMilli()),
 		"type":     "session.update",
-		"session": map[string]interface{}{
-			"modalities":         []string{"text"},
-			"input_audio_format": "pcm",
-			"sample_rate":        sampleRate,
-			"turn_detection": map[string]interface{}{
-				"type":                "server_vad",
-				"threshold":           0.2,
-				"silence_duration_ms": 400,
-			},
-		},
+		"session":  session,
 	}
 
 	payload, err := json.Marshal(event)

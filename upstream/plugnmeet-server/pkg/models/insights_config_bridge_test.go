@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"testing"
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
@@ -176,6 +177,25 @@ func TestApplyMeetingNotesRuntimeCredentials_UnsupportedProvider(t *testing.T) {
 	got, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
 	assert.Error(t, err)
 	assert.Nil(t, got)
+}
+
+// TestApplySystemSettingsCredentialsForService_SkipsNonBailian verifies that the
+// service-level guard does not read system settings for unrelated providers.
+func TestApplySystemSettingsCredentialsForService_SkipsNonBailian(t *testing.T) {
+	model := &InsightsModel{}
+	account := &config.ProviderAccount{
+		ID: "azure-default",
+		Credentials: config.CredentialsConfig{
+			APIKey: "azure-key",
+			Region: "eastus",
+		},
+	}
+	serviceConfig := &config.ServiceConfig{Provider: config.ProviderAzure, ID: "azure-default"}
+
+	got, err := model.applySystemSettingsCredentialsForService(context.Background(), serviceConfig, account)
+	assert.NoError(t, err)
+	assert.Same(t, account, got)
+	assert.Equal(t, "azure-key", got.Credentials.APIKey)
 }
 
 // TestApplySystemSettingsCredentials_DoesNotAffectOtherProviders verifies that

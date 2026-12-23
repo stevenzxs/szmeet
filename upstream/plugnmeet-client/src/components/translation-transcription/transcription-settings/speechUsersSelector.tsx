@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppSelector } from '../../../store';
 import { selectBasicParticipants } from '../../../store/slices/participantSlice';
 import Dropdown, { ISelectOption } from '../../../helpers/ui/dropdown';
+import { buildSpeechUserOptions } from './speechUserOptions';
 
 interface SpeechUsersSelectorProps {
   selectedSpeechUsers: Array<string>;
@@ -16,16 +17,10 @@ const SpeechUsersSelector = ({
 }: SpeechUsersSelectorProps) => {
   const { t } = useTranslation();
   const participants = useAppSelector(selectBasicParticipants);
+  const currentUser = useAppSelector((state) => state.session.currentUser);
 
   return useMemo(() => {
-    const users = participants.filter(
-      (p) => p.name !== '' && p.userId !== 'RECORDER_BOT' && p.userId !== 'RTMP_BOT',
-    );
-
-    const userOptions: ISelectOption[] = users.map((u) => ({
-      value: u.userId,
-      text: u.name,
-    }));
+    const userOptions: ISelectOption[] = buildSpeechUserOptions(participants, currentUser);
 
     return (
       <div className="">
@@ -39,7 +34,7 @@ const SpeechUsersSelector = ({
         />
       </div>
     );
-  }, [participants, selectedSpeechUsers, t, setSelectedSpeechUsers]);
+  }, [participants, currentUser, selectedSpeechUsers, t, setSelectedSpeechUsers]);
 };
 
 export default SpeechUsersSelector;

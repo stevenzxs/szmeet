@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { InsightsTranscriptionFeatures, InsightsUserSessionAction } from 'plugnmeet-protocol-js';
 import { toast } from 'react-toastify';
 
-import { store, useAppDispatch, useAppSelector } from '../../../store';
+import { useAppDispatch, useAppSelector } from '../../../store';
 import { updateDisplaySpeechSettingOptionsModal } from '../../../store/slices/bottomIconsActivitySlice';
 
 import Modal from '../../../helpers/ui/modal';
@@ -29,7 +29,12 @@ const SpeechSettingsModal = ({
 }: SpeechSettingsModalProps) => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
-  const currentUser = store.getState().session.currentUser;
+  const currentUser = useAppSelector((state) => state.session.currentUser);
+  const liveTranscriptionFeatures =
+    useAppSelector(
+      (state) =>
+        state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.transcriptionFeatures,
+    ) ?? transcriptionFeatures;
   const mediaServerConn = getMediaServerConnRoom();
 
   const isActiveDisplayOptionsModal = useAppSelector(
@@ -85,8 +90,8 @@ const SpeechSettingsModal = ({
   );
 
   const canShowSpeechSetting = useMemo(() => {
-    return !!transcriptionFeatures.allowedSpeechUsers?.find((u) => u === currentUser?.userId);
-  }, [currentUser?.userId, transcriptionFeatures.allowedSpeechUsers]);
+    return !!liveTranscriptionFeatures.allowedSpeechUsers?.find((u) => u === currentUser?.userId);
+  }, [currentUser?.userId, liveTranscriptionFeatures.allowedSpeechUsers]);
 
   const onCloseModal = useCallback(() => {
     dispatch(updateDisplaySpeechSettingOptionsModal(false));
@@ -124,7 +129,7 @@ const SpeechSettingsModal = ({
         {canShowSpeechSetting && (
           <SpeechInputSettings
             isServiceActive={isServiceActive}
-            transcriptionFeatures={transcriptionFeatures}
+            transcriptionFeatures={liveTranscriptionFeatures}
             enableSpeech={enableSpeech}
             setEnableSpeech={setEnableSpeech}
             allowTranscriptionStorage={allowTranscriptionStorage}
@@ -134,12 +139,12 @@ const SpeechSettingsModal = ({
           />
         )}
         <SubtitleLangSelector
-          transcriptionFeatures={transcriptionFeatures}
+          transcriptionFeatures={liveTranscriptionFeatures}
           selectedSubtitleLang={selectedSubtitleLang}
           setSelectedSubtitleLang={setSelectedSubtitleLang}
         />
         <SubtitleFontSizeSlider />
-        {!transcriptionFeatures.isEnabledSpeechSynthesis && (
+        {!liveTranscriptionFeatures.isEnabledSpeechSynthesis && (
           <div className="bg-Gray-25 dark:bg-dark-primary border-y border-dotted border-Gray-100 dark:border-Gray-800 -mx-4 px-8 py-4">
             <SettingsSwitch
               label={t('speech-services.enable-speech-synthesis')}

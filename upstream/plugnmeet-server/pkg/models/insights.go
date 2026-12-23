@@ -245,6 +245,13 @@ func (s *InsightsModel) GetSupportedLanguagesForService(ctx context.Context, ser
 	if err != nil {
 		return nil, fmt.Errorf("failed to get provider account for service '%s': %w", serviceType, err)
 	}
+	targetAccount, err = s.applySystemSettingsCredentialsForService(ctx, serviceConfig, targetAccount)
+	if err != nil {
+		return nil, fmt.Errorf("failed to apply system settings credentials for service '%s': %w", serviceType, err)
+	}
+	if targetAccount == nil {
+		return nil, fmt.Errorf("meeting notes enabled but provider credentials not configured for service '%s'", serviceType)
+	}
 
 	// 2. Create a new provider instance on-the-fly.
 	args := &insightsservice.ProviderArgs{
@@ -454,6 +461,13 @@ func (s *InsightsModel) applySystemSettingsCredentials(ctx context.Context, acco
 		return nil, fmt.Errorf("failed to read meeting notes runtime config: %w", err)
 	}
 	return applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
+}
+
+func (s *InsightsModel) applySystemSettingsCredentialsForService(ctx context.Context, serviceConfig *config.ServiceConfig, account *config.ProviderAccount) (*config.ProviderAccount, error) {
+	if serviceConfig.Provider != config.ProviderBailian {
+		return account, nil
+	}
+	return s.applySystemSettingsCredentials(ctx, account, serviceConfig)
 }
 
 func applyMeetingNotesRuntimeCredentials(runtimeCfg *systemsettingstypes.MeetingNotesRuntimeConfig, account *config.ProviderAccount) (*config.ProviderAccount, error) {

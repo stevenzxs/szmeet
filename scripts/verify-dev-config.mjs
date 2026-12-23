@@ -75,13 +75,20 @@ export function validateDevConfig(files) {
   const providers = nestedBlock(insights, 2, 'providers');
   const services = nestedBlock(insights, 2, 'services');
   const bailianProvider = nestedBlock(providers, 4, 'bailian');
+  const transcription = nestedBlock(services, 4, 'transcription');
   const meetingSummarizing = nestedBlock(services, 4, 'meeting_summarizing');
   const hasBailianAccount = /^\s+-\s+id:\s*["']?system-settings-bailian["']?\s*(?:#.*)?$/m.test(bailianProvider);
+  const hasTranscriptionRoute = /^\s+provider:\s*["']?bailian["']?\s*(?:#.*)?$/m.test(transcription)
+    && /^\s+id:\s*["']?system-settings-bailian["']?\s*(?:#.*)?$/m.test(transcription)
+    && /^\s+model:\s*["']?[^"'#\s]+/m.test(transcription);
   const hasSummaryRoute = /^\s+provider:\s*["']?bailian["']?\s*(?:#.*)?$/m.test(meetingSummarizing)
     && /^\s+id:\s*["']?system-settings-bailian["']?\s*(?:#.*)?$/m.test(meetingSummarizing)
-    && /^\s+summarize_model:\s*["']?[^"'#\s]+/m.test(meetingSummarizing);
+    && /^\s+summarize_model:\s*["']?[^"'\s]+/m.test(meetingSummarizing);
   if (!hasBailianAccount) {
     errors.push('insights.providers.bailian must define account id "system-settings-bailian" for system-settings credential injection');
+  }
+  if (!hasTranscriptionRoute) {
+    errors.push('insights.services.transcription must use Bailian account "system-settings-bailian" and configure model');
   }
   if (!hasSummaryRoute) {
     errors.push('insights.services.meeting_summarizing must use Bailian account "system-settings-bailian" and configure summarize_model');

@@ -107,6 +107,53 @@ test('validateDevConfig rejects deploy/dev configs that cannot start the Bailian
   assert.ok(errors.some((e) => e.includes('meeting_summarizing') && e.includes('bailian')), errors.join('\n'));
 });
 
+test('validateDevConfig rejects deploy/dev configs that cannot start Bailian real-time transcription', () => {
+  const bad = {
+    plugnmeet: [
+      'client:',
+      '  api_key: plugnmeet',
+      '  secret: "${PNM_API_SECRET}"',
+      'product_auth:',
+      '  jwt_secret: "${PNM_PRODUCT_JWT_SECRET}"',
+      'livekit_info:',
+      '  host: "http://host.docker.internal:80"',
+      '  api_key: "${LIVEKIT_API_KEY}"',
+      '  secret: "${LIVEKIT_SECRET}"',
+      'redis_info:',
+      '  host: redis:6379',
+      'database_info:',
+      '  host: db',
+      '  password: "${MARIADB_ROOT_PASSWORD}"',
+      'insights:',
+      '  enabled: true',
+      '  providers:',
+      '    bailian:',
+      '      - id: "system-settings-bailian"',
+      '        credentials:',
+      '          api_key: ""',
+      '  services:',
+      '    meeting_summarizing:',
+      '      provider: "bailian"',
+      '      id: "system-settings-bailian"',
+      '      options:',
+      '        summarize_model: "qwen3.7-flash"',
+      'nats_info:',
+      '  nats_urls:',
+      '    - "nats://nats:4222"',
+      '  nats_ws_urls:',
+      '    - "http://localhost/ws"',
+      'livekit_sip_info:',
+      '  enabled: false',
+    ].join('\n'),
+    livekit: 'keys:\n  key: secret',
+    compose: 'services:\n  livekit:\n    image: livekit/livekit-server:v1.14.0',
+    nats: 'port: 8222\njetstream\nauth_callout\n${NATS_USER_NKEY}\n${NATS_CALLOUT_ISSUER}\n${NATS_CALLOUT_XKEY}',
+    envExample: 'PNM_API_SECRET=${PNM_API_SECRET}',
+  };
+  const errors = validateDevConfig(bad);
+  assert.ok(errors.some((e) => e.includes('transcription') && e.includes('bailian')), errors.join('\n'));
+});
+
 test('validateDevConfig rejects hardcoded Bailian API keys in deploy/dev config', () => {
   const bad = {
     plugnmeet: [

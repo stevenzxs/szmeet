@@ -200,6 +200,15 @@ func (s *InsightsModel) manageLocalAgent(payload *insights.InsightsTaskPayload, 
 		_ = redisLock.Unlock(s.ctx)
 		return err
 	}
+	targetAccount, err = s.applySystemSettingsCredentialsForService(s.ctx, serviceConfig, targetAccount)
+	if err != nil {
+		_ = redisLock.Unlock(s.ctx)
+		return err
+	}
+	if targetAccount == nil {
+		_ = redisLock.Unlock(s.ctx)
+		return fmt.Errorf("meeting notes enabled but provider credentials not configured")
+	}
 
 	args := &insightsservice.RoomAgentArgs{
 		Ctx:             s.ctx,

@@ -178,7 +178,6 @@ const IconsInMenu = () => {
               : t('footer.icons.show-translation-settings')
           }
           isActive={isActiveDisplaySpeechSettingOptionsModal}
-          customClass="md:hidden"
         />
       )}
       {isEnabledAiTextChat && (
