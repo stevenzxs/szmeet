@@ -16,8 +16,13 @@ import { getNatsConn } from '../../../helpers/nats';
 import { addReaction, REACTION_EMOJIS } from '../../../store/slices/reactionsSlice';
 import { ReactionsIconSVG } from '../../../assets/Icons/ReactionsIconSVG';
 import { HandsIconSVG } from '../../../assets/Icons/HandsIconSVG';
+import {
+  reactionsScopeClass,
+  reactionsTooltipClass,
+  type ReactionsSurface,
+} from './reactionSurface';
 
-const ReactionsIcon = () => {
+const ReactionsIcon = ({ surface = 'footer' }: { surface?: ReactionsSurface }) => {
   const { t } = useTranslation();
   const conn = getNatsConn();
   const dispatch = useAppDispatch();
@@ -93,6 +98,7 @@ const ReactionsIcon = () => {
       type="button"
       className={clsx(
         'raise-hand relative footer-icon cursor-pointer w-10 md:w-11 3xl:w-[52px] h-10 md:h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4 focus-ring',
+        reactionsScopeClass(surface),
         extraClasses,
         isActiveRaisehand
           ? 'border-[rgba(124,206,247,0.25)] dark:border-Gray-800'
@@ -111,7 +117,7 @@ const ReactionsIcon = () => {
           },
         )}
       >
-        <span className="tooltip">{tooltipText}</span>
+        <span className={reactionsTooltipClass(surface)}>{tooltipText}</span>
         <HandsIconSVG classes={'h-[18px] 3xl:h-[22px] w-auto'} />
       </div>
     </button>
@@ -133,7 +139,7 @@ const ReactionsIcon = () => {
 
   return (
     <>
-      <Popover className="reactions relative footer-icon">
+      <Popover className={clsx('reactions relative footer-icon', reactionsScopeClass(surface))}>
         {({ open }) => (
           <>
             <PopoverButton
@@ -152,7 +158,7 @@ const ReactionsIcon = () => {
                   'bg-gray-100 dark:bg-Gray-700': open,
                 })}
               >
-                <span className="tooltip">{t('footer.icons.reactions')}</span>
+                <span className={reactionsTooltipClass(surface)}>{t('footer.icons.reactions')}</span>
                 <ReactionsIconSVG classes={'h-[18px] 3xl:h-[22px] w-auto'} />
               </div>
             </PopoverButton>
