@@ -108,6 +108,23 @@ body[dir='rtl'] span.tooltip.tooltip-left::before {
   @apply visible z-[9];
 }
 
+/* Header-scoped tooltips open downward instead of the footer's upward
+   placement. The span keeps the base `.tooltip` class, so colors and dark
+   theme overrides still apply; only position and the arrow flip here. */
+.header-reactions .tooltip-header {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+.header-reactions .tooltip-header::before {
+  bottom: auto;
+  top: -6px;
+  transform: rotate(225deg);
+}
+/* The footer's bottom mask would draw over the header surface — hide it. */
+.header-reactions .tooltip-header::after {
+  display: none;
+}
+
 #main-footer .record {
   animation-name: pulse2;
   animation-duration: 1.5s;
