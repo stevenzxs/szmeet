@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const baseUrl = process.env.PNM_BASE_URL || 'http://localhost:8080';
+const baseUrl = process.env.PNM_BASE_URL || 'http://localhost:18080';
 const suffix = Date.now().toString(36);
 
 async function api(method, pathname, { token, body } = {}) {

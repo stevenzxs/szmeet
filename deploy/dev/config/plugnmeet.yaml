@@ -18,7 +18,7 @@ client:
     allow_override: false
     display: true
     text: 'Powered by <a href="https://www.plugnmeet.org" target="_blank">plugNmeet</a>'
-  bbb_join_host: "http://localhost:8080"
+  bbb_join_host: "http://localhost:18080"
 
 room_default_settings:
   max_duration: 0
@@ -115,7 +115,7 @@ artifacts_settings:
   del_artifacts_backup_duration: 72h
 
 insights:
-  enabled: false
+  enabled: true
 
 product_auth:
   jwt_secret: "${PNM_PRODUCT_JWT_SECRET}"

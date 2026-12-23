@@ -8,7 +8,7 @@ import { parseEnv } from './render-dev-config.mjs';
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
 
-const baseUrl = process.env.PNM_BASE_URL || 'http://localhost:8080';
+const baseUrl = process.env.PNM_BASE_URL || 'http://localhost:18080';
 const suffix = Date.now().toString(36);
 const adminUser = `p3admin_${suffix}`.slice(0, 30);
 const mainTitle = `P3 产品评审会 ${suffix}`;

@@ -19,7 +19,7 @@ npm run dev:up
 npm run smoke:meeting
 ```
 
-- 客户端与 API 入口：<http://localhost:8080>
+- 客户端与 API 入口：<http://localhost:18080>
 - 停止服务：`npm run dev:down`
 - 配置模板校验：`node scripts/verify-dev-config.mjs`
 

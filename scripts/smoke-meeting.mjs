@@ -91,7 +91,7 @@ if (isMain) {
     ...parseEnv(await readFile(examplePath, 'utf8')),
     ...(await readFile(envPath, 'utf8').then(parseEnv).catch(() => ({}))),
   };
-  const baseUrl = process.env.PNM_BASE_URL || 'http://localhost:8080';
+  const baseUrl = process.env.PNM_BASE_URL || 'http://localhost:18080';
   await waitForServer(baseUrl);
   const { roomId, hostToken, guestToken } = await createRoomAndTokens(
     baseUrl,
