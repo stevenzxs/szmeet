@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/sirupsen/logrus"
 	"go.uber.org/fx"
+	"gorm.io/gorm"
 )
 
 // JanitorModel performs various background cleanup and maintenance tasks for the application.
@@ -23,6 +24,7 @@ type JanitorModel struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	app         *config.AppConfig
+	db          *gorm.DB
 	rds         *redis.Client
 	js          jetstream.JetStream
 	ds          *dbservice.DatabaseService
@@ -45,6 +47,7 @@ type JanitorModelArgs struct {
 	fx.In
 	MainCtx       context.Context
 	App           *config.AppConfig
+	DB            *gorm.DB
 	RDS           *redis.Client
 	JS            jetstream.JetStream
 	Ds            *dbservice.DatabaseService
@@ -65,6 +68,7 @@ func NewJanitorModel(args JanitorModelArgs) *JanitorModel {
 		ctx:           ctx,
 		cancel:        cancel,
 		app:           args.App,
+		db:            args.DB,
 		rds:           args.RDS,
 		js:            args.JS,
 		ds:            args.Ds,

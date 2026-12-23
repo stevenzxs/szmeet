@@ -161,7 +161,8 @@ func NewRoomAgent(args *RoomAgentArgs) (*RoomAgent, error) {
 			OnTrackMuted:        agent.onTrackMuted,
 			OnTrackUnmuted:      agent.onTrackUnmuted,
 		},
-		OnDisconnected: agent.onDisconnected,
+		OnDisconnected:         agent.onDisconnected,
+		OnParticipantConnected: agent.onParticipantConnected,
 	})
 
 	if err := agent.Room.JoinWithToken(agent.conf.LivekitInfo.Host, token, lksdk.WithAutoSubscribe(false)); err != nil {
@@ -407,6 +408,16 @@ func (a *RoomAgent) cleanupFailedPipeline(primaryId string, pipeline *activePipe
 	}
 	// Room-wide capture cannot silently resume this participant's transcription.
 	a.logger.WithField("userId", primaryId).Errorln("insights task failed permanently in room-wide capture mode; transcription for this participant stopped until the track is published again")
+}
+
+// onParticipantConnected catches participants that are already present when a room-wide
+// agent joins, or join after the service was enabled.
+func (a *RoomAgent) onParticipantConnected(rp *lksdk.RemoteParticipant) {
+	if !a.payload.CaptureAllParticipantsTracks || a.isSystemAgent(rp.Identity()) {
+		return
+	}
+	a.logger.WithField("userId", rp.Identity()).Infoln("participant connected, activating room-wide capture")
+	a.ActivateRoomWideTask()
 }
 
 // onTrackPublished is a LiveKit callback that triggers when a remote participant publishes a track.
@@ -675,14 +686,18 @@ func (a *RoomAgent) isSystemAgent(userId string) bool {
 	return false
 }
 
-// isMicrophoneOpusTrack checks if the given track publication is a microphone source and of Opus codec.
+// isMicrophoneOpusTrack checks if the given track publication is a microphone source and Opus/RED audio.
 func (a *RoomAgent) isMicrophoneOpusTrack(pub lksdk.TrackPublication) bool {
 	if pub == nil {
 		return false
 	}
 	return pub.Kind() == lksdk.TrackKindAudio &&
 		pub.Source() == livekit.TrackSource_MICROPHONE &&
-		strings.EqualFold(pub.MimeType(), webrtc.MimeTypeOpus)
+		isSupportedMicrophoneMime(pub.MimeType())
+}
+
+func isSupportedMicrophoneMime(mime string) bool {
+	return strings.EqualFold(mime, webrtc.MimeTypeOpus) || strings.EqualFold(mime, "audio/red")
 }
 
 func copyBytes(src []byte) []byte {

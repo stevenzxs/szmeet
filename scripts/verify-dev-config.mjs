@@ -9,6 +9,21 @@ function sectionValue(yaml, section, key) {
   return m ? m[1].trim() : undefined;
 }
 
+function insightsBlock(yaml) {
+  const match = yaml.match(/^insights:\s*\n((?:[ \t]+.*\n?)*)/m);
+  return match ? match[1] : '';
+}
+
+function nestedBlock(block, indent, name) {
+  const match = block.match(new RegExp(`^${' '.repeat(indent)}${name}:\\s*\\n((?:[ \\t]{${indent + 1},}.*\\n?)*)`, 'm'));
+  return match ? match[1] : '';
+}
+
+function composeServiceBlock(compose, service) {
+  const match = compose.match(new RegExp(`^  ${service}:\\s*\\n((?:[ \\t]{4,}.*\\n?)*)`, 'm'));
+  return match ? match[1] : '';
+}
+
 function sectionList(yaml, section, key) {
   const sec = yaml.match(new RegExp(`^${section}:\\s*\\n((?:[ \\t]+.*\\n?)*)`, 'm'));
   if (!sec) return [];
@@ -55,6 +70,37 @@ export function validateDevConfig(files) {
   }
   if (sectionValue(plugnmeet, 'livekit_sip_info', 'enabled') !== 'false') {
     errors.push('livekit_sip_info.enabled must be false for the minimal MVP');
+  }
+  const insights = insightsBlock(plugnmeet);
+  const providers = nestedBlock(insights, 2, 'providers');
+  const services = nestedBlock(insights, 2, 'services');
+  const bailianProvider = nestedBlock(providers, 4, 'bailian');
+  const meetingSummarizing = nestedBlock(services, 4, 'meeting_summarizing');
+  const hasBailianAccount = /^\s+-\s+id:\s*["']?system-settings-bailian["']?\s*(?:#.*)?$/m.test(bailianProvider);
+  const hasSummaryRoute = /^\s+provider:\s*["']?bailian["']?\s*(?:#.*)?$/m.test(meetingSummarizing)
+    && /^\s+id:\s*["']?system-settings-bailian["']?\s*(?:#.*)?$/m.test(meetingSummarizing)
+    && /^\s+summarize_model:\s*["']?[^"'#\s]+/m.test(meetingSummarizing);
+  if (!hasBailianAccount) {
+    errors.push('insights.providers.bailian must define account id "system-settings-bailian" for system-settings credential injection');
+  }
+  if (!hasSummaryRoute) {
+    errors.push('insights.services.meeting_summarizing must use Bailian account "system-settings-bailian" and configure summarize_model');
+  }
+  if (bailianProvider) {
+    for (const match of bailianProvider.matchAll(/^\s+api_key:\s*(?:"([^"]*)"|'([^']*)'|([^#\s]+))/gm)) {
+      const value = (match[1] ?? match[2] ?? match[3] ?? '').trim();
+      if (value !== '') {
+        errors.push('Bailian API key must not be hardcoded in plugnmeet.yaml; leave api_key empty and configure system settings');
+        break;
+      }
+    }
+  }
+  const caddyService = composeServiceBlock(compose, 'caddy');
+  const apiService = composeServiceBlock(compose, 'plugnmeet-api');
+  const hasCaddyHostAlias = /^\s+aliases:\s*\n\s+-\s*"host\.docker\.internal"\s*$/m.test(caddyService);
+  const apiOverridesHostAlias = /^\s+extra_hosts:\s*\n\s+-\s*"host\.docker\.internal:host-gateway"\s*$/m.test(apiService);
+  if (!hasCaddyHostAlias || apiOverridesHostAlias) {
+    errors.push('caddy must provide a host.docker.internal network alias for API-side LiveKit joins, and plugnmeet-api must not override it');
   }
   if (/^\s{2}(livekit-sip|livekit-ingress):/m.test(compose)) {
     errors.push('compose must not include sip/ingress services in the minimal MVP');

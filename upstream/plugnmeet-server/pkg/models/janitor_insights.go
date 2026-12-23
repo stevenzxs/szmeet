@@ -6,6 +6,7 @@ import (
 	"github.com/mynaparrot/plugnmeet-protocol/hooks"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights"
 	insightsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/insights"
+	systemsettingservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
 )
 
 // CheckInsightsPendingSummarizeJobs checks the status of pending summarization jobs.
@@ -27,6 +28,21 @@ func (m *JanitorModel) CheckInsightsPendingSummarizeJobs() {
 	targetAccount, serviceConfig, err := m.app.Insights.GetProviderAccountForService(insights.ServiceTypeMeetingSummarizing)
 	if err != nil {
 		log.WithError(err).Error("failed to get provider account for summarization service")
+		return
+	}
+	settingsModel := systemsettingservice.NewProductAdminSystemSettingsModel(m.db, m.app.Client.Secret, m.logger.Logger)
+	runtimeCfg, err := settingsModel.GetMeetingNotesRuntimeConfig(m.ctx)
+	if err != nil {
+		log.WithError(err).Error("failed to read meeting notes runtime config")
+		return
+	}
+	targetAccount, err = applyMeetingNotesRuntimeCredentials(runtimeCfg, targetAccount)
+	if err != nil {
+		log.WithError(err).Error("failed to apply system settings credentials")
+		return
+	}
+	if targetAccount == nil {
+		log.Error("meeting notes enabled but provider credentials not configured")
 		return
 	}
 	args := &insightsservice.ProviderArgs{

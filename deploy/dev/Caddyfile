@@ -1,5 +1,5 @@
 http://localhost {
-	@livekit path /rtc/* /twirp/*
+	@livekit path /rtc /rtc/* /twirp /twirp/*
 	handle @livekit {
 		reverse_proxy livekit:7880
 	}
@@ -19,5 +19,13 @@ http://localhost {
 	handle {
 		root * /srv/client
 		file_server
+	}
+}
+
+# API-side LiveKit clients use this deploy-internal hostname while browsers use localhost.
+http://host.docker.internal {
+	@livekit path /rtc /rtc/* /twirp /twirp/*
+	handle @livekit {
+		reverse_proxy livekit:7880
 	}
 }

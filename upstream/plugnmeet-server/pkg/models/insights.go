@@ -18,6 +18,7 @@ import (
 	natsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/nats"
 	redisservice "github.com/mynaparrot/plugnmeet-server/pkg/services/redis"
 	systemsettingservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
+	systemsettingstypes "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/types"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/redis/go-redis/v9"
@@ -452,7 +453,10 @@ func (s *InsightsModel) applySystemSettingsCredentials(ctx context.Context, acco
 	if err != nil {
 		return nil, fmt.Errorf("failed to read meeting notes runtime config: %w", err)
 	}
+	return applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
+}
 
+func applyMeetingNotesRuntimeCredentials(runtimeCfg *systemsettingstypes.MeetingNotesRuntimeConfig, account *config.ProviderAccount) (*config.ProviderAccount, error) {
 	// If meeting notes is globally disabled, do not override.
 	if !runtimeCfg.Enabled {
 		return account, nil

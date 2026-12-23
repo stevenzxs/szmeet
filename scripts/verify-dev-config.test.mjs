@@ -51,6 +51,99 @@ test('validateDevConfig rejects browser/container address mixups and optional SI
   assert.ok(errors.some((e) => e.includes('nats-server.conf')));
 });
 
+test('validateDevConfig rejects API-side LiveKit joins that bypass the internal host.docker.internal alias', async () => {
+  const files = {
+    plugnmeet: await readFile(path.join(rootDir, 'deploy/dev/config/plugnmeet.yaml'), 'utf8'),
+    livekit: await readFile(path.join(rootDir, 'deploy/dev/config/livekit.yaml'), 'utf8'),
+    compose: [
+      'services:',
+      '  livekit:',
+      '    image: livekit/livekit-server:v1.14.0',
+      '  plugnmeet-api:',
+      '    image: mynaparrot/plugnmeet-server:base',
+      '    extra_hosts:',
+      '      - "host.docker.internal:host-gateway"',
+    ].join('\n'),
+    nats: await readFile(path.join(rootDir, 'deploy/dev/config/nats-server.conf'), 'utf8'),
+    envExample: await readFile(path.join(rootDir, 'deploy/dev/.env.example'), 'utf8'),
+  };
+  const errors = validateDevConfig(files);
+  assert.ok(errors.some((e) => e.includes('host.docker.internal') && e.includes('caddy')), errors.join('\n'));
+});
+
+test('validateDevConfig rejects deploy/dev configs that cannot start the Bailian meeting-summary service', () => {
+  const bad = {
+    plugnmeet: [
+      'client:',
+      '  api_key: plugnmeet',
+      '  secret: "${PNM_API_SECRET}"',
+      'product_auth:',
+      '  jwt_secret: "${PNM_PRODUCT_JWT_SECRET}"',
+      'livekit_info:',
+      '  host: "http://host.docker.internal:80"',
+      '  api_key: "${LIVEKIT_API_KEY}"',
+      '  secret: "${LIVEKIT_SECRET}"',
+      'redis_info:',
+      '  host: redis:6379',
+      'database_info:',
+      '  host: db',
+      '  password: "${MARIADB_ROOT_PASSWORD}"',
+      'insights:',
+      '  enabled: true',
+      'nats_info:',
+      '  nats_urls:',
+      '    - "nats://nats:4222"',
+      '  nats_ws_urls:',
+      '    - "http://localhost/ws"',
+      'livekit_sip_info:',
+      '  enabled: false',
+    ].join('\n'),
+    livekit: 'keys:\n  key: secret',
+    compose: 'services:\n  livekit:\n    image: livekit/livekit-server:v1.14.0',
+    nats: 'port: 8222\njetstream\nauth_callout\n${NATS_USER_NKEY}\n${NATS_CALLOUT_ISSUER}\n${NATS_CALLOUT_XKEY}',
+    envExample: 'PNM_API_SECRET=${PNM_API_SECRET}',
+  };
+  const errors = validateDevConfig(bad);
+  assert.ok(errors.some((e) => e.includes('meeting_summarizing') && e.includes('bailian')), errors.join('\n'));
+});
+
+test('validateDevConfig rejects hardcoded Bailian API keys in deploy/dev config', () => {
+  const bad = {
+    plugnmeet: [
+      'insights:',
+      '  enabled: true',
+      '  providers:',
+      '    bailian:',
+      '      - id: "system-settings-bailian"',
+      '        credentials:',
+      '          api_key: "hardcoded-bailian-key"',
+      '  services:',
+      '    meeting_summarizing:',
+      '      provider: "bailian"',
+      '      id: "system-settings-bailian"',
+      '      options:',
+      '        summarize_model: "qwen3.7-flash"',
+      'redis_info:',
+      '  host: redis:6379',
+      'database_info:',
+      '  host: db',
+      'nats_info:',
+      '  nats_urls:',
+      '    - "nats://nats:4222"',
+      '  nats_ws_urls:',
+      '    - "http://localhost/ws"',
+      'livekit_sip_info:',
+      '  enabled: false',
+    ].join('\n'),
+    livekit: 'keys:\n  key: secret',
+    compose: 'services:\n  livekit:\n    image: livekit/livekit-server:v1.14.0',
+    nats: 'websocket {\n  port: 8222\n}',
+    envExample: 'PNM_API_SECRET=${PNM_API_SECRET}',
+  };
+  const errors = validateDevConfig(bad);
+  assert.ok(errors.some((e) => e.includes('Bailian API key')), errors.join('\n'));
+});
+
 test('validateDevConfig rejects hardcoded secrets in plugnmeet.yaml', async () => {
   const valid = {
     plugnmeet: await readFile(path.join(rootDir, 'deploy/dev/config/plugnmeet.yaml'), 'utf8'),

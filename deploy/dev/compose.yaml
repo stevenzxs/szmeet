@@ -79,8 +79,6 @@ services:
       CGO_CFLAGS: -I/opt/speechsdk/include/c_api
       CGO_LDFLAGS: -L/opt/speechsdk/lib/x64 -lMicrosoft.CognitiveServices.Speech.core
     working_dir: /app
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     command: ["sh", "-c", "cd /src && go build -o /usr/local/bin/plugnmeet-server . && cd /app && exec plugnmeet-server --config /config.yaml"]
     depends_on:
       db:
@@ -106,6 +104,10 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../../upstream/plugnmeet-client/dist:/srv/client:ro
+    networks:
+      default:
+        aliases:
+          - "host.docker.internal"
     depends_on:
       plugnmeet-api:
         condition: service_started

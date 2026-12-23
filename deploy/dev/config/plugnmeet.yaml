@@ -116,6 +116,20 @@ artifacts_settings:
 
 insights:
   enabled: true
+  # Runtime Bailian credentials come from admin system settings; keep this file keyless.
+  providers:
+    bailian:
+      - id: "system-settings-bailian"
+        credentials:
+          api_key: ""
+        options:
+          region: "cn-beijing"
+  services:
+    meeting_summarizing:
+      provider: "bailian"
+      id: "system-settings-bailian"
+      options:
+        summarize_model: "qwen3.7-flash"
 
 product_auth:
   jwt_secret: "${PNM_PRODUCT_JWT_SECRET}"

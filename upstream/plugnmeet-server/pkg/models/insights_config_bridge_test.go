@@ -38,7 +38,7 @@ func TestApplySystemSettingsCredentials_ManagementPlatform(t *testing.T) {
 
 // TestMeetingNotesRuntimeConfig_Structure verifies the runtime config structure.
 func TestMeetingNotesRuntimeConfig_Structure(t *testing.T) {
-	cfg := &MeetingNotesRuntimeConfig{
+	cfg := &systemsettingstypes.MeetingNotesRuntimeConfig{
 		Enabled:  true,
 		Provider: "bailian",
 		Prompt:   "请生成会议纪要",
@@ -82,7 +82,7 @@ func TestMeetingNotesRuntimeConfig_SecurityVerification(t *testing.T) {
 	//
 	// These constraints are enforced by code review and testing, not by the type system.
 
-	cfg := &MeetingNotesRuntimeConfig{
+	cfg := &systemsettingstypes.MeetingNotesRuntimeConfig{
 		Enabled:          true,
 		Provider:         "bailian",
 		BailianAsrApiKey: "sk-plaintext-secret",
@@ -90,6 +90,92 @@ func TestMeetingNotesRuntimeConfig_SecurityVerification(t *testing.T) {
 
 	// Verify the struct contains plaintext (this is the design - it must be protected)
 	assert.Equal(t, "sk-plaintext-secret", cfg.BailianAsrApiKey)
+}
+
+// TestApplyMeetingNotesRuntimeCredentials_Disabled verifies disabled notes leave config account unchanged.
+func TestApplyMeetingNotesRuntimeCredentials_Disabled(t *testing.T) {
+	account := &config.ProviderAccount{
+		ID: "system-settings-bailian",
+		Credentials: config.CredentialsConfig{
+			APIKey: "",
+		},
+		Options: map[string]interface{}{"region": "cn-beijing"},
+	}
+	runtimeCfg := &systemsettingstypes.MeetingNotesRuntimeConfig{
+		Enabled:  false,
+		Provider: "bailian",
+	}
+
+	got, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
+	assert.NoError(t, err)
+	assert.Same(t, account, got)
+}
+
+// TestApplyMeetingNotesRuntimeCredentials_Bailian verifies the keyless config account is
+// hydrated from decrypted system settings without mutating the config account.
+func TestApplyMeetingNotesRuntimeCredentials_Bailian(t *testing.T) {
+	account := &config.ProviderAccount{
+		ID: "system-settings-bailian",
+		Credentials: config.CredentialsConfig{
+			APIKey: "",
+		},
+		Options: map[string]interface{}{
+			"region":  "cn-beijing",
+			"keep_me": "yes",
+		},
+	}
+	runtimeCfg := &systemsettingstypes.MeetingNotesRuntimeConfig{
+		Enabled:  true,
+		Provider: "bailian",
+
+		BailianAsrApiKey:   "asr-runtime-key",
+		BailianAsrAppKey:   "qwen-audio-3.0-asr-flash-streaming",
+		BailianWorkspaceId: "ws-test",
+		BailianLlmApiKey:   "llm-runtime-key",
+		BailianLlmModelId:  "qwen3.7-flash",
+	}
+
+	got, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
+	assert.NoError(t, err)
+	assert.NotSame(t, account, got)
+	assert.Equal(t, "system-settings-bailian", got.ID)
+	assert.Equal(t, "asr-runtime-key", got.Credentials.APIKey)
+	assert.Equal(t, "yes", got.Options["keep_me"])
+	assert.Equal(t, "cn-beijing", got.Options["region"])
+	assert.Equal(t, "ws-test", got.Options["workspace_id"])
+	assert.Equal(t, "qwen-audio-3.0-asr-flash-streaming", got.Options["asr_model"])
+	assert.Equal(t, "llm-runtime-key", got.Options["llm_api_key"])
+	assert.Equal(t, "qwen3.7-flash", got.Options["llm_model"])
+	assert.Empty(t, account.Credentials.APIKey)
+}
+
+// TestApplyMeetingNotesRuntimeCredentials_MissingBailianCredentials verifies fail-closed behavior.
+func TestApplyMeetingNotesRuntimeCredentials_MissingBailianCredentials(t *testing.T) {
+	account := &config.ProviderAccount{ID: "system-settings-bailian"}
+	runtimeCfg := &systemsettingstypes.MeetingNotesRuntimeConfig{
+		Enabled:            true,
+		Provider:           "bailian",
+		BailianAsrApiKey:   "",
+		BailianWorkspaceId: "ws-test",
+	}
+
+	got, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
+	assert.NoError(t, err)
+	assert.Nil(t, got)
+}
+
+// TestApplyMeetingNotesRuntimeCredentials_UnsupportedProvider verifies management-platform is not enabled blindly.
+func TestApplyMeetingNotesRuntimeCredentials_UnsupportedProvider(t *testing.T) {
+	account := &config.ProviderAccount{ID: "system-settings-bailian"}
+	runtimeCfg := &systemsettingstypes.MeetingNotesRuntimeConfig{
+		Enabled:    true,
+		Provider:   "management-platform",
+		MgmtApiKey: "mp-key",
+	}
+
+	got, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
+	assert.Error(t, err)
+	assert.Nil(t, got)
 }
 
 // TestApplySystemSettingsCredentials_DoesNotAffectOtherProviders verifies that

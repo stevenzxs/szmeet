@@ -99,6 +99,18 @@ func (f *fakeSubscription) count() int {
 	return f.unsubbed
 }
 
+// Browser microphone tracks may be published as Opus or Opus-in-RED.
+func TestSupportedMicrophoneMimeTypes(t *testing.T) {
+	for _, mime := range []string{"audio/opus", "audio/OPUS", "audio/red", "audio/RED"} {
+		if !isSupportedMicrophoneMime(mime) {
+			t.Fatalf("expected %s to be supported", mime)
+		}
+	}
+	if isSupportedMicrophoneMime("audio/pcmu") {
+		t.Fatal("pcmu must not be treated as an insights microphone stream")
+	}
+}
+
 // A reused track must not be unsubscribed while a replacement pipeline owns it.
 func TestUnsubscribePipelineTrackSkipsReplacement(t *testing.T) {
 	sub := &fakeSubscription{}
