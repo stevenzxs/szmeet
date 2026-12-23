@@ -4,6 +4,7 @@ import { Button } from '../components/ui/button';
 import { Checkbox } from '../components/ui/checkbox';
 import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
+import { logoAssetUrl } from '../helpers/logoUrls';
 import { usePortalTheme } from './theme';
 
 export const ThemeToggle: React.FC<{ className?: string }> = ({ className }) => {
@@ -35,7 +36,7 @@ export const Brand: React.FC<{ subtitle?: string; className?: string }> = ({
 }) => (
   <div className={cn('flex items-center gap-3', className)}>
     <img
-      src="./assets/imgs/main-logo-light.png"
+      src={logoAssetUrl('./assets', 'main-logo-light.png')}
       alt=""
       className="h-10 w-10 shrink-0 rounded-xl object-contain"
     />
