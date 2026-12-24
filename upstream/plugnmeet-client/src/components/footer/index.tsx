@@ -19,6 +19,7 @@ import PollsIcon from './icons/polls';
 import InviteButton from './icons/invite';
 import LayoutMenu from './icons/layoutMenu';
 import MeetingMinutesButton from './icons/meetingMinutes';
+import Translation from './icons/translation';
 import ToolbarButton from './toolbarButton';
 
 const Footer = () => {
@@ -232,6 +233,10 @@ const Footer = () => {
     >
       <div className="footer-inner flex w-full max-w-full items-center justify-start gap-0.5 overflow-x-auto md:justify-center md:gap-1">
         {visibleItems.map(renderItem)}
+        {/* personal transcription settings entry (renders null when the room
+            transcription service is disabled); on mobile the same entry is
+            available in the "more" menu */}
+        <Translation />
         <div className="mx-1 hidden h-9 w-px shrink-0 bg-suite-border md:block dark:bg-suite-border-dark" />
         <ToolbarButton label={t('footer.icons.menu')} className="hidden md:flex" toolbarKey="more">
           <MenusIcon isAdmin={isAdmin} />

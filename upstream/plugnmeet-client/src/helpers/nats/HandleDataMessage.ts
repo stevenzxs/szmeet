@@ -17,6 +17,7 @@ import { getNotepadController } from '../../components/shared-notepad/NotepadCon
 import { fromJsonString } from '@bufbuild/protobuf';
 import { TextWithInfo } from '../../store/slices/interfaces/speechServices';
 import { addSpeechSubtitleText } from '../../store/slices/speechServicesSlice';
+import { getEffectiveSubtitleLang } from '../../components/translation-transcription/helpers/supportedLangs';
 import { addAllChatMessages, selectPublicChatMessages } from '../../store/slices/chatMessagesSlice';
 import { PnmConnectionQuality } from '../livekit/ConnectionQualityMonitor';
 
@@ -172,7 +173,10 @@ export default class HandleDataMessage {
     if (message === '') {
       return;
     }
-    const lang = store.getState().speechServices.selectedSubtitleLang;
+    // Never use a raw empty selected language here: fall back to the room's
+    // default subtitle language / first allowed spoken language so incoming
+    // subtitles are never silently dropped.
+    const lang = getEffectiveSubtitleLang();
     const data = fromJsonString(InsightsTranscriptionResultSchema, message);
 
     if (lang !== '') {

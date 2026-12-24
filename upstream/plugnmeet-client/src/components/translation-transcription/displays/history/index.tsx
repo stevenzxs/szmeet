@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Popover } from '@headlessui/react';
 import { useTranslation } from 'react-i18next';
-
-import { store } from '../../../../store';
 import { ChatHistoryIconSVG } from '../../../../assets/Icons/ChatHistoryIconSVG';
 
 import SubtitleHistoryPanel from './subtitleHistoryPanel';
@@ -13,14 +11,9 @@ interface SubtitleTextsHistoryProps {
 
 const SubtitleTextsHistory = ({ isOpenPopover }: SubtitleTextsHistoryProps) => {
   const { t } = useTranslation();
+  // The history popover stays closed by default; it only opens when the
+  // user explicitly clicks the subtitle-history icon button.
   const [showPopover, setShowPopover] = useState<boolean>(false);
-
-  useEffect(() => {
-    const isRecorder = store.getState().session.currentUser?.isRecorder;
-    if (!isRecorder) {
-      setShowPopover(true);
-    }
-  }, []);
 
   useEffect(() => {
     isOpenPopover(showPopover);
