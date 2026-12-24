@@ -1,0 +1,1101 @@
+#!/usr/bin/env node
+/**
+ * 实时转写（Transcription / 实时字幕）系统集成与真实浏览器验收脚本
+ * 配套 docs/test/regression-test-cases.md 的 TC-RTT-001 ~ TC-RTT-007（模块 RTT）。
+ *
+ * 用法（在仓库根目录执行）：
+ *   node docs/test/verify-realtime-transcription.mjs                        # 一次会话内顺序执行全部 7 个用例
+ *   node docs/test/verify-realtime-transcription.mjs --case TC-RTT-003      # 单独执行指定用例（自动跑完前置阶段）
+ *   node docs/test/verify-realtime-transcription.mjs --out-dir <证据目录>    # 指定截图/结果 JSON 输出目录
+ *
+ * 测试边界与原则：
+ *  - 只访问本地 deploy/dev（默认 http://localhost:18080），禁止指向生产；
+ *  - 只测试与采集证据，绝不修改产品源码、不重启容器、不伪造登录 token；
+ *  - 通过项目官方本地测试入口（scripts/smoke-portal.mjs 的 registerViaUi）注册/登录本地临时账号并创建快速会议；
+ *  - 房间级开启（configure）、个人会话启动/停止（userSession）、房间停止（end）全部走真实页面 UI 点击，
+ *    绝不用 fetch 代调 userSession 来“帮”产品通过；
+ *  - 语音输入使用合成中文 WAV 注入麦克风（每次 getUserMedia 返回 clone()，避免会前预览卸载 stop() 杀掉会议轨道），
+ *    并通过 WebRTC getStats() 实测音频 RTP 发包速率，防止“静音/DTX 假音频”误判；
+ *  - 在浏览器内嗅探 NATS WebSocket 下行帧中的转写 JSON（仅保留 text/lang/isPartial/fromUserName 等非敏感字段），
+ *    用于区分“后端没出字 / NATS 没下发 / 前端收到了但没渲染”；
+ *  - 绝不记录/输出密码、API Key、Authorization 头或 access_token（URL 一律脱敏）。
+ */
+import { createHmac } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy']) delete process.env[k];
+process.env.PLAYWRIGHT_BROWSERS_PATH ||= '0';
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(scriptDir, '..', '..');
+const apiUrl = process.env.PNM_API_URL || 'http://localhost:18080';
+
+const argv = process.argv.slice(2);
+const onlyCaseIdx = argv.indexOf('--case');
+const onlyCase = onlyCaseIdx >= 0 ? argv[onlyCaseIdx + 1] : null;
+const outDirIdx = argv.indexOf('--out-dir');
+const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
+const evidenceDir = path.resolve(
+  repoRoot,
+  outDirIdx >= 0 ? argv[outDirIdx + 1] : `docs/test/reports/rt-evidence-${stamp}`,
+);
+fs.mkdirSync(evidenceDir, { recursive: true });
+
+const ALL_CASES = ['TC-RTT-001', 'TC-RTT-002', 'TC-RTT-007', 'TC-RTT-003', 'TC-RTT-004', 'TC-RTT-005', 'TC-RTT-006'];
+if (onlyCase && !ALL_CASES.includes(onlyCase)) {
+  console.error(`未知用例: ${onlyCase}（可选: ${ALL_CASES.join(', ')}）`);
+  process.exit(2);
+}
+
+function shouldRunCase(id) {
+  if (!onlyCase) return true;
+  // 每个阶段都依赖前面的真实 UI 流程，单跑时执行到目标用例评估点为止
+  return ALL_CASES.indexOf(id) <= ALL_CASES.indexOf(onlyCase);
+}
+
+const CASE_NAMES = {
+  'TC-RTT-001': '转录接口鉴权保护与百炼支持语言接口契约',
+  'TC-RTT-002': '纯 UI 房间级「启用服务」后说话页面直接出现字幕',
+  'TC-RTT-007': '默认字幕语言下拉选项可用且与字幕语言过滤匹配（百炼语言元数据契约）',
+  'TC-RTT-003': '纯 UI 启动个人转写会话后 ASR 文本经 NATS 到达浏览器',
+  'TC-RTT-004': '默认页面状态下实时字幕覆盖层 .sub-title 正常显示文字',
+  'TC-RTT-005': '关闭字幕历史弹层后实时字幕覆盖层恢复显示文字',
+  'TC-RTT-006': '纯 UI 停止房间实时转写闭环与测试房间清理',
+};
+
+const caseResults = [];
+let currentCase = '';
+
+function sanitizeSecrets(s) {
+  return String(s)
+    .replace(/access_token=[^\s"'&)]+/g, 'access_token=<redacted>')
+    .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/g, '<redacted-jwt>');
+}
+
+function redactUrl(u) {
+  try {
+    const url = new URL(u);
+    if (url.searchParams.has('access_token')) url.searchParams.set('access_token', '<redacted>');
+    return url.toString();
+  } catch {
+    return String(u).replace(/access_token=[^&\s]+/g, 'access_token=<redacted>');
+  }
+}
+
+function recordCase(id, pass, summary, checks, diagnostics = {}) {
+  const result = { id, name: CASE_NAMES[id], pass: Boolean(pass), summary, checks, diagnostics };
+  caseResults.push(result);
+  currentCase = id;
+  console.log(`\n[${pass ? 'PASS' : 'FAIL'}] ${id} ${CASE_NAMES[id]} — ${summary}`);
+  for (const c of checks) {
+    console.log(`  ${c.pass ? '✓' : '✗'} ${c.name}${c.detail ? ` — ${c.detail}` : ''}`);
+  }
+  return result;
+}
+
+function writeSummary(extra = {}) {
+  const summary = {
+    generatedAt: new Date().toISOString(),
+    environment: { apiUrl, env: 'local deploy/dev' },
+    onlyCase: onlyCase || null,
+    total: caseResults.length,
+    passed: caseResults.filter((r) => r.pass).length,
+    failed: caseResults.filter((r) => !r.pass).length,
+    cases: caseResults,
+    ...extra,
+  };
+  fs.writeFileSync(path.join(evidenceDir, 'rtt-result.json'), JSON.stringify(summary, (k, v) => (typeof v === 'string' ? sanitizeSecrets(v) : v), 2));
+  return summary;
+}
+
+function parseEnvFile(text) {
+  const out = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
+    if (m) out[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');
+  }
+  return out;
+}
+
+async function postSigned(env, pathname, payload) {
+  const body = JSON.stringify(payload);
+  const sig = createHmac('sha256', env.PNM_API_SECRET).update(body).digest('hex');
+  const res = await fetch(apiUrl + pathname, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'API-KEY': env.PNM_API_KEY, 'HASH-SIGNATURE': sig },
+    body,
+    signal: AbortSignal.timeout(20000),
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch {}
+  return { http: res.status, json, ok: res.ok && json?.status !== false };
+}
+
+async function latestRoomId(username, env) {
+  try {
+    const out = execFileSync('docker', [
+      'compose', '-f', 'deploy/dev/compose.yaml', '--env-file', 'deploy/dev/.env', 'exec', '-T', 'db',
+      'mariadb', '-uroot', `-p${env.MARIADB_ROOT_PASSWORD}`, 'plugnmeet', '-N', '-e',
+      `select roomId from pnm_room_info where room_title like '%${username.replace(/[^a-z0-9_]/g, '')}%' order by id desc limit 1;`,
+    ], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    return out.split('\n').at(-1).trim() || '';
+  } catch {
+    return '';
+  }
+}
+
+function loadModules() {
+  const e2eRequire = createRequire(path.join(repoRoot, 'tools/e2e/package.json'));
+  const clientRequire = createRequire(path.join(repoRoot, 'upstream/plugnmeet-client/package.json'));
+  const { chromium } = e2eRequire('playwright');
+  const proto = clientRequire('plugnmeet-protocol-js');
+  const { create, fromBinary, toBinary } = clientRequire('@bufbuild/protobuf');
+  return { chromium, proto, create, fromBinary, toBinary };
+}
+
+async function clickVisibleText(rootLocator, texts, tagSelector = 'button,label,[role="menuitem"]') {
+  const wanted = Array.isArray(texts) ? texts : [texts];
+  await rootLocator.evaluate((root, { sel, list }) => {
+    const nodes = Array.from(root.querySelectorAll(sel)).filter((n) => {
+      if (n.getClientRects().length === 0) return false;
+      let cur = n;
+      while (cur && cur !== root) {
+        if (cur.getAttribute && cur.getAttribute('data-closed') !== null) return false;
+        cur = cur.parentElement;
+      }
+      return true;
+    });
+    const el = nodes.find((n) => list.includes(n.textContent?.trim() || ''));
+    if (!el) throw new Error(`visible element not found for exact texts: ${list.join(' / ')}`);
+    el.click();
+  }, { sel: tagSelector, list: wanted });
+}
+
+function isDomVisibleInTree(el) {
+  let cur = el;
+  while (cur && cur.nodeType === 1) {
+    const cs = window.getComputedStyle(cur);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    if (cur.getAttribute('data-closed') !== null || cur.getAttribute('aria-hidden') === 'true') return false;
+    cur = cur.parentElement;
+  }
+  return Boolean(el.getClientRects().length > 0);
+}
+
+async function openMoreMenuIfClosed(page) {
+  await page.evaluate(() => {
+    const btns = Array.from(document.querySelectorAll('#main-footer button[aria-label="更多选择"]'));
+    const visibleBtn = btns.find((b) => b.getClientRects().length > 0);
+    if (!visibleBtn) throw new Error('未找到可见的「更多选择」按钮');
+    if (visibleBtn.getAttribute('aria-expanded') !== 'true') visibleBtn.click();
+  });
+  await page.waitForTimeout(350);
+}
+
+async function isFooterMenuItemVisible(page, text) {
+  return page.evaluate(({ t, visSrc }) => {
+    const isVis = new Function('el', `return (${visSrc})(el);`);
+    return Array.from(document.querySelectorAll('#footer-menu button'))
+      .some((b) => (b.textContent || '').trim() === t && isVis(b));
+  }, { t: text, visSrc: isDomVisibleInTree.toString() });
+}
+
+async function clickFooterMenuItem(page, text) {
+  await page.evaluate(({ t, visSrc }) => {
+    const isVis = new Function('el', `return (${visSrc})(el);`);
+    const items = Array.from(document.querySelectorAll('#footer-menu button'))
+      .filter((b) => (b.textContent || '').trim() === t && isVis(b));
+    if (!items.length) throw new Error(`更多选择菜单中未找到可见菜单项按钮: ${t}`);
+    items[0].click();
+  }, { t: text, visSrc: isDomVisibleInTree.toString() });
+}
+
+async function clickFirstVisible(page, selector) {
+  await page.evaluate((sel) => {
+    const el = Array.from(document.querySelectorAll(sel)).find((n) => n.getClientRects().length > 0);
+    if (!el) throw new Error(`visible element not found: ${sel}`);
+    el.click();
+  }, selector);
+}
+
+async function dropdownOpenState(rootLocator, buttonId) {
+  const btn = rootLocator.locator(`#${buttonId}`).first();
+  return btn.evaluate((b) => {
+    const expandedAttr = b.getAttribute('aria-expanded');
+    const parent = b.parentElement;
+    const opts = parent
+      ? Array.from(parent.querySelectorAll('[role="option"]')).filter((n) => !n.closest('[data-closed]') && n.getClientRects().length > 0)
+      : [];
+    return {
+      open: expandedAttr !== null ? expandedAttr === 'true' : opts.length > 0,
+      options: opts.map((n) => (n.textContent || '').trim()),
+    };
+  });
+}
+
+async function openDropdown(rootLocator, buttonId) {
+  const btn = rootLocator.locator(`#${buttonId}`).first();
+  if (!(await dropdownOpenState(rootLocator, buttonId)).open) {
+    await btn.evaluate((el) => el.click());
+  }
+  for (let i = 0; i < 20; i += 1) {
+    if ((await dropdownOpenState(rootLocator, buttonId)).open) {
+      await rootLocator.page().waitForTimeout(200);
+      return;
+    }
+    await rootLocator.page().waitForTimeout(100);
+  }
+  throw new Error(`下拉框未能打开: #${buttonId}`);
+}
+
+async function closeDropdown(rootLocator, buttonId) {
+  for (let i = 0; i < 15; i += 1) {
+    if (!(await dropdownOpenState(rootLocator, buttonId)).open) {
+      await rootLocator.page().waitForTimeout(120); // 等收起过渡完成
+      return;
+    }
+    if (i === 2 || i === 8) {
+      await rootLocator.locator(`#${buttonId}`).first().evaluate((el) => el.click());
+    }
+    await rootLocator.page().waitForTimeout(100);
+  }
+}
+
+async function chooseDropdownOption(rootLocator, buttonId, matcherSource) {
+  await openDropdown(rootLocator, buttonId);
+  const re = new RegExp(matcherSource, 'i');
+  const btn = rootLocator.locator(`#${buttonId}`).first();
+  const localOpts = btn.locator('..').locator('[role="option"]');
+  const n = await localOpts.count();
+  for (let i = 0; i < n; i += 1) {
+    const opt = localOpts.nth(i);
+    if (!(await opt.isVisible().catch(() => false))) continue;
+    const txt = (await opt.innerText()).trim();
+    if (re.test(txt)) {
+      await opt.click({ force: true }).catch(() => opt.evaluate((el) => el.click()));
+      await closeDropdown(rootLocator, buttonId);
+      return txt;
+    }
+  }
+  await closeDropdown(rootLocator, buttonId);
+  throw new Error(`dropdown option not found: #${buttonId} matching /${matcherSource}/i`);
+}
+
+async function inspectDropdownOptions(rootLocator, buttonId) {
+  await openDropdown(rootLocator, buttonId);
+  const texts = (await dropdownOpenState(rootLocator, buttonId)).options;
+  await closeDropdown(rootLocator, buttonId);
+  return Array.from(new Set(texts));
+}
+
+async function measureAudioRtp(page, seconds = 4) {
+  return page.evaluate(async (durMs) => {
+    const pcs = window.__rtcPeerConnections || [];
+    const read = async () => {
+      let packets = 0;
+      let bytes = 0;
+      for (const pc of pcs) {
+        try {
+          const stats = await pc.getStats();
+          stats.forEach((r) => {
+            if (r.type === 'outbound-rtp' && (r.kind === 'audio' || r.mediaType === 'audio')) {
+              packets += r.packetsSent || 0;
+              bytes += r.bytesSent || 0;
+            }
+          });
+        } catch {}
+      }
+      return { packets, bytes };
+    };
+    const a = await read();
+    const t0 = performance.now();
+    await new Promise((r) => setTimeout(r, durMs));
+    const b = await read();
+    const dt = (performance.now() - t0) / 1000;
+    return {
+      peers: pcs.length,
+      windowSec: Number(dt.toFixed(2)),
+      packetsPerSec: Number(((b.packets - a.packets) / dt).toFixed(1)),
+      bytesPerSec: Number(((b.bytes - a.bytes) / dt).toFixed(0)),
+    };
+  }, seconds * 1000);
+}
+
+async function fetchUserStatus(page, token, proto, fromBinary) {
+  void page;
+  const res = await fetch(`${apiUrl}/api/insights/transcription/userStatus`, {
+    method: 'POST',
+    headers: { Authorization: token, 'Content-Type': 'application/protobuf' },
+    body: new Uint8Array(0),
+    signal: AbortSignal.timeout(15000),
+  });
+  const buf = new Uint8Array(await res.arrayBuffer());
+  let decoded = null;
+  try { decoded = fromBinary(proto.InsightsGetUserStatusResSchema, buf); } catch {}
+  return {
+    http: res.status,
+    isActive: decoded ? Boolean(decoded.isActive) : null,
+    spokenLang: decoded?.spokenLang ?? '',
+    serviceType: decoded?.serviceType ?? null,
+    msg: decoded?.msg ?? '',
+  };
+}
+
+async function getSubtitleSnapshot(page) {
+  return page.evaluate(() => {
+    const vis = (el) => Boolean(el && el.getClientRects().length > 0);
+    const sub = document.querySelector('.sub-title');
+    const wrapper = document.querySelector('.sub-title-wrapper');
+    const history = document.querySelector('.SpeechHistory');
+    const historyMsgs = Array.from(document.querySelectorAll('.SpeechHistory .message-content'))
+      .map((n) => (n.textContent || '').trim())
+      .filter(Boolean);
+    const minutes = document.querySelector('.minutes-panel');
+    const wsEvents = (window.__transcriptionWsEvents || []).filter((e) => e.text && e.text.trim());
+    return {
+      subTitleInDom: Boolean(sub),
+      subTitleVisible: vis(sub),
+      subTitleText: sub ? (sub.textContent || '').replace(/\s+/g, ' ').trim() : '',
+      wrapperInDom: Boolean(wrapper),
+      historyVisible: vis(history),
+      historyText: history ? (history.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 600) : '',
+      historyMessageCount: historyMsgs.length,
+      historySampleTexts: historyMsgs.slice(-3).map((s) => s.slice(0, 120)),
+      minutesText: minutes ? (minutes.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 400) : '',
+      wsEventCountTotal: (window.__transcriptionWsEvents || []).length,
+      wsNonEmptyCount: wsEvents.length,
+      wsSamples: wsEvents.slice(0, 4).map((e) => ({ text: e.text.slice(0, 80), lang: e.lang, isPartial: e.isPartial, fromUserName: e.fromUserName })),
+      speechServiceMounted: Boolean(document.querySelector('.speechService')),
+    };
+  });
+}
+
+async function main() {
+  const env = parseEnvFile(await readFile(path.join(repoRoot, 'deploy/dev/.env'), 'utf8'));
+  const { chromium, proto, create, fromBinary, toBinary } = loadModules();
+  const { registerViaUi } = await import(pathToFileURL(path.join(repoRoot, 'scripts/smoke-portal.mjs')).href);
+
+  // 仅允许本地环境
+  if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(apiUrl)) {
+    throw new Error(`拒绝在非本地地址执行集成测试: ${apiUrl}`);
+  }
+
+  const health = await fetch(`${apiUrl}/healthCheck`, { signal: AbortSignal.timeout(5000) });
+  if (!health.ok) throw new Error(`本地健康检查未通过: HTTP ${health.status}`);
+
+  const speechWav = await readFile(path.join(repoRoot, 'artifacts/test-reports/synthetic-chinese.wav'));
+  const speechUrl = 'https://synthetic.local/speech.wav';
+  const suffix = Date.now().toString(36);
+  const username = `rtt_${suffix}`.slice(0, 24);
+  const password = `RttTest!${suffix}aA1`; // 临时本地测试账号密码，仅内存使用，不落盘不打印
+
+  const httpEvents = [];
+  const consoleErrors = [];
+  const wsEventsRawRef = [];
+  let roomId = '';
+  let roomEnded = false;
+  let fatalError = null;
+
+  const browser = await chromium.launch({
+    headless: true,
+    args: ['--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  });
+
+  try {
+    const ctx = await browser.newContext({
+      permissions: ['microphone', 'camera'],
+      viewport: { width: 1440, height: 900 },
+      locale: 'zh-CN',
+    });
+    const page = await ctx.newPage();
+
+    // ---- 浏览器内观测探针（只读观测，不改业务逻辑）----
+    await page.route(speechUrl, (route) => route.fulfill({ body: speechWav, contentType: 'audio/wav' }));
+    await page.addInitScript(({ url }) => {
+      window.__transcriptionWsEvents = [];
+      window.__rtcPeerConnections = [];
+      window.__syntheticAudioState = 'init';
+
+      const OrigWS = window.WebSocket;
+      window.WebSocket = new Proxy(OrigWS, {
+        construct(Target, args) {
+          const ws = new Target(...args);
+          ws.addEventListener('message', (ev) => {
+            const handle = (txt) => {
+              if (!txt || !txt.includes('fromUserName')) return;
+              for (const line of txt.split('\r\n')) {
+                if (!line.includes('fromUserName')) continue;
+                const s = line.indexOf('{');
+                const e = line.lastIndexOf('}');
+                if (s < 0 || e <= s) continue;
+                try {
+                  const obj = JSON.parse(line.slice(s, e + 1));
+                  if (obj && typeof obj.text === 'string' && ('fromUserName' in obj)) {
+                    window.__transcriptionWsEvents.push({
+                      ts: Date.now(),
+                      text: obj.text.slice(0, 200),
+                      lang: obj.lang || '',
+                      isPartial: Boolean(obj.isPartial),
+                      fromUserName: obj.fromUserName || '',
+                    });
+                    if (window.__transcriptionWsEvents.length > 300) window.__transcriptionWsEvents.shift();
+                  }
+                } catch {}
+              }
+            };
+            try {
+              if (typeof ev.data === 'string') handle(ev.data);
+              else if (ev.data instanceof ArrayBuffer) handle(new TextDecoder().decode(ev.data));
+              else if (ev.data instanceof Blob) ev.data.text().then(handle).catch(() => {});
+            } catch {}
+          });
+          return ws;
+        },
+      });
+
+      const OrigPC = window.RTCPeerConnection;
+      window.RTCPeerConnection = new Proxy(OrigPC, {
+        construct(Target, args) {
+          const pc = new Target(...args);
+          window.__rtcPeerConnections.push(pc);
+          return pc;
+        },
+      });
+
+      const originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      let audioContext = null;
+      let baseStream = null;
+
+      const ensureSyntheticStream = async () => {
+        if (baseStream) return baseStream;
+        audioContext = new AudioContext();
+        const response = await fetch(url);
+        const bytes = await response.arrayBuffer();
+        const buffer = await audioContext.decodeAudioData(bytes);
+        const source = audioContext.createBufferSource();
+        const combined = audioContext.createBuffer(1, buffer.length + audioContext.sampleRate, audioContext.sampleRate);
+        combined.getChannelData(0).set(buffer.getChannelData(0));
+        source.buffer = combined;
+        source.loop = true;
+        const destination = audioContext.createMediaStreamDestination();
+        source.connect(destination);
+        source.start(0);
+        baseStream = destination.stream;
+        const resume = () => { void audioContext.resume(); };
+        document.addEventListener('click', resume, true);
+        window.setInterval(() => {
+          window.__syntheticAudioState = audioContext.state;
+          if (audioContext.state === 'suspended') void audioContext.resume();
+        }, 1000);
+        window.__resumeSyntheticAudio = resume;
+        return baseStream;
+      };
+
+      navigator.mediaDevices.getUserMedia = async (constraints = {}) => {
+        if (constraints.audio) {
+          const stream = await ensureSyntheticStream();
+          return stream.clone();
+        }
+        return originalGetUserMedia(constraints);
+      };
+    }, { url: speechUrl });
+
+    page.on('pageerror', (e) => consoleErrors.push(sanitizeSecrets(`pageerror: ${e.message}`)));
+    page.on('console', (m) => {
+      if (m.type() === 'error') consoleErrors.push(sanitizeSecrets(m.text()).slice(0, 300));
+    });
+    page.on('response', async (r) => {
+      const u = r.url();
+      if (!u.includes('/api/insights/')) return;
+      const cleanUrl = redactUrl(u);
+      const item = { ts: Date.now(), method: r.request().method(), url: cleanUrl, status: r.status() };
+      httpEvents.push(item); // 同步入队，避免主流程读取早于异步 body 解码
+      try {
+        const reqBuf = r.request().postDataBuffer();
+        if (u.includes('/transcription/configure') && reqBuf) {
+          const d = fromBinary(proto.InsightsTranscriptionConfigReqSchema, new Uint8Array(reqBuf));
+          item.reqBody = {
+            isEnabled: d.isEnabled,
+            allowedSpokenLangs: d.allowedSpokenLangs,
+            allowedSpeechUsersCount: d.allowedSpeechUsers?.length ?? 0,
+            defaultSubtitleLang: d.defaultSubtitleLang,
+            isEnabledTranslation: d.isEnabledTranslation,
+          };
+        } else if (u.includes('/transcription/userSession') && reqBuf) {
+          const d = fromBinary(proto.InsightsTranscriptionUserSessionReqSchema, new Uint8Array(reqBuf));
+          item.reqBody = { action: String(d.action), spokenLang: d.spokenLang ?? '' };
+        }
+        const resBuf = new Uint8Array(await r.body());
+        if (resBuf.length > 0 && resBuf.length < 65536) {
+          if (u.includes('/userStatus')) {
+            try {
+              const d = fromBinary(proto.InsightsGetUserStatusResSchema, resBuf);
+              item.resBody = { isActive: d.isActive, spokenLang: d.spokenLang, msg: d.msg };
+            } catch {}
+          } else {
+            try {
+              const d = fromBinary(proto.CommonResponseSchema, resBuf);
+              item.resBody = { status: d.status, msg: d.msg };
+            } catch {}
+          }
+        }
+      } catch (err) {
+        item.decodeError = err.message;
+      }
+    });
+
+    console.log(`[setup] 注册本地测试账号（官方 UI 入口）并创建快速会议: ${username}`);
+    await registerViaUi(page, username, `${username}@example.com`, password);
+    await page.getByRole('button', { name: '快速会议' }).click();
+    await page.waitForURL(/\?access_token=/, { timeout: 25000 });
+    const meetingUrl = page.url();
+    // 房间在跳转前已创建入库，立即记录 roomId 确保任何后续异常都能兜底 endRoom 清理
+    roomId = await latestRoomId(username, env);
+    const tokenFromUrl = () => new URL(page.url()).searchParams.get('access_token') || '';
+    let token = tokenFromUrl();
+
+    // 入会（带 1 次重试以吸收本地 LiveKit 偶发的瞬时房间分配抖动）
+    let joined = false;
+    let lastJoinErr = null;
+    for (let attempt = 1; attempt <= 2 && !joined; attempt += 1) {
+      try {
+        if (attempt > 1) {
+          console.log(`[setup] 第 ${attempt} 次重试入会（首次遇到瞬时信令/节点分配异常）...`);
+          await page.goto(meetingUrl, { waitUntil: 'domcontentloaded' });
+          await page.waitForTimeout(2000);
+        }
+        const enableMedia = page.getByRole('button', { name: /Enable Microphone and Camera|启用麦克风和摄像头/i });
+        await enableMedia.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+        if (await enableMedia.isVisible().catch(() => false)) await enableMedia.click();
+        await page.getByRole('button', { name: /^Join$|^加入$/ }).click({ timeout: 30000 });
+        await page.locator('#main-footer [data-toolbar-key="minutes"]').first().waitFor({ state: 'visible', timeout: 25000 });
+        joined = true;
+      } catch (e) {
+        lastJoinErr = e;
+      }
+    }
+    if (!joined) throw lastJoinErr || new Error('两次入会均失败');
+    await page.evaluate(() => { window.__resumeSyntheticAudio?.(); });
+    await page.waitForTimeout(3000);
+
+    if (!roomId) roomId = await latestRoomId(username, env);
+    console.log(`[setup] 已进入房间 roomId=${roomId || '(未查到 DB id)'}`);
+
+    // 打开纪要面板并关掉其它面板，保持界面干净
+    if (!(await page.locator('.minutes-panel').first().isVisible().catch(() => false))) {
+      await clickFirstVisible(page, '#main-footer [data-toolbar-key="minutes"]');
+    }
+    await page.locator('.minutes-panel').getByText(/转写未开启|实时转写中/, { exact: false }).first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+
+    // =====================================================================
+    // TC-RTT-001: 接口鉴权保护 + supportedLangs 契约
+    // =====================================================================
+    if (shouldRunCase('TC-RTT-001')) {
+      console.log('\n== 阶段 1: TC-RTT-001 转录接口契约与鉴权保护 ==');
+      const unauth = [];
+      for (const ep of ['configure', 'end', 'userSession', 'userStatus']) {
+        const r = await fetch(`${apiUrl}/api/insights/transcription/${ep}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/protobuf' },
+          body: new Uint8Array(0),
+          signal: AbortSignal.timeout(10000),
+        });
+        unauth.push({ endpoint: ep, http: r.status });
+      }
+
+      token = tokenFromUrl() || token;
+      const reqBytes = toBinary(
+        proto.InsightsGetSupportedLanguagesReqSchema,
+        create(proto.InsightsGetSupportedLanguagesReqSchema, { serviceType: proto.InsightsServiceType.TRANSCRIPTION }),
+      );
+      const langRes = await fetch(`${apiUrl}/api/insights/supportedLangs`, {
+        method: 'POST',
+        headers: { Authorization: token, 'Content-Type': 'application/protobuf' },
+        body: reqBytes,
+        signal: AbortSignal.timeout(15000),
+      });
+      const langDecoded = fromBinary(proto.InsightsGetSupportedLanguagesResSchema, new Uint8Array(await langRes.arrayBuffer()));
+      const langCodes = (langDecoded.languages || []).map((l) => ({ code: l.code, locale: l.locale, name: l.name }));
+
+      const unauthOk = unauth.every((u) => u.http === 401);
+      const langOk = langRes.status === 200 && langDecoded.status === true && langCodes.length > 0 && langCodes.some((l) => l.code === 'zh');
+      const checks = [
+        { name: '4 个转录接口无 token 均拒绝访问（HTTP 401）', pass: unauthOk, detail: JSON.stringify(unauth) },
+        { name: '带房间 token 调 supportedLangs(TRANSCRIPTION) 返回 200 且 status=true、语言非空并包含 zh', pass: langOk, detail: `HTTP ${langRes.status}, status=${langDecoded.status}, 语言数=${langCodes.length}, codes=${langCodes.map((l) => `${l.code}/${l.locale}`).slice(0, 8).join(',')}` },
+      ];
+      recordCase('TC-RTT-001', unauthOk && langOk,
+        unauthOk && langOk ? '转录接口鉴权与语言列表契约正常' : '转录接口鉴权或语言列表契约异常',
+        checks, { unauth, langCount: langCodes.length, langSample: langCodes.slice(0, 10) });
+
+      if (onlyCase === 'TC-RTT-001') {
+        throw Object.assign(new Error('__DONE__'), { handled: true });
+      }
+    }
+
+    // =====================================================================
+    // 阶段 2: 纯 UI 开启房间实时转写（TC-RTT-002）
+    // =====================================================================
+    const rtpBefore = await measureAudioRtp(page, 4);
+    console.log('[audio] 开启转写前麦克风 RTP 实测:', JSON.stringify(rtpBefore));
+
+    if (shouldRunCase('TC-RTT-002')) {
+      console.log('\n== 阶段 2: TC-RTT-002 纯 UI 房间级启用转写后是否直接出字幕 ==');
+      const userSessionBefore = httpEvents.filter((e) => e.url.includes('/transcription/userSession')).length;
+
+      await openMoreMenuIfClosed(page);
+      await clickFooterMenuItem(page, '转录和翻译');
+      const adminModal = page.locator('.speechServicesModal:visible').last();
+      await adminModal.waitFor({ state: 'visible', timeout: 15000 });
+
+      await adminModal.evaluate((root) => {
+        const label = Array.from(root.querySelectorAll('label')).find((n) => n.textContent?.trim() === '启用转录');
+        if (!label) throw new Error('管理弹窗内未找到「启用转录」开关 label');
+        label.click();
+      });
+      await adminModal.locator('#speech-lang').waitFor({ state: 'visible', timeout: 15000 });
+      const pickedSpeech = await chooseDropdownOption(adminModal, 'speech-lang', '中文|Chinese|^zh');
+      const pickedUser = await chooseDropdownOption(adminModal, 'speech-users', username);
+      // 检查默认字幕语言下拉可选项目；若下拉异常为空则记录证据并留空走产品默认回退（configure 内按口语 locale 兜底）
+      const defDropdownOptions = await inspectDropdownOptions(adminModal, 'default-subtitle-lang');
+      const defLangTextBefore = (await adminModal.locator('#default-subtitle-lang').innerText()).trim();
+      let pickedDefLang = defLangTextBefore || '(留空走默认回退)';
+      if (defDropdownOptions.some((t) => /中文/.test(t))) {
+        pickedDefLang = await chooseDropdownOption(adminModal, 'default-subtitle-lang', '中文');
+      }
+      globalThis.__rttDefDropdown = { defDropdownOptions, pickedDefLang };
+      console.log(`[ui] 管理弹窗选择: 口语=${pickedSpeech}, 用户=${pickedUser}, 默认字幕语言下拉项=${JSON.stringify(defDropdownOptions)}, 实际选中=${pickedDefLang}`);
+      await page.screenshot({ path: path.join(evidenceDir, 'rtt-02-1-admin-settings-before-enable.png') });
+
+      const cfgRespPromise = page.waitForResponse((r) => r.url().includes('/api/insights/transcription/configure'), { timeout: 20000 });
+      await clickVisibleText(adminModal, ['启用服务', '更新'], 'button');
+      const cfgResp = await cfgRespPromise;
+      await page.getByText('转录服务已准备就绪。', { exact: true }).waitFor({ state: 'visible', timeout: 20000 });
+      await page.locator('.minutes-panel').getByText('实时转写中', { exact: true }).waitFor({ timeout: 20000 });
+      await page.waitForTimeout(2000);
+      await page.evaluate(() => { window.__resumeSyntheticAudio?.(); });
+
+      // 模拟用户开启后直接说话等待字幕（纯 UI 不做任何 API 代调启动）
+      const waitStart = Date.now();
+      let snapDuring = await getSubtitleSnapshot(page);
+      while (Date.now() - waitStart < 25000) {
+        snapDuring = await getSubtitleSnapshot(page);
+        if ((snapDuring.subTitleVisible && snapDuring.subTitleText) || snapDuring.historyMessageCount > 0 || snapDuring.wsNonEmptyCount > 0) {
+          break;
+        }
+        await page.waitForTimeout(1000);
+      }
+      const snapAfterRoomEnable = await getSubtitleSnapshot(page);
+      const rtpDuringRoomEnable = await measureAudioRtp(page, 4);
+      const userSessionAfter = httpEvents.filter((e) => e.url.includes('/transcription/userSession')).length;
+      token = tokenFromUrl() || token;
+      const userStatusAfter = await fetchUserStatus(page, token, proto, fromBinary);
+      await page.screenshot({ path: path.join(evidenceDir, 'rtt-02-2-after-room-enable-wait25s.png') });
+
+      const visibleSubtitleText = (snapAfterRoomEnable.subTitleVisible && snapAfterRoomEnable.subTitleText) ? snapAfterRoomEnable.subTitleText : '';
+      // 实测桌面端打开个人转写设置的入口是否可见（底栏 translationIcon + 更多选择中的「显示转录设置」）
+      const footerIconCount = await page.locator('button.translationIcon').count();
+      await openMoreMenuIfClosed(page);
+      const moreItemVisible = await isFooterMenuItemVisible(page, '显示转录设置');
+      const desktopEntry = { footerIconCount, moreMenuItemVisible: moreItemVisible };
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+
+      const checks = [
+        { name: 'UI 点击「启用服务」触发 configure 且成功', pass: cfgResp.status() === 200, detail: `configure HTTP ${cfgResp.status()}` },
+        { name: '启用后说话期间麦克风 RTP 正常发送（>15 包/秒）', pass: rtpDuringRoomEnable.packetsPerSec > 15, detail: JSON.stringify(rtpDuringRoomEnable) },
+        { name: '启用房间转写后 25s 内页面底部实时字幕 .sub-title 出现非空文字', pass: Boolean(visibleSubtitleText), detail: `subTitleInDom=${snapAfterRoomEnable.subTitleInDom}, text="${snapAfterRoomEnable.subTitleText}"` },
+      ];
+      const pass = Boolean(visibleSubtitleText) && rtpDuringRoomEnable.packetsPerSec > 15;
+      let cfgReqInfo = null;
+      try {
+        const d = fromBinary(proto.InsightsTranscriptionConfigReqSchema, new Uint8Array(cfgResp.request().postDataBuffer() || new Uint8Array(0)));
+        cfgReqInfo = { isEnabled: d.isEnabled, defaultSubtitleLang: d.defaultSubtitleLang };
+      } catch {}
+      recordCase('TC-RTT-002', pass,
+        pass
+          ? `房间级启用后字幕直接显示: ${visibleSubtitleText}`
+          : `仅开启房间转写后页面无实时字幕：userSession 调用 ${userSessionAfter - userSessionBefore} 次，个人转写 isActive=${userStatusAfter.isActive}，字幕历史弹层自动打开=${snapAfterRoomEnable.historyVisible}（其内文字条数=${snapAfterRoomEnable.historyMessageCount}），.sub-title 在 DOM 中=${snapAfterRoomEnable.subTitleInDom}`,
+        checks,
+        {
+          configureHttp: cfgResp.status(),
+          configureReq: cfgReqInfo,
+          userSessionCallsDelta: userSessionAfter - userSessionBefore,
+          userStatus: userStatusAfter,
+          snapshot: snapAfterRoomEnable,
+          audioRtp: rtpDuringRoomEnable,
+          desktopPersonalSettingsEntry: desktopEntry,
+        });
+
+      // TC-RTT-007: 默认字幕语言下拉与语言元数据契约（放在此处可用真实管理弹窗与 configure 报文评估）
+      if (shouldRunCase('TC-RTT-007')) {
+        const defInfo = globalThis.__rttDefDropdown || { defDropdownOptions: [], pickedDefLang: '' };
+        token = tokenFromUrl() || token;
+        const transReq = toBinary(
+          proto.InsightsGetSupportedLanguagesReqSchema,
+          create(proto.InsightsGetSupportedLanguagesReqSchema, { serviceType: proto.InsightsServiceType.TRANSLATION }),
+        );
+        const transRes = await fetch(`${apiUrl}/api/insights/supportedLangs`, {
+          method: 'POST',
+          headers: { Authorization: token, 'Content-Type': 'application/protobuf' },
+          body: transReq,
+          signal: AbortSignal.timeout(15000),
+        });
+        const transDecoded = fromBinary(proto.InsightsGetSupportedLanguagesResSchema, new Uint8Array(await transRes.arrayBuffer()));
+        const transCount = transDecoded.languages?.length ?? 0;
+        const realOpts = defInfo.defDropdownOptions.filter((t) => t && !/选择/.test(t));
+        const effectiveDefaultLang = cfgReqInfo?.defaultSubtitleLang || '';
+        const pass7 = realOpts.length > 0 && Boolean(effectiveDefaultLang);
+        recordCase('TC-RTT-007', pass7,
+          pass7
+            ? `默认字幕语言下拉有 ${realOpts.length} 个可选语言，configure 默认字幕语言=${effectiveDefaultLang}`
+            : `「默认字幕语言」下拉框无任何可选语言（仅有 ${JSON.stringify(defInfo.defDropdownOptions)}），仅靠前端代码按口语 locale 硬编码回退为 ${effectiveDefaultLang || '(空)'}；后端 supportedLangs(TRANSLATION) 返回语言数=${transCount}`,
+          [
+            { name: '「默认字幕语言」下拉包含至少 1 个真实语言选项（非占位项）', pass: realOpts.length > 0, detail: `可见选项=${JSON.stringify(defInfo.defDropdownOptions)}` },
+            { name: 'supportedLangs(TRANSLATION) 提供可用于字幕语言映射的语言', pass: transCount > 0, detail: `TRANSLATION languages count=${transCount}, HTTP=${transRes.status}, status=${transDecoded.status}, msg="${sanitizeSecrets(transDecoded.msg || '')}"` },
+            { name: 'configure 报文 defaultSubtitleLang 非空（产品代码兜底值）', pass: Boolean(effectiveDefaultLang), detail: `defaultSubtitleLang=${effectiveDefaultLang}` },
+          ],
+          { defaultSubtitleDropdownOptions: defInfo.defDropdownOptions, effectiveDefaultLang, translationLangCount: transCount, translationMsg: sanitizeSecrets(transDecoded.msg || ''), adminSnapshot: snapAfterRoomEnable });
+      }
+
+      if (onlyCase === 'TC-RTT-002' || onlyCase === 'TC-RTT-007') {
+        throw Object.assign(new Error('__DONE__'), { handled: true });
+      }
+    }
+
+    // =====================================================================
+    // 阶段 3: 纯 UI 个人会话启动（TC-RTT-003 数据链路 & TC-RTT-004 字幕覆盖层）
+    // =====================================================================
+    if (shouldRunCase('TC-RTT-003')) {
+      try {
+      console.log('\n== 阶段 3: 纯 UI 启动个人转写会话（TC-RTT-003 / TC-RTT-004）==');
+      // 确保管理弹窗已关闭
+      if (await page.locator('.speechServicesModal:visible').count()) {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(500);
+      }
+
+      // 打开个人转写设置弹窗（纯 UI）：优先桌面底栏图标，其次「更多选择 → 显示转录设置」；若当前运行包桌面入口被 md:hidden 隐藏，则实测记录后用窄屏移动菜单入口继续验证后半段链路
+      let personalOpenPath = '';
+      const iconBtnCount = await page.locator('button[aria-label="显示转录设置"]').count();
+      const iconBtnVisible = await page.evaluate(() => Array.from(document.querySelectorAll('button[aria-label="显示转录设置"]')).some((b) => b.getClientRects().length > 0 && getComputedStyle(b).display !== 'none'));
+      if (iconBtnCount > 0 && iconBtnVisible) {
+        await page.evaluate(() => Array.from(document.querySelectorAll('button[aria-label="显示转录设置"]')).find((b) => b.getClientRects().length > 0)?.click());
+        personalOpenPath = 'desktop footer translationIcon';
+      } else {
+        await openMoreMenuIfClosed(page);
+        if (await isFooterMenuItemVisible(page, '显示转录设置')) {
+          await clickFooterMenuItem(page, '显示转录设置');
+          personalOpenPath = 'desktop 更多选择→显示转录设置';
+        } else {
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(300);
+          await page.setViewportSize({ width: 390, height: 844 });
+          await page.waitForTimeout(500);
+          await openMoreMenuIfClosed(page);
+          await clickFooterMenuItem(page, '显示转录设置');
+          personalOpenPath = 'mobile(390px) 更多选择→显示转录设置（桌面入口被隐藏时的降级路径）';
+        }
+      }
+      console.log(`[ui] 个人转写设置打开路径: ${personalOpenPath}`);
+
+      const popup = page.locator('.showSpeechSettingPopup:visible').last();
+      await popup.waitFor({ state: 'visible', timeout: 15000 });
+      // 若为了绕过桌面隐藏入口切到了移动视口，弹窗打开后恢复标准桌面视口以便观察底部实时字幕
+      if ((await page.viewportSize())?.width === 390) {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.waitForTimeout(500);
+      }
+      await page.waitForTimeout(800);
+      const personalLangBtnText = (await popup.locator('#language').innerText().catch(() => '')).trim();
+      const personalLangOptions = await inspectDropdownOptions(popup, 'language').catch(() => []);
+      console.log(`[ui] 个人弹窗「字幕语言」当前显示="${personalLangBtnText}", 下拉选项=${JSON.stringify(personalLangOptions)}`);
+      await page.screenshot({ path: path.join(evidenceDir, 'rtt-03-1-personal-modal-initial.png') });
+
+      await popup.evaluate((root) => {
+        const label = Array.from(root.querySelectorAll('label')).find((n) => n.textContent?.trim() === '启用转录');
+        if (!label) throw new Error('个人弹窗内未找到「启用转录」开关 label');
+        label.click();
+      });
+      await popup.locator('#speech-lang').waitFor({ state: 'visible', timeout: 10000 });
+      const pickedPersonalLang = await chooseDropdownOption(popup, 'speech-lang', '中文|Chinese|^zh');
+      await closeDropdown(popup, 'speech-lang');
+      console.log(`[ui] 个人弹窗口语选择: ${pickedPersonalLang}（下拉已收起=${!(await dropdownOpenState(popup, 'speech-lang')).open}）`);
+
+      // 等待「开始」按钮可用（readyToStart 依赖麦克风开启状态）
+      const startBtnLocator = popup.locator('button').filter({ hasText: /^开始$/ }).first();
+      let startDisabled = true;
+      for (let i = 0; i < 20; i += 1) {
+        startDisabled = await startBtnLocator.isDisabled().catch(() => true);
+        if (!startDisabled) break;
+        await page.waitForTimeout(500);
+      }
+      await page.screenshot({ path: path.join(evidenceDir, 'rtt-03-2-personal-modal-ready.png') });
+      if (startDisabled) {
+        throw new Error('个人转写弹窗「开始」按钮持续禁用（麦克风未就绪 readyToStart=false），无法完成 UI 启动');
+      }
+
+      const userSessionRespPromise = page.waitForResponse((r) => r.url().includes('/api/insights/transcription/userSession'), { timeout: 20000 });
+      await startBtnLocator.click({ timeout: 10000 }).catch(() => startBtnLocator.evaluate((el) => el.click()));
+      const usResp = await userSessionRespPromise;
+      let usDecoded = null;
+      let usReqDecoded = null;
+      try { usDecoded = fromBinary(proto.CommonResponseSchema, new Uint8Array(await usResp.body())); } catch {}
+      try { usReqDecoded = fromBinary(proto.InsightsTranscriptionUserSessionReqSchema, new Uint8Array(usResp.request().postDataBuffer() || new Uint8Array(0))); } catch {}
+      const usEvent = { resBody: usDecoded ? { status: usDecoded.status, msg: usDecoded.msg } : null, reqBody: usReqDecoded ? { action: String(usReqDecoded.action), spokenLang: usReqDecoded.spokenLang ?? '' } : null };
+      console.log(`[http] userSession HTTP ${usResp.status()} resBody=${JSON.stringify(usEvent?.resBody || null)} req=${JSON.stringify(usEvent?.reqBody || null)}`);
+
+      await page.evaluate(() => { window.__resumeSyntheticAudio?.(); });
+      // 等待 ASR 出字并经 NATS 到达浏览器（最多 50s）
+      const t0 = Date.now();
+      let snapData = await getSubtitleSnapshot(page);
+      while (Date.now() - t0 < 50000) {
+        snapData = await getSubtitleSnapshot(page);
+        if (snapData.wsNonEmptyCount > 0 || snapData.historyMessageCount > 0 || (snapData.subTitleVisible && snapData.subTitleText)) {
+          break;
+        }
+        await page.waitForTimeout(1000);
+      }
+      const snapAfterStart = await getSubtitleSnapshot(page);
+      const rtpDuringSession = await measureAudioRtp(page, 4);
+      token = tokenFromUrl() || token;
+      const userStatusActive = await fetchUserStatus(page, token, proto, fromBinary);
+      await page.screenshot({ path: path.join(evidenceDir, 'rtt-03-3-after-user-session-started.png') });
+
+      const usOk = usResp.status() === 200 && usDecoded?.status === true;
+      const dataArrived = snapAfterStart.wsNonEmptyCount > 0 || snapAfterStart.historyMessageCount > 0;
+      const checks3 = [
+        { name: '纯 UI 点击「开始」触发 userSession，HTTP 200 且 protobuf status=true', pass: usOk, detail: `HTTP ${usResp.status()}, req=${JSON.stringify(usEvent?.reqBody || null)}, res=${JSON.stringify(usEvent?.resBody || null)}` },
+        { name: '合成中文语音 RTP 发送正常（>15 包/秒）', pass: rtpDuringSession.packetsPerSec > 15, detail: JSON.stringify(rtpDuringSession) },
+        { name: '浏览器收到非空转写结果（NATS WebSocket 帧或页面字幕历史出现文本）', pass: dataArrived, detail: `WS非空事件=${snapAfterStart.wsNonEmptyCount}, 历史消息条数=${snapAfterStart.historyMessageCount}, 样本=${JSON.stringify(snapAfterStart.wsSamples.slice(0, 2))}` },
+      ];
+      recordCase('TC-RTT-003', usOk && dataArrived && rtpDuringSession.packetsPerSec > 15,
+        usOk && dataArrived
+          ? `后端识别与 NATS 下发链路通畅：已收到非空转写文本（如「${(snapAfterStart.wsSamples[0]?.text || snapAfterStart.historySampleTexts.at(-1) || '').slice(0, 40)}」），lang=${snapAfterStart.wsSamples[0]?.lang || '见历史'}`
+          : `个人会话启动后仍未在浏览器收到非空转写文本（usOk=${usOk}, wsNonEmpty=${snapAfterStart.wsNonEmptyCount}, historyCount=${snapAfterStart.historyMessageCount}, isActive=${userStatusActive.isActive}）`,
+        checks3,
+        {
+          userSessionHttp: usResp.status(),
+          userSessionReq: usEvent?.reqBody || null,
+          userSessionRes: usEvent?.resBody || null,
+          userStatus: userStatusActive,
+          audioRtp: rtpDuringSession,
+          snapshot: snapAfterStart,
+          personalSubtitleLangDropdown: { buttonText: personalLangBtnText, options: personalLangOptions },
+          personalOpenPath,
+        });
+
+      // TC-RTT-004: 在未手动关闭任何自动弹层的前提下，检查底部实时字幕覆盖层
+      let snapOverlay = snapAfterStart;
+      const tOverlay = Date.now();
+      while (Date.now() - tOverlay < 10000) {
+        snapOverlay = await getSubtitleSnapshot(page);
+        if (snapOverlay.subTitleVisible && snapOverlay.subTitleText) break;
+        await page.waitForTimeout(500);
+      }
+      const checks4 = [
+        { name: '.sub-title 实时字幕元素挂载到 DOM 且可见', pass: snapOverlay.subTitleVisible, detail: `subTitleInDom=${snapOverlay.subTitleInDom}, subTitleVisible=${snapOverlay.subTitleVisible}` },
+        { name: '.sub-title 文本非空', pass: Boolean(snapOverlay.subTitleText), detail: `text="${snapOverlay.subTitleText}"` },
+        { name: '对照：字幕历史弹层可见性 / NATS 已到达非空文本数', pass: true, detail: `historyVisible=${snapOverlay.historyVisible}, historyMsgCount=${snapOverlay.historyMessageCount}, wsNonEmpty=${snapOverlay.wsNonEmptyCount}` },
+      ];
+      recordCase('TC-RTT-004', snapOverlay.subTitleVisible && Boolean(snapOverlay.subTitleText),
+        snapOverlay.subTitleVisible && snapOverlay.subTitleText
+          ? `实时字幕覆盖层直接显示: ${snapOverlay.subTitleText}`
+          : `实时字幕覆盖层未显示（即使后端数据已到达=${snapOverlay.wsNonEmptyCount > 0 || snapOverlay.historyMessageCount > 0}）：字幕历史弹层自动打开=${snapOverlay.historyVisible}，实时字幕元素未挂载=${!snapOverlay.subTitleInDom}，纪要面板仅状态徽章无转写正文`,
+        checks4,
+        { snapshot: snapOverlay });
+
+      if (onlyCase === 'TC-RTT-003' || onlyCase === 'TC-RTT-004') {
+        throw Object.assign(new Error('__DONE__'), { handled: true });
+      }
+      } catch (phaseErr) {
+        if (phaseErr?.handled) throw phaseErr;
+        const msg = String(phaseErr.message || phaseErr).split('\n')[0];
+        console.error(`[阶段3异常] ${msg}`);
+        await page.screenshot({ path: path.join(evidenceDir, 'rtt-03-error.png') }).catch(() => {});
+        if (!caseResults.some((r) => r.id === 'TC-RTT-003')) {
+          recordCase('TC-RTT-003', false, `纯 UI 个人会话启动流程异常中断: ${msg}`, [{ name: '个人会话启动并完成数据接收', pass: false, detail: msg }], { error: msg });
+        }
+        if (!caseResults.some((r) => r.id === 'TC-RTT-004') && !onlyCase) {
+          recordCase('TC-RTT-004', false, `因个人会话未成功启动，实时字幕覆盖层无法出字（${msg}）`, [{ name: '.sub-title 可见且非空', pass: false, detail: msg }], { error: msg });
+        }
+        if (onlyCase === 'TC-RTT-003' || onlyCase === 'TC-RTT-004') {
+          throw Object.assign(new Error('__DONE__'), { handled: true });
+        }
+      }
+    }
+
+    // =====================================================================
+    // 阶段 4: TC-RTT-005 用户关闭字幕历史弹层后实时字幕恢复显示
+    // =====================================================================
+    if (shouldRunCase('TC-RTT-005')) {
+      try {
+      console.log('\n== 阶段 4: TC-RTT-005 关闭字幕历史弹层后实时字幕恢复显示 ==');
+      await page.keyboard.press('Escape').catch(() => {});
+      await page.waitForTimeout(300);
+      const historyBox = page.locator('.SpeechHistory').first();
+      if (await historyBox.isVisible().catch(() => false)) {
+        console.log('[ui] 点击字幕历史标题栏关闭按钮（最后一个按钮）');
+        await historyBox.locator('h2 button').last().evaluate((el) => el.click());
+      }
+      await page.waitForFunction(() => !document.querySelector('.SpeechHistory') || document.querySelector('.SpeechHistory').getClientRects().length === 0, null, { timeout: 5000 }).catch(() => {});
+      await page.evaluate(() => { window.__resumeSyntheticAudio?.(); });
+
+      let snapClosed = await getSubtitleSnapshot(page);
+      const t1 = Date.now();
+      while (Date.now() - t1 < 20000) {
+        snapClosed = await getSubtitleSnapshot(page);
+        if (snapClosed.subTitleVisible && snapClosed.subTitleText) break;
+        await page.waitForTimeout(500);
+      }
+      await page.screenshot({ path: path.join(evidenceDir, 'rtt-05-live-subtitle-after-close-popover.png') });
+
+      const pass5 = snapClosed.subTitleVisible && Boolean(snapClosed.subTitleText);
+      recordCase('TC-RTT-005', pass5,
+        pass5
+          ? `关闭字幕历史弹层后实时字幕正常显示: 「${snapClosed.subTitleText}」`
+          : `关闭字幕历史弹层后 .sub-title 仍未出现文字（subTitleInDom=${snapClosed.subTitleInDom}, text="${snapClosed.subTitleText}", wsNonEmpty=${snapClosed.wsNonEmptyCount}）`,
+        [
+          { name: '字幕历史弹层已关闭', pass: !snapClosed.historyVisible, detail: `historyVisible=${snapClosed.historyVisible}` },
+          { name: '实时字幕 .sub-title 可见且非空', pass: pass5, detail: `visible=${snapClosed.subTitleVisible}, text="${snapClosed.subTitleText}"` },
+        ],
+        { snapshot: snapClosed });
+
+      if (onlyCase === 'TC-RTT-005') {
+        throw Object.assign(new Error('__DONE__'), { handled: true });
+      }
+      } catch (phaseErr) {
+        if (phaseErr?.handled) throw phaseErr;
+        const msg = String(phaseErr.message || phaseErr).split('\n')[0];
+        if (!caseResults.some((r) => r.id === 'TC-RTT-005')) {
+          recordCase('TC-RTT-005', false, `关闭弹层验证异常: ${msg}`, [{ name: '.sub-title 可见且非空', pass: false, detail: msg }], { error: msg });
+        }
+        if (onlyCase === 'TC-RTT-005') {
+          throw Object.assign(new Error('__DONE__'), { handled: true });
+        }
+      }
+    }
+
+    // =====================================================================
+    // 阶段 5: TC-RTT-006 停止实时转写闭环与清理
+    // =====================================================================
+    if (shouldRunCase('TC-RTT-006')) {
+      try {
+      console.log('\n== 阶段 5: TC-RTT-006 停止实时转写闭环与清理 ==');
+      if (!(await page.locator('.minutes-panel').first().isVisible().catch(() => false))) {
+        await clickFirstVisible(page, '#main-footer [data-toolbar-key="minutes"]');
+        await page.waitForTimeout(800);
+      }
+
+      await openMoreMenuIfClosed(page);
+      await clickFooterMenuItem(page, '转录和翻译');
+      const stopModal = page.locator('.speechServicesModal:visible').last();
+      await stopModal.waitFor({ state: 'visible', timeout: 15000 });
+
+      const endRespPromise = page.waitForResponse((r) => r.url().includes('/api/insights/transcription/end'), { timeout: 20000 });
+      await clickVisibleText(stopModal, ['停止服务', '停止'], 'button');
+      const endResp = await endRespPromise;
+      let endDecoded = null;
+      try { endDecoded = fromBinary(proto.CommonResponseSchema, new Uint8Array(await endResp.body())); } catch {}
+      const endEvent = { resBody: endDecoded ? { status: endDecoded.status, msg: endDecoded.msg } : null };
+
+      await page.locator('.minutes-panel').getByText('转写未开启', { exact: true }).waitFor({ timeout: 20000 });
+      await page.waitForTimeout(1500);
+      const snapStopped = await getSubtitleSnapshot(page);
+      await page.screenshot({ path: path.join(evidenceDir, 'rtt-06-stopped.png') });
+
+      // 结束测试房间（官方签名外部接口 endRoom）
+      if (roomId) {
+        const ended = await postSigned(env, '/auth/room/endRoom', { room_id: roomId });
+        roomEnded = ended.ok;
+        console.log(`[cleanup] endRoom roomId=${roomId} ok=${roomEnded}`);
+      }
+
+      const pass6 = endResp.status() === 200 && endDecoded?.status === true && !snapStopped.speechServiceMounted && !snapStopped.subTitleInDom && roomEnded;
+      recordCase('TC-RTT-006', pass6,
+        pass6
+          ? '房间转写停止成功，UI 状态复位为「转写未开启」，实时字幕组件卸载，测试房间已清理'
+          : `停止闭环未完全符合预期（end HTTP=${endResp.status()}, res=${JSON.stringify(endEvent?.resBody || null)}, speechServiceMounted=${snapStopped.speechServiceMounted}, roomEnded=${roomEnded}）`,
+        [
+          { name: '/transcription/end HTTP 200 且 protobuf status=true', pass: endResp.status() === 200 && endDecoded?.status === true, detail: `HTTP ${endResp.status()}, msg=${endEvent?.resBody?.msg || ''}` },
+          { name: '纪要面板恢复「转写未开启」且字幕覆盖层卸载', pass: !snapStopped.speechServiceMounted && !snapStopped.subTitleInDom, detail: `speechServiceMounted=${snapStopped.speechServiceMounted}, subTitleInDom=${snapStopped.subTitleInDom}` },
+          { name: '测试房间 endRoom 清理成功', pass: roomEnded, detail: `roomId=${roomId}` },
+        ],
+        { endHttp: endResp.status(), endRes: endEvent?.resBody || null, snapshot: snapStopped, roomEnded });
+      } catch (phaseErr) {
+        if (phaseErr?.handled) throw phaseErr;
+        const msg = String(phaseErr.message || phaseErr).split('\n')[0];
+        if (roomId && !roomEnded) {
+          const ended = await postSigned(env, '/auth/room/endRoom', { room_id: roomId }).catch(() => ({ ok: false }));
+          roomEnded = Boolean(ended.ok);
+        }
+        recordCase('TC-RTT-006', false, `停止流程异常: ${msg}（已兜底 endRoom=${roomEnded}）`, [{ name: 'UI 停止转写闭环', pass: false, detail: msg }], { error: msg, roomEnded });
+      }
+    }
+  } catch (err) {
+    if (!err?.handled) {
+      fatalError = String(err.message || err);
+      console.error(`[E2E 异常中断] ${err.stack || err.message}`);
+      const pages = browser.contexts().flatMap((c) => c.pages());
+      for (let i = 0; i < pages.length; i += 1) {
+        await pages[i].screenshot({ path: path.join(evidenceDir, `rtt-error-${i}.png`) }).catch(() => {});
+      }
+      fs.writeFileSync(path.join(evidenceDir, 'rtt-error.txt'), sanitizeSecrets(String(err.stack || err.message)));
+      writeSummary({ fatalError, httpEvents, consoleErrors: consoleErrors.slice(0, 30) });
+    }
+  } finally {
+    await browser.close();
+  }
+
+  // 写入完整网络与日志辅助证据（已脱敏）
+  fs.writeFileSync(path.join(evidenceDir, 'http-insights-events.json'), JSON.stringify(httpEvents, (k, v) => (typeof v === 'string' ? sanitizeSecrets(v) : v), 2));
+  fs.writeFileSync(path.join(evidenceDir, 'console-errors.json'), JSON.stringify(consoleErrors.map(sanitizeSecrets).slice(0, 50), null, 2));
+  void wsEventsRawRef;
+
+  // 房间收尾兜底（若中途异常未 endRoom）
+  if (roomId && !roomEnded && process.env.RTT_SKIP_END_ROOM !== '1') {
+    try {
+      await postSigned(env, '/auth/room/endRoom', { room_id: roomId });
+    } catch {}
+  }
+
+  // 抓取本房间相关服务端日志片段（只读、脱敏、去 ANSI）
+  if (roomId) {
+    try {
+      const combined = execFileSync(
+        'bash', ['-lc', `docker logs --since 6m plugnmeet-dev-plugnmeet-api-1 2>&1 | grep -F ${JSON.stringify(roomId)} | tail -n 250`],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 },
+      );
+      // 去除 ANSI 颜色码并做防御性脱敏
+      // eslint-disable-next-line no-control-regex
+      const clean = combined.replace(/\x1b\[[0-9;]*m/g, '').replace(/(authorization|token|apikey|api_key|secret)(["=: ]+)[^\s",}]+/gi, '$1$2<redacted>');
+      fs.writeFileSync(path.join(evidenceDir, 'server-room-logs.txt'), clean);
+      const lines = clean.split('\n');
+      const interesting = lines.filter((l) => /activated task|onTrackSubscribed|final transcription|speech started|throughput|ERRO|WARN|panic/i.test(l));
+      fs.writeFileSync(path.join(evidenceDir, 'server-room-key-events.txt'), interesting.slice(0, 120).join('\n'));
+    } catch (e) {
+      console.log(`[warn] 抓取服务端日志片段失败（不影响用例结论）: ${e.message}`);
+    }
+  }
+
+  const summary = writeSummary({ roomId, fatalError, httpEvents, consoleErrors: consoleErrors.slice(0, 30) });
+  const evaluated = onlyCase ? summary.cases.filter((c) => c.id === onlyCase) : summary.cases;
+  console.log(`\n==================== RTT 汇总 ====================`);
+  for (const c of evaluated) {
+    console.log(`${c.pass ? 'PASS' : 'FAIL'}  ${c.id}  ${c.name}  —  ${c.summary}`);
+  }
+  console.log(`证据目录: ${evidenceDir}`);
+  const incomplete = Boolean(fatalError) || (onlyCase ? evaluated.length !== 1 : evaluated.length !== ALL_CASES.length);
+  if (incomplete) console.error(`[INCOMPLETE] 存在未完成的用例或流程异常中断: fatalError=${fatalError || 'none'}, evaluated=${evaluated.map((c) => c.id).join(',')}`);
+  process.exit(incomplete || evaluated.some((c) => !c.pass) ? 1 : 0);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(2);
+});

@@ -529,5 +529,190 @@
 
 ---
 
-<!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI -->
+---
+
+## 七、实时转写系统集成测试模块 (RTT，test bot 系统级集成与浏览器黑盒)
+
+> **职责边界与执行方式说明**：
+> - 本模块（`TC-RTT-*`）归 test bot 执行**系统级集成与真实浏览器端到端验收**，覆盖「后端接口契约 → 房间级转写配置 → 个人转写会话 → 百炼 ASR 识别 → NATS 实时下发 → 页面实时字幕显示 → 停止清理」完整跨模块链路。
+> - 与纯 REST 回归器分工：本模块用例为 `方法: SCRIPT`（protobuf 报文 + LiveKit 音频流 + NATS 实时事件，纯 HTTP JSON 执行器无法表达），`config.yaml` 中 `modules.rtt.enabled: false` 表示纯 REST 自动回归器跳过；由 test bot 统一运行配套脚本 `docs/test/verify-realtime-transcription.mjs`。
+> - 执行命令（在仓库根目录）：
+>   - 全量顺序执行（一次真实会话内依次评估 8 个检查点）：`node docs/test/verify-realtime-transcription.mjs`
+>   - 单条独立执行（自动完成该用例所需前置 UI 流程）：`node docs/test/verify-realtime-transcription.mjs --case TC-RTT-00X`
+> - 前置条件：本地 Docker `deploy/dev` 运行且 `http://localhost:18080/healthCheck` 返回 200；系统设置已启用百炼并提供有效 ASR 凭据；`tools/e2e` Playwright 与 Chromium 可用；`artifacts/test-reports/synthetic-chinese.wav` 合成中文语音样本存在。
+> - 安全约束：通过官方本地测试入口（`scripts/smoke-portal.mjs` 的 `registerViaUi`）注册临时本地账号入会；全程 UI 点击触发 configure / userSession / end，不用 fetch 代调个人会话启动；合成语音每次 `getUserMedia` 返回 `clone()` 并用 WebRTC `getStats()` 校验 RTP 发包速率；结束自动 `endRoom` 清理；报告与 JSON 证据不记录密码、密钥、Token。
+
+---
+
+### TC-RTT-001: 转录接口鉴权保护与百炼支持语言接口契约
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 运行健康；脚本通过官方本地测试入口创建临时用户并入快速会议获取真实 join token |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-realtime-transcription.mjs --case TC-RTT-001
+- 核对项: 无 token POST `/api/insights/transcription/{configure,end,userSession,userStatus}`；带 join token POST `/api/insights/supportedLangs`（protobuf TRANSCRIPTION）
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RTT-001"
+- 4 个转录接口无 token 均返回 HTTP 401；带有效 join token 调 `supportedLangs` 返回 HTTP 200、protobuf `status=true` 且语言列表非空并包含 `zh`
+
+**状态**: ✅ 通过（2026-12-24 最终回归实测）
+
+---
+
+### TC-RTT-002: 纯 UI 房间级「启用服务」后说话页面直接出现字幕
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | TC-RTT-001 前置通过；合成中文语音注入麦克风且 RTP 发包速率 > 15 包/秒；全程仅 UI 操作，不用 API 代调 userSession |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-realtime-transcription.mjs --case TC-RTT-002
+- 核对页面位置: 会议室「更多选择 → 转录和翻译 → 语音转录」开启「启用转录」、选口语中文、选当前用户、点「启用服务」后，底部实时字幕区域 `.sub-title`
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RTT-002"
+- `configure` 返回 200 成功；点击启用后 25 秒内用户持续说话时，页面实时字幕 `.sub-title` 可见且文本非空（若仅拉起 agent 而未启动个人会话导致无字幕，本用例判失败并输出 `userSession` 调用次数、`userStatus.isActive` 与弹层 DOM 诊断）
+
+**状态**: ✅ 通过（2026-12-24 最终回归实测）
+
+---
+
+### TC-RTT-003: 个人转写会话启动（UI 自动或手动）后 ASR 文本经 NATS 到达浏览器
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 房间级转写已通过 UI 开启；当前用户在「要转录的用户」名单内；麦克风开启 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-realtime-transcription.mjs --case TC-RTT-003
+- 核对项: 优先检查 UI 点击「启用服务」后产品是否已为有发言权限的当前用户自动发起 `userSession` START（若未自动启动则由纯 UI 打开个人弹窗手动点击「开始」兜底），并核对「字幕语言」下拉显示非空可读语言、NATS WebSocket 转写帧与实时字幕文本
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RTT-003"
+- 个人会话启动成功（`userSession` START 成功且 `userStatus.isActive=true`）；麦克风 RTP 正常发送；50 秒内浏览器收到非空转写结果文本（NATS 帧或 `.sub-title` 字幕非空）；个人弹窗「字幕语言」下拉显示非空可读语言（如中文）
+
+**状态**: ✅ 通过（2026-12-24 最终回归实测）
+
+---
+
+### TC-RTT-004: 默认页面状态下实时字幕覆盖层 .sub-title 正常显示文字
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 个人转写会话已通过纯 UI 启动；不手动关闭任何页面自动弹出的面板，保持用户默认看到的界面状态 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-realtime-transcription.mjs --case TC-RTT-004
+- 核对页面位置: 默认页面状态下的实时字幕覆盖层 `.sub-title`（并对照 `.SpeechHistory` 字幕历史弹层与 NATS 已到达文本数）
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RTT-004"
+- 用户无需手动关闭任何自动弹出的窗口，`.sub-title` 元素挂载到 DOM、可见且文本非空，且字幕历史弹层默认未弹出、个人设置弹窗已关闭不遮挡画面
+
+**状态**: ✅ 通过（2026-12-24 最终回归实测）
+
+---
+
+### TC-RTT-005: 字幕历史弹层手动打开/关闭时实时字幕覆盖层始终保持挂载并显示
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P1 |
+| 前置条件 | 个人转写会话处于活动状态且语音持续输入，底部实时字幕正在显示 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-realtime-transcription.mjs --case TC-RTT-005
+- 核对页面位置: 点击左下角「字幕历史」图标按钮打开 `.SpeechHistory` 弹层，检查底部 `.sub-title` 是否仍在 DOM、可见非空且与弹层几何位置不重叠；再点击弹层关闭按钮关闭后再次核对
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RTT-005"
+- 字幕历史弹层打开期间 `.sub-title` 不被卸载（仍挂载、可见、文本非空）且与弹层不重叠；关闭弹层后 `.sub-title` 依然正常显示
+
+**状态**: ✅ 通过（2026-12-24 最终回归实测）
+
+---
+
+### TC-RTT-006: 纯 UI 停止房间实时转写闭环与测试房间清理
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P1 |
+| 前置条件 | 房间实时转写处于开启状态 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-realtime-transcription.mjs --case TC-RTT-006
+- 核对项: UI「更多选择 → 转录和翻译 → 停止服务/停止」→ `/api/insights/transcription/end`；纪要面板状态与 `.speechService` 组件卸载；外部签名接口 `endRoom` 清理临时房间
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RTT-006"
+- `end` 返回 HTTP 200 且 `status=true`；纪要面板恢复「转写未开启」、字幕组件卸载；测试房间 `endRoom` 成功清理
+
+**状态**: ✅ 通过（2026-12-24 最终回归实测）
+
+---
+
+---
+
+### TC-RTT-007: 默认字幕语言下拉选项可用且与字幕语言过滤匹配（百炼语言元数据契约）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P1 |
+| 前置条件 | 本地 `deploy/dev` 运行健康，百炼已启用；测试流程已进入管理端「语音转录」设置弹窗并打开「启用转录」开关 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-realtime-transcription.mjs --case TC-RTT-007
+- 核对项: 管理弹窗「默认字幕语言」（`#default-subtitle-lang`）展开后的真实语言选项；带房间 token 调 `supportedLangs(TRANSLATION)`；`configure` 报文中的 `defaultSubtitleLang`
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RTT-007"
+- 「默认字幕语言」下拉包含至少 1 个真实语言选项（非「选择一种语言」占位项）且 `configure` 的 `defaultSubtitleLang` 非空；同时后端 `supportedLangs(TRANSLATION)` 符合已确认的稳定契约：HTTP 200 且 `status=true`（未配置 `translation` 服务时 `languages` 允许为空数组 `[]` 表示不提供翻译，不得返回 `status=false` 内部配置错误）
+
+**状态**: ✅ 通过（2026-12-24 最终回归实测）
+
+---
+
+### TC-RTT-008: 个人会话运行中弹窗状态一致、可停止个人转写且不被自动拉起
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P1 |
+| 前置条件 | 个人转写会话已处于运行状态（`userStatus.isActive=true`） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-realtime-transcription.mjs --case TC-RTT-008
+- 核对页面位置: 通过可见 UI 入口打开个人转写设置弹窗，核对「启用转录」开关/按钮是否反映运行状态并点击「停止」；关闭弹窗后继续说话观察是否被自动重新拉起
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RTT-008"
+- 运行中打开弹窗时 UI 正确显示活动状态（开关 ON 或显示停止按钮）；点击「停止」触发 `userSession` STOP（HTTP 200 `status=true`）且服务端 `isActive` 变 false；显式停止后 6 秒内不被自动重新拉起
+
+**状态**: ✅ 通过（2026-12-24 最终回归实测）
+
+---
+
+<!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI/RTT -->
 

@@ -1,0 +1,722 @@
+{
+  "generatedAt": "2026-12-24T05:16:05.358Z",
+  "environment": {
+    "apiUrl": "http://localhost:18080",
+    "env": "local deploy/dev"
+  },
+  "onlyCase": null,
+  "total": 7,
+  "passed": 7,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "TC-RTT-001",
+      "name": "转录接口鉴权保护与百炼支持语言接口契约",
+      "pass": true,
+      "summary": "转录接口鉴权与语言列表契约正常",
+      "checks": [
+        {
+          "name": "4 个转录接口无 token 均拒绝访问（HTTP 401）",
+          "pass": true,
+          "detail": "[{\"endpoint\":\"configure\",\"http\":401},{\"endpoint\":\"end\",\"http\":401},{\"endpoint\":\"userSession\",\"http\":401},{\"endpoint\":\"userStatus\",\"http\":401}]"
+        },
+        {
+          "name": "带房间 token 调 supportedLangs(TRANSCRIPTION) 返回 200 且 status=true、语言非空并包含 zh",
+          "pass": true,
+          "detail": "HTTP 200, status=true, 语言数=2, codes=zh/zh-CN,en/en-US"
+        }
+      ],
+      "diagnostics": {
+        "unauth": [
+          {
+            "endpoint": "configure",
+            "http": 401
+          },
+          {
+            "endpoint": "end",
+            "http": 401
+          },
+          {
+            "endpoint": "userSession",
+            "http": 401
+          },
+          {
+            "endpoint": "userStatus",
+            "http": 401
+          }
+        ],
+        "langCount": 2,
+        "langSample": [
+          {
+            "code": "zh",
+            "locale": "zh-CN",
+            "name": "中文"
+          },
+          {
+            "code": "en",
+            "locale": "en-US",
+            "name": "English"
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-RTT-002",
+      "name": "纯 UI 房间级「启用服务」后说话页面直接出现字幕",
+      "pass": true,
+      "summary": "房间级启用后字幕直接显示: rtt_my13ylro今天。",
+      "checks": [
+        {
+          "name": "UI 点击「启用服务」触发 configure 且成功",
+          "pass": true,
+          "detail": "configure HTTP 200"
+        },
+        {
+          "name": "启用后说话期间麦克风 RTP 正常发送（>15 包/秒）",
+          "pass": true,
+          "detail": "{\"peers\":1,\"windowSec\":4,\"packetsPerSec\":32.5,\"bytesPerSec\":6849}"
+        },
+        {
+          "name": "启用房间转写后 25s 内页面底部实时字幕 .sub-title 出现非空文字",
+          "pass": true,
+          "detail": "subTitleInDom=true, text=\"rtt_my13ylro今天。\""
+        }
+      ],
+      "diagnostics": {
+        "configureHttp": 200,
+        "configureReq": {
+          "isEnabled": true,
+          "defaultSubtitleLang": "zh-CN"
+        },
+        "userSessionCallsDelta": 1,
+        "userStatus": {
+          "http": 200,
+          "isActive": true,
+          "spokenLang": "zh",
+          "serviceType": 1,
+          "msg": ""
+        },
+        "snapshot": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my13ylro今天。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 实时转写中 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 4,
+          "wsNonEmptyCount": 4,
+          "wsSamples": [
+            {
+              "text": "今",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            }
+          ],
+          "speechServiceMounted": true
+        },
+        "audioRtp": {
+          "peers": 1,
+          "windowSec": 4,
+          "packetsPerSec": 32.5,
+          "bytesPerSec": 6849
+        },
+        "desktopPersonalSettingsEntry": {
+          "footerIconCount": 1,
+          "moreMenuItemVisible": true
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-007",
+      "name": "默认字幕语言下拉选项可用且与字幕语言过滤匹配（百炼语言元数据契约）",
+      "pass": true,
+      "summary": "默认字幕语言下拉有 1 个真实可选语言（中文），configure 默认字幕语言=zh-CN（不依赖 TRANSLATION 接口；TRANSLATION 接口本次 status=false 另记）",
+      "checks": [
+        {
+          "name": "「默认字幕语言」下拉包含至少 1 个真实语言选项（非占位项）",
+          "pass": true,
+          "detail": "可见选项=[\"选择一种语言\",\"中文\"]"
+        },
+        {
+          "name": "configure 报文 defaultSubtitleLang 非空",
+          "pass": true,
+          "detail": "defaultSubtitleLang=zh-CN"
+        },
+        {
+          "name": "（信息项，不计入通过）后端 supportedLangs(TRANSLATION) 原始返回记录",
+          "pass": true,
+          "detail": "TRANSLATION languages count=0, HTTP=200, status=false, msg=\"failed to get provider account for service 'translation': service 'translation' is not defined in config\""
+        }
+      ],
+      "diagnostics": {
+        "defaultSubtitleDropdownOptions": [
+          "选择一种语言",
+          "中文"
+        ],
+        "effectiveDefaultLang": "zh-CN",
+        "translationLangCount": 0,
+        "translationMsg": "failed to get provider account for service 'translation': service 'translation' is not defined in config",
+        "adminSnapshot": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my13ylro今天。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 实时转写中 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 4,
+          "wsNonEmptyCount": 4,
+          "wsSamples": [
+            {
+              "text": "今",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            }
+          ],
+          "speechServiceMounted": true
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-003",
+      "name": "个人转写会话启动（UI 自动或手动）后 ASR 文本经 NATS 到达浏览器",
+      "pass": true,
+      "summary": "个人会话启动并出字正常（ui-auto（UI 点击启用服务后产品自动发起个人 userSession START））：实时字幕收到非空中文文本（如「今」），lang=zh-CN",
+      "checks": [
+        {
+          "name": "个人转写会话启动成功（产品 UI 自动启动或手动 UI 启动，isActive=true / userSession status=true）",
+          "pass": true,
+          "detail": "mode=ui-auto（UI 点击启用服务后产品自动发起个人 userSession START）, HTTP=200, req={\"action\":1,\"spokenLang\":\"zh\"}, res={\"status\":true,\"msg\":\"success\"}, serverIsActive=true"
+        },
+        {
+          "name": "合成中文语音 RTP 发送正常（>15 包/秒）",
+          "pass": true,
+          "detail": "{\"peers\":1,\"windowSec\":4,\"packetsPerSec\":44,\"bytesPerSec\":10228}"
+        },
+        {
+          "name": "浏览器收到非空转写结果（NATS WebSocket 帧或实时字幕）",
+          "pass": true,
+          "detail": "WS非空事件=35, 字幕文本=\"rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今。\", 样本=[{\"text\":\"今\",\"lang\":\"zh-CN\",\"isPartial\":true,\"fromUserName\":\"rtt_my13ylro\"},{\"text\":\"今。\",\"lang\":\"zh-CN\",\"isPartial\":true,\"fromUserName\":\"rtt_my13ylro\"}]"
+        },
+        {
+          "name": "个人弹窗「字幕语言」下拉框显示非空可读语言（不再空白）",
+          "pass": true,
+          "detail": "buttonText=\"中文\", options=[\"选择一种语言\",\"中文\"]"
+        }
+      ],
+      "diagnostics": {
+        "sessionStartMode": "ui-auto（UI 点击启用服务后产品自动发起个人 userSession START）",
+        "userSessionHttp": 200,
+        "userSessionReq": {
+          "action": 1,
+          "spokenLang": "zh"
+        },
+        "userSessionRes": {
+          "status": true,
+          "msg": "success"
+        },
+        "userStatus": {
+          "http": 200,
+          "isActive": true,
+          "spokenLang": "zh",
+          "serviceType": 1,
+          "msg": ""
+        },
+        "modalStateDiag": {
+          "isActiveOnOpen": true,
+          "startButtonCount": 0,
+          "speechToggleDisabled": true
+        },
+        "audioRtp": {
+          "peers": 1,
+          "windowSec": 4,
+          "packetsPerSec": 44,
+          "bytesPerSec": 10228
+        },
+        "snapshot": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 实时转写中 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 35,
+          "wsNonEmptyCount": 35,
+          "wsSamples": [
+            {
+              "text": "今",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            }
+          ],
+          "speechServiceMounted": true
+        },
+        "personalSubtitleLangDropdown": {
+          "buttonText": "中文",
+          "options": [
+            "选择一种语言",
+            "中文"
+          ]
+        },
+        "personalOpenPath": "desktop footer translationIcon"
+      }
+    },
+    {
+      "id": "TC-RTT-004",
+      "name": "默认页面状态下实时字幕覆盖层 .sub-title 正常显示文字",
+      "pass": true,
+      "summary": "默认页面状态实时字幕直接显示: 「rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。」（字幕历史默认未弹出=true）",
+      "checks": [
+        {
+          "name": ".sub-title 实时字幕元素挂载到 DOM 且可见",
+          "pass": true,
+          "detail": "subTitleInDom=true, subTitleVisible=true"
+        },
+        {
+          "name": ".sub-title 文本非空",
+          "pass": true,
+          "detail": "text=\"rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。\""
+        },
+        {
+          "name": "字幕历史弹层默认未自动弹出",
+          "pass": true,
+          "detail": "historyVisible=false, wsNonEmpty=50"
+        }
+      ],
+      "diagnostics": {
+        "snapshot": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 实时转写中 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 50,
+          "wsNonEmptyCount": 50,
+          "wsSamples": [
+            {
+              "text": "今",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            }
+          ],
+          "speechServiceMounted": true
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-005",
+      "name": "字幕历史弹层手动打开/关闭时实时字幕覆盖层始终保持挂载并显示",
+      "pass": true,
+      "summary": "字幕历史弹层打开时底部实时字幕仍保持挂载可见且不重叠（打开时文本「rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时」），关闭后依然显示「rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时」",
+      "checks": [
+        {
+          "name": "点击图标后字幕历史弹层正常打开",
+          "pass": true,
+          "detail": "historyVisible=true"
+        },
+        {
+          "name": "历史弹层打开时 .sub-title 仍在 DOM 中且可见非空（不再卸载）",
+          "pass": true,
+          "detail": "inDom=true, visible=true, text=\"rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。\""
+        },
+        {
+          "name": "历史弹层与实时字幕框几何位置不重叠",
+          "pass": true,
+          "detail": "overlapArea=0, rects={\"historyRect\":{\"x\":44,\"y\":338,\"w\":330,\"h\":342},\"subTitleRect\":{\"x\":104,\"y\":285,\"w\":806,\"h\":41},\"overlapArea\":0}"
+        },
+        {
+          "name": "关闭弹层后 .sub-title 依然可见非空",
+          "pass": true,
+          "detail": "historyVisible=false, text=\"rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实。\""
+        }
+      ],
+      "diagnostics": {
+        "snapPre": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 实时转写中 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 52,
+          "wsNonEmptyCount": 52,
+          "wsSamples": [
+            {
+              "text": "今",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            }
+          ],
+          "speechServiceMounted": true
+        },
+        "snapOpen": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。",
+          "wrapperInDom": true,
+          "historyVisible": true,
+          "historyText": "字幕历史 Rtt_my13ylro 13:15:49 今天我们讨论会议纪要和语音识别功能。 Rtt_my13ylro 13:15:51 大家好。 Rtt_my13ylro 13:15:53 这是实时转写测试。 Rtt_my13ylro 13:15:57 今天我们讨论会议纪要和语音识别功能。 Rtt_my13ylro 13:15:59 大家好。",
+          "historyMessageCount": 5,
+          "historySampleTexts": [
+            "这是实时转写测试。",
+            "今天我们讨论会议纪要和语音识别功能。",
+            "大家好。"
+          ],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 实时转写中 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 56,
+          "wsNonEmptyCount": 56,
+          "wsSamples": [
+            {
+              "text": "今",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            }
+          ],
+          "speechServiceMounted": true
+        },
+        "overlapOpen": {
+          "historyRect": {
+            "x": 44,
+            "y": 338,
+            "w": 330,
+            "h": 342
+          },
+          "subTitleRect": {
+            "x": 104,
+            "y": 285,
+            "w": 806,
+            "h": 41
+          },
+          "overlapArea": 0
+        },
+        "snapClosed": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my13ylro今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 实时转写中 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 60,
+          "wsNonEmptyCount": 60,
+          "wsSamples": [
+            {
+              "text": "今",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            }
+          ],
+          "speechServiceMounted": true
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-006",
+      "name": "纯 UI 停止房间实时转写闭环与测试房间清理",
+      "pass": true,
+      "summary": "房间转写停止成功，UI 状态复位为「转写未开启」，实时字幕组件卸载，测试房间已清理",
+      "checks": [
+        {
+          "name": "/transcription/end HTTP 200 且 protobuf status=true",
+          "pass": true,
+          "detail": "HTTP 200, msg=success"
+        },
+        {
+          "name": "纪要面板恢复「转写未开启」且字幕覆盖层卸载",
+          "pass": true,
+          "detail": "speechServiceMounted=false, subTitleInDom=false"
+        },
+        {
+          "name": "测试房间 endRoom 清理成功",
+          "pass": true,
+          "detail": "roomId=636036566"
+        }
+      ],
+      "diagnostics": {
+        "endHttp": 200,
+        "endRes": {
+          "status": true,
+          "msg": "success"
+        },
+        "snapshot": {
+          "subTitleInDom": false,
+          "subTitleVisible": false,
+          "subTitleText": "",
+          "wrapperInDom": false,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 转写未开启 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 63,
+          "wsNonEmptyCount": 63,
+          "wsSamples": [
+            {
+              "text": "今",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my13ylro"
+            }
+          ],
+          "speechServiceMounted": false
+        },
+        "roomEnded": true
+      }
+    }
+  ],
+  "roomId": "636036566",
+  "fatalError": null,
+  "httpEvents": [
+    {
+      "ts": 1798089340542,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/supportedLangs",
+      "status": 200
+    },
+    {
+      "ts": 1798089340543,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/supportedLangs",
+      "status": 200,
+      "resBody": {
+        "status": false,
+        "msg": "failed to get provider account for service 'translation': service 'translation' is not defined in config"
+      }
+    },
+    {
+      "ts": 1798089343749,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/transcription/configure",
+      "status": 200,
+      "reqBody": {
+        "isEnabled": true,
+        "allowedSpokenLangs": [
+          "zh"
+        ],
+        "allowedSpeechUsersCount": 1,
+        "defaultSubtitleLang": "zh-CN",
+        "isEnabledTranslation": false
+      },
+      "resBody": {
+        "status": true,
+        "msg": "success"
+      }
+    },
+    {
+      "ts": 1798089344023,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/transcription/userStatus",
+      "status": 200,
+      "resBody": {
+        "isActive": false,
+        "msg": ""
+      }
+    },
+    {
+      "ts": 1798089344031,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/transcription/userSession",
+      "status": 200,
+      "reqBody": {
+        "action": 1,
+        "spokenLang": "zh"
+      },
+      "resBody": {
+        "status": true,
+        "msg": "success"
+      }
+    },
+    {
+      "ts": 1798089351992,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/transcription/userStatus",
+      "status": 200,
+      "resBody": {
+        "isActive": true,
+        "spokenLang": "zh",
+        "msg": ""
+      }
+    },
+    {
+      "ts": 1798089361318,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/transcription/end",
+      "status": 200,
+      "resBody": {
+        "status": true,
+        "msg": "success"
+      }
+    }
+  ],
+  "consoleErrors": [
+    "Failed to enable GTCRN noise suppression OverconstrainedError: Cannot satisfy constraints"
+  ]
+}

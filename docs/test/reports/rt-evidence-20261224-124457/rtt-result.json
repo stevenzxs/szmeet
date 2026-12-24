@@ -1,0 +1,19 @@
+{
+  "generatedAt": "2026-12-24T04:45:31.967Z",
+  "environment": {
+    "apiUrl": "http://localhost:18080",
+    "env": "local deploy/dev"
+  },
+  "onlyCase": null,
+  "total": 0,
+  "passed": 0,
+  "failed": 0,
+  "cases": [],
+  "roomId": "",
+  "fatalError": "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#main-footer [data-toolbar-key=\"minutes\"]') to be visible\u001b[22m\n",
+  "httpEvents": [],
+  "consoleErrors": [
+    "WebSocket connection to 'ws://localhost/rtc/v1?access_token=<redacted>",
+    "ConnectionError: could not establish signal connection: Encountered websocket error during connection establishment\n    at e.serverUnreachable (http://localhost:18080/assets/chunks/i18n.CJD6izFn.js:843:5144)\n    at e.<anonymous> (http://localhost:18080/assets/chunks/i18n.CJD6izFn.js:845:229391)\n    "
+  ]
+}

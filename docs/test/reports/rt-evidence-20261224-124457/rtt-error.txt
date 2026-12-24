@@ -1,0 +1,5 @@
+locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('#main-footer [data-toolbar-key="minutes"]') to be visible[22m
+
+    at main (D:\code\plugNmeet\docs\test\verify-realtime-transcription.mjs:507:69)

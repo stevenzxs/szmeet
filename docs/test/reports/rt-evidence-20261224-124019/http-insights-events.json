@@ -1,0 +1,16 @@
+[
+  {
+    "ts": 1798087233445,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/supportedLangs",
+    "status": 200,
+    "decodeError": "r.arrayBuffer is not a function"
+  },
+  {
+    "ts": 1798087233448,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/supportedLangs",
+    "status": 200,
+    "decodeError": "r.arrayBuffer is not a function"
+  }
+]

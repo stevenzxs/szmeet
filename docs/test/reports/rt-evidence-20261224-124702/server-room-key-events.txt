@@ -1,0 +1,3 @@
+INFO[2026-12-24T04:48:13Z] Starting room cleanup process                 method=onAfterRoomEnded model=room room_id=951942843 room_sid=a7c39ce5-a4f5-4e78-8b5a-783af73fadc9 room_status=active x_file_source="models/room_end.go:125"
+WARN[2026-12-24T04:48:13Z] failed to remove native twin from livekit     error="twirp error not_found: participant does not exist" roomId=951942843 service=livekit twinIdentity=u-110-9008d274-native userId=u-110-9008d274 x_file_source="livekit/livekit_service.go:188"
+INFO[2026-12-24T04:48:14Z] Parent room ended, ending all associated breakout rooms  method=PostTaskAfterRoomEndWebhook model=breakout_room roomId=951942843 x_file_source="models/bkroom_end.go:149"

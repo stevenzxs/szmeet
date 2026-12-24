@@ -1,0 +1,4 @@
+[
+  "WebSocket connection to 'ws://localhost/rtc/v1?access_token=<redacted>",
+  "ConnectionError: could not establish signal connection: Encountered websocket error during connection establishment\n    at e.serverUnreachable (http://localhost:18080/assets/chunks/i18n.CJD6izFn.js:843:5144)\n    at e.<anonymous> (http://localhost:18080/assets/chunks/i18n.CJD6izFn.js:845:229391)\n    "
+]

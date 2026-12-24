@@ -1,0 +1,52 @@
+[setup] 注册本地测试账号（官方 UI 入口）并创建快速会议: rtt_my12y2cj
+[setup] 已进入房间 roomId=951942843
+
+== 阶段 1: TC-RTT-001 转录接口契约与鉴权保护 ==
+
+[PASS] TC-RTT-001 转录接口鉴权保护与百炼支持语言接口契约 — 转录接口鉴权与语言列表契约正常
+  ✓ 4 个转录接口无 token 均拒绝访问（HTTP 401） — [{"endpoint":"configure","http":401},{"endpoint":"end","http":401},{"endpoint":"userSession","http":401},{"endpoint":"userStatus","http":401}]
+  ✓ 带房间 token 调 supportedLangs(TRANSCRIPTION) 返回 200 且 status=true、语言非空并包含 zh — HTTP 200, status=true, 语言数=2, codes=zh/zh-CN,en/en-US
+[audio] 开启转写前麦克风 RTP 实测: {"peers":1,"windowSec":4,"packetsPerSec":48,"bytesPerSec":11407}
+
+== 阶段 2: TC-RTT-002 纯 UI 房间级启用转写后是否直接出字幕 ==
+[ui] 管理弹窗选择: 口语=中文, 用户=rtt_my12y2cj, 默认字幕语言下拉项=["选择一种语言"], 实际选中=选择一种语言
+
+[FAIL] TC-RTT-002 纯 UI 房间级「启用服务」后说话页面直接出现字幕 — 仅开启房间转写后页面无实时字幕：userSession 调用 0 次，个人转写 isActive=false，字幕历史弹层自动打开=true（其内文字条数=0），.sub-title 在 DOM 中=false
+  ✓ UI 点击「启用服务」触发 configure 且成功 — configure HTTP 200
+  ✓ 启用后说话期间麦克风 RTP 正常发送（>15 包/秒） — {"peers":1,"windowSec":4,"packetsPerSec":44.5,"bytesPerSec":10313}
+  ✗ 启用房间转写后 25s 内页面底部实时字幕 .sub-title 出现非空文字 — subTitleInDom=false, text=""
+
+[FAIL] TC-RTT-007 默认字幕语言下拉选项可用且与字幕语言过滤匹配（百炼语言元数据契约） — 「默认字幕语言」下拉框无任何可选语言（仅有 ["选择一种语言"]），仅靠前端代码按口语 locale 硬编码回退为 zh-CN；后端 supportedLangs(TRANSLATION) 返回语言数=0
+  ✗ 「默认字幕语言」下拉包含至少 1 个真实语言选项（非占位项） — 可见选项=["选择一种语言"]
+  ✗ supportedLangs(TRANSLATION) 提供可用于字幕语言映射的语言 — TRANSLATION languages count=0, HTTP=200, status=false, msg="failed to get provider account for service 'translation': service 'translation' is not defined in config"
+  ✓ configure 报文 defaultSubtitleLang 非空（产品代码兜底值） — defaultSubtitleLang=zh-CN
+
+== 阶段 3: 纯 UI 启动个人转写会话（TC-RTT-003 / TC-RTT-004）==
+[阶段3异常] locator.evaluate: Error: strict mode violation: locator('#footer-menu') resolved to 2 elements:
+
+[FAIL] TC-RTT-003 纯 UI 启动个人转写会话后 ASR 文本经 NATS 到达浏览器 — 纯 UI 个人会话启动流程异常中断: locator.evaluate: Error: strict mode violation: locator('#footer-menu') resolved to 2 elements:
+  ✗ 个人会话启动并完成数据接收 — locator.evaluate: Error: strict mode violation: locator('#footer-menu') resolved to 2 elements:
+
+[FAIL] TC-RTT-004 默认页面状态下实时字幕覆盖层 .sub-title 正常显示文字 — 因个人会话未成功启动，实时字幕覆盖层无法出字（locator.evaluate: Error: strict mode violation: locator('#footer-menu') resolved to 2 elements:）
+  ✗ .sub-title 可见且非空 — locator.evaluate: Error: strict mode violation: locator('#footer-menu') resolved to 2 elements:
+
+== 阶段 4: TC-RTT-005 关闭字幕历史弹层后实时字幕恢复显示 ==
+[ui] 点击字幕历史标题栏关闭按钮（最后一个按钮，aria-label=关闭）
+
+[FAIL] TC-RTT-005 关闭字幕历史弹层后实时字幕覆盖层恢复显示文字 — 关闭弹层验证异常: locator.click: Timeout 10000ms exceeded.
+  ✗ .sub-title 可见且非空 — locator.click: Timeout 10000ms exceeded.
+
+== 阶段 5: TC-RTT-006 停止实时转写闭环与清理 ==
+
+[FAIL] TC-RTT-006 纯 UI 停止房间实时转写闭环与测试房间清理 — 停止流程异常: locator.evaluate: Error: visible element not found for exact texts: 转录和翻译（已兜底 endRoom=true）
+  ✗ UI 停止转写闭环 — locator.evaluate: Error: visible element not found for exact texts: 转录和翻译
+
+==================== RTT 汇总 ====================
+PASS  TC-RTT-001  转录接口鉴权保护与百炼支持语言接口契约  —  转录接口鉴权与语言列表契约正常
+FAIL  TC-RTT-002  纯 UI 房间级「启用服务」后说话页面直接出现字幕  —  仅开启房间转写后页面无实时字幕：userSession 调用 0 次，个人转写 isActive=false，字幕历史弹层自动打开=true（其内文字条数=0），.sub-title 在 DOM 中=false
+FAIL  TC-RTT-007  默认字幕语言下拉选项可用且与字幕语言过滤匹配（百炼语言元数据契约）  —  「默认字幕语言」下拉框无任何可选语言（仅有 ["选择一种语言"]），仅靠前端代码按口语 locale 硬编码回退为 zh-CN；后端 supportedLangs(TRANSLATION) 返回语言数=0
+FAIL  TC-RTT-003  纯 UI 启动个人转写会话后 ASR 文本经 NATS 到达浏览器  —  纯 UI 个人会话启动流程异常中断: locator.evaluate: Error: strict mode violation: locator('#footer-menu') resolved to 2 elements:
+FAIL  TC-RTT-004  默认页面状态下实时字幕覆盖层 .sub-title 正常显示文字  —  因个人会话未成功启动，实时字幕覆盖层无法出字（locator.evaluate: Error: strict mode violation: locator('#footer-menu') resolved to 2 elements:）
+FAIL  TC-RTT-005  关闭字幕历史弹层后实时字幕覆盖层恢复显示文字  —  关闭弹层验证异常: locator.click: Timeout 10000ms exceeded.
+FAIL  TC-RTT-006  纯 UI 停止房间实时转写闭环与测试房间清理  —  停止流程异常: locator.evaluate: Error: visible element not found for exact texts: 转录和翻译（已兜底 endRoom=true）
+证据目录: D:\code\plugNmeet\docs\test\reports\rt-evidence-20261224-124702

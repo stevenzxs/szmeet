@@ -1,0 +1,6 @@
+locator.waitFor: Timeout 15000ms exceeded.
+Call log:
+[2m  - waiting for locator('#reg-username') to be visible[22m
+
+    at registerViaUi (D:\code\plugNmeet\scripts\smoke-portal.mjs:38:39)
+    at async main (D:\code\plugNmeet\docs\test\verify-realtime-transcription.mjs:574:5)

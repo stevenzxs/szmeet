@@ -1,0 +1,69 @@
+{
+  "generatedAt": "2026-12-24T04:37:40.274Z",
+  "environment": {
+    "apiUrl": "http://localhost:18080",
+    "env": "local deploy/dev"
+  },
+  "onlyCase": null,
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "TC-RTT-001",
+      "name": "转录接口鉴权保护与百炼支持语言接口契约",
+      "pass": true,
+      "summary": "转录接口鉴权与语言列表契约正常",
+      "checks": [
+        {
+          "name": "4 个转录接口无 token 均拒绝访问（HTTP 401）",
+          "pass": true,
+          "detail": "[{\"endpoint\":\"configure\",\"http\":401},{\"endpoint\":\"end\",\"http\":401},{\"endpoint\":\"userSession\",\"http\":401},{\"endpoint\":\"userStatus\",\"http\":401}]"
+        },
+        {
+          "name": "带房间 token 调 supportedLangs(TRANSCRIPTION) 返回 200 且 status=true、语言非空并包含 zh",
+          "pass": true,
+          "detail": "HTTP 200, status=true, 语言数=2, codes=zh/zh-CN,en/en-US"
+        }
+      ],
+      "diagnostics": {
+        "unauth": [
+          {
+            "endpoint": "configure",
+            "http": 401
+          },
+          {
+            "endpoint": "end",
+            "http": 401
+          },
+          {
+            "endpoint": "userSession",
+            "http": 401
+          },
+          {
+            "endpoint": "userStatus",
+            "http": 401
+          }
+        ],
+        "langCount": 2,
+        "langSample": [
+          {
+            "code": "zh",
+            "locale": "zh-CN",
+            "name": "中文"
+          },
+          {
+            "code": "en",
+            "locale": "en-US",
+            "name": "English"
+          }
+        ]
+      }
+    }
+  ],
+  "roomId": "979207677",
+  "httpEvents": [],
+  "consoleErrors": [
+    "Failed to enable GTCRN noise suppression OverconstrainedError: Cannot satisfy constraints"
+  ]
+}
