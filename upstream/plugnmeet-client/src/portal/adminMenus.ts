@@ -69,6 +69,7 @@ export function deriveNavMenus(menus: AdminMenuDto[]): AdminNavItem[] {
 
 let menusState: AdminMenuDto[] = [];
 let menusLoaded = false;
+let refreshSequence = 0;
 const listeners = new Set<() => void>();
 
 function emitMenusChange(): void {
@@ -116,9 +117,12 @@ export interface AdminMenuPatch {
 
 /** 从后端拉取菜单并通知全部订阅者（左侧导航 + 菜单管理表格同时刷新）。 */
 export async function refreshAdminMenus(): Promise<AdminMenuDto[]> {
+  const sequence = ++refreshSequence;
   const res = await apiRequest<{ status: boolean; menus?: AdminMenuDto[] }>('/api/v1/admin/menus', {
     auth: true,
   });
+  // 后发先至的响应直接丢弃：保存后触发的刷新必须覆盖挂载时的首次拉取，反之不可。
+  if (sequence !== refreshSequence) return menusState;
   menusState = Array.isArray(res.menus) ? res.menus : [];
   menusLoaded = true;
   emitMenusChange();

@@ -1,6 +1,15 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { deriveNavMenus, resolveMenuSection, sortMenus, type AdminMenuDto } from '../adminMenus';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  deriveNavMenus,
+  getAdminMenusSnapshot,
+  refreshAdminMenus,
+  resolveMenuSection,
+  sortMenus,
+  type AdminMenuDto,
+} from '../adminMenus';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const menusPage = readFileSync(new URL('../pages/AdminMenusPage.tsx', import.meta.url), 'utf8');
 const managerPage = readFileSync(new URL('../pages/AdminManagerPage.tsx', import.meta.url), 'utf8');
@@ -24,6 +33,37 @@ describe('adminMenus store contract (UI-20261224-05)', () => {
     expect(adminMenus).toContain('/api/v1/admin/menus');
     expect(adminMenus).toContain('useSyncExternalStore');
     expect(adminMenus).toContain('refreshAdminMenus');
+  });
+
+  it('ignores an older in-flight refresh that resolves after a newer one', async () => {
+    vi.stubGlobal('window', { location: { origin: 'http://localhost:8080' } });
+    const resolvers: Array<(r: Response) => void> = [];
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() => new Promise<Response>((resolve) => resolvers.push(resolve)));
+    vi.stubGlobal('fetch', fetchMock);
+    const menu = (id: string): AdminMenuDto => ({
+      id,
+      key: 'users',
+      name: id,
+      path: '/admin/users',
+      type: '菜单',
+      sort: 1,
+      status: '正常',
+      parent_id: null,
+    });
+
+    const first = refreshAdminMenus();
+    const second = refreshAdminMenus();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // 较新的请求先返回，较旧的请求后返回：旧结果必须被丢弃，不能覆盖新数据。
+    resolvers[1](Response.json({ status: true, menus: [menu('newer')] }));
+    await second;
+    resolvers[0](Response.json({ status: true, menus: [menu('older')] }));
+    await first;
+
+    expect(getAdminMenusSnapshot().map((m) => m.id)).toEqual(['newer']);
   });
 
   it('sorts menus ascending by sort', () => {
