@@ -11,7 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
-| UI-20261224-05 | 2026-12-24 | **待实现** | `#/manager` 管理后台 4 组能力：用户编辑（邮箱/角色）+删除确认、搜索/重置加载态不闪烁、菜单管理与实际导航一致且排序/停用生效、外观主题与左下切换双向同步 | `docs/ui/meeting-suite-20261219.fig`（30→36 张画板：新增 `16/17/18` 状态画板 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/18 |
+| UI-20261224-05 | 2026-12-24 | **已实现**（实现 PR #20，merge `78b16d0`） | `#/manager` 管理后台 4 组能力：用户编辑（邮箱/角色）+删除确认、搜索/重置加载态不闪烁、菜单管理与实际导航一致且排序/停用生效、外观主题与左下切换双向同步 | `docs/ui/meeting-suite-20261219.fig`（30→36 张画板：新增 `16/17/18` 状态画板 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/18；实现 PR https://github.com/stevenzxs/szmeet/pull/20 |
 | UI-20261224-04 | 2026-12-24 | **已实现**（实现 PR #15，merge `3c348b6`） | 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格 | `docs/ui/meeting-suite-20261219.fig`（本次 `.fig` 图层无改动，规格以本条明细 + `-design.md` + `-interactions.md` 为准） | 设计 PR https://github.com/stevenzxs/szmeet/pull/14；实现 PR https://github.com/stevenzxs/szmeet/pull/15 |
 | UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
 | UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
@@ -21,7 +21,14 @@
 
 ## UI-20261224-05 · `#/manager` 管理后台 4 组能力补齐：用户编辑/删除、加载态、菜单一致性、主题双向同步（2026-12-24）
 
-- 状态：**待实现**（前端实现合入代码 PR 后回填「已实现」与实现 PR/commit）
+- 状态：**已实现**（实现 PR https://github.com/stevenzxs/szmeet/pull/20，merge commit `78b16d0`；本条由本回填 PR 标为「已实现」）
+- 实现说明（frontend-bot，2026-12-24）：
+  1. 用户管理：`AdminUsersPage` 行/卡片操作区固定三按钮（`编辑用户 <username>` / 保留 `启用|禁用用户 <username>` / danger `删除用户 <username>`），本人行仅显示编辑；新增「编辑用户」对话框（邮箱 `#edit-user-email`、角色 `#edit-user-role` aria-label="角色" 选项 `管理员`/`普通用户`、`新密码（选填）` 8–72 位留空不传）走 `PATCH /api/v1/admin/users/:id`；新增「删除用户」确认框（`取消`/`确认删除` destructive）走 `DELETE /api/v1/admin/users/:id`，成功后关闭并刷新（页空回退）。
+  2. 加载态：搜索/重置期间保留表格行/卡片挂载，数据区 `aria-busy="true"` + 局部半透明遮罩 + `Loader` `.animate-spin` + `role="status"`「加载中…」，彻底移除整表单行「加载中…」替换（对照画板 `18`）。
+  3. 菜单管理：新共享 store `src/portal/adminMenus.ts`（`useSyncExternalStore`）驱动菜单管理表格与左侧 `nav[aria-label="管理后台菜单"]`，数据源 `GET /api/v1/admin/menus`（不再读写 `pnm.admin-menus.v1`，挂载时清理）；编辑/新增走 `PATCH|POST /api/v1/admin/menus[/:id]`，保存后 `await refreshAdminMenus()` 两处即时同步；`key=menus` 状态下拉禁用 + 说明文案；导航渲染 `type!=='按钮' && status!=='停用'` 按 sort 升序，自定义菜单按 `/admin/<seg>`/`?section=` 映射，无法映射不进导航；菜单未加载前用与种子一致的 6 项内置回退。
+  4. 主题同步：外观主题卡片改用 `usePortalTheme()` 全局 store，`saveTheme` 串行 `updateTheme` 后 `setPortalTheme(result.theme)`，挂载时后端 `settings.theme` 同步进 store；`ThemeToggle` 新增 `syncServerTheme`（仅 `AdminLayout` 两处为 true，本地即时切换 + 写后端，失败不阻断；`PortalRail` 等非管理员场景保持 false 不调 admin 接口）；刷新后 `<html>` dark、卡片选中、左下按钮三者一致。
+  5. 修复：全分支评审修复 `refreshAdminMenus` 后发先至竞态（generation guard，race 单测 RED→GREEN）。
+  6. 自测：`vitest` 633/633（基线 609 + 新增 24）；`tsc --noEmit` 0 error；改动文件 oxlint 0 error；`HUSKY=0 pnpm run build` 通过。弹窗沿用 `UI-20261224-04` 首帧居中无跳跃规格（未改共享 `DialogContent`）。
 - 提出/制作：UI bot（按主人 4 组测试反馈整理；本条由 test-bot 派单、backend-bot 并行实现后端接口）
 - 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`deee5249b4d55db8054829321ba093b2874974934027ab0efcc609ca9527c562`，基线 `d2c73eb3…`（即 `-04` 落盘版）→ 本次落盘版；画板 30 → **36** 张：新增 `16 用户管理·编辑对话框`、`17 用户管理·删除确认`、`18 用户管理·加载中` 各 light/dark，修改 `07/08/11/15` 共 8 张及 `07`–`12` 侧栏 12 处）
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「管理后台能力补齐与交互规格（2026-12-24，UI-20261224-05）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则 + 2.7/2.8/2.11/2.15/2.16/2.17/2.18 元素表 + 对话框规格表同步更新）
