@@ -21,7 +21,13 @@ const speechServicesSlice = createSlice({
   initialState,
   reducers: {
     updateSelectedSubtitleLang: (state, action: PayloadAction<string>) => {
-      state.selectedSubtitleLang = action.payload;
+      // An empty subtitle language would make every incoming subtitle
+      // message be dropped, so it must never be stored as the selection.
+      const lang = action.payload?.trim() ?? '';
+      if (lang === '') {
+        return;
+      }
+      state.selectedSubtitleLang = lang;
       state.interimText = undefined;
       state.finalText = undefined;
       idbStore(

@@ -11,6 +11,7 @@ import SpeechInputSettings from './speechInputSettings';
 import SubtitleFontSizeSlider from './subtitleFontSizeSlider';
 import SubtitleLangSelector from './subtitleLangSelector';
 import { getUserTaskStatus, startOrStopUserSession } from '../helpers/apiConnections';
+import { resolveSpokenLang, userSessionAutoStartState } from '../helpers/userSessionAutoStart';
 import { getMediaServerConnRoom } from '../../../helpers/livekit/utils';
 import { isHybridMode } from '../../../helpers/nativeBridge';
 import { updateSelectedSubtitleLang } from '../../../store/slices/speechServicesSlice';
@@ -70,16 +71,19 @@ const SpeechSettingsModal = ({
       return;
     }
     getUserTaskStatus().then((res) => {
-      if (res.isActive) {
-        setIsServiceActive(true);
-      }
+      setIsServiceActive(!!res.isActive);
       if (res.spokenLang) {
         setSelectedSpeechLang(res.spokenLang);
+      } else {
+        // nothing selected yet: default to the first room-allowed spoken
+        // language so the start request always carries a valid language.
+        setSelectedSpeechLang(liveTranscriptionFeatures.allowedSpokenLangs?.[0] ?? '');
       }
       if (typeof res.allowedTranscriptionStorage !== 'undefined') {
         setAllowTranscriptionStorage(res.allowedTranscriptionStorage);
       }
     });
+    // oxlint-disable-next-line exhaustive-deps, react/exhaustive-effect-dependencies
   }, [isActiveDisplayOptionsModal]);
 
   const setSelectedSubtitleLang = useCallback(
@@ -102,21 +106,46 @@ const SpeechSettingsModal = ({
       ? InsightsUserSessionAction.USER_SESSION_ACTION_STOP
       : InsightsUserSessionAction.USER_SESSION_ACTION_START;
 
-    const res = await startOrStopUserSession(action, allowTranscriptionStorage, selectedSpeechLang);
-    if (res.status) {
-      toast(t('notifications.request-submitted-wait'), {
-        type: 'info',
-      });
-    } else {
+    // never send an empty spoken language: fall back to the first
+    // room-allowed spoken language.
+    const spokenLang = resolveSpokenLang(
+      selectedSpeechLang,
+      liveTranscriptionFeatures.allowedSpokenLangs,
+    );
+    const res = await startOrStopUserSession(action, allowTranscriptionStorage, spokenLang);
+    if (!res.status) {
       toast(t(res.msg), {
         type: 'error',
       });
       return;
     }
 
-    setIsServiceActive(!isServiceActive);
+    // sync the displayed state with the real server-side status instead of
+    // toggling a local assumption.
+    const status = await getUserTaskStatus();
+    setIsServiceActive(!!status.isActive);
+    if (status.spokenLang) {
+      setSelectedSpeechLang(status.spokenLang);
+    }
+
+    // an explicit user stop suppresses the room-level auto start until the
+    // service is disabled & enabled again.
+    userSessionAutoStartState.userStopped =
+      action === InsightsUserSessionAction.USER_SESSION_ACTION_STOP;
+
+    toast(t('notifications.request-submitted-wait'), {
+      type: 'info',
+    });
+
     onCloseModal();
-  }, [onCloseModal, t, isServiceActive, allowTranscriptionStorage, selectedSpeechLang]);
+  }, [
+    onCloseModal,
+    t,
+    isServiceActive,
+    allowTranscriptionStorage,
+    selectedSpeechLang,
+    liveTranscriptionFeatures.allowedSpokenLangs,
+  ]);
 
   return (
     <Modal
@@ -165,7 +194,6 @@ const SpeechSettingsModal = ({
         <div className="bottom-area pt-4 mt-4 text-Gray-950 border-t border-Gray-100 dark:border-Gray-800 flex justify-end gap-5 -mx-4 px-4">
           <button
             className="primary-button h-10 w-1/2 cursor-pointer focus-ring rounded-[15px] border border-[#0088CC] bg-Blue px-8 text-sm font-semibold text-white shadow-button-shadow transition-all duration-300 hover:bg-white hover:text-Gray-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none 3xl:text-base"
-            disabled={!readyToStart && !isServiceActive}
             onClick={startOrStopService}
           >
             {canShowSpeechSetting && isServiceActive
