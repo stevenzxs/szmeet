@@ -67,6 +67,10 @@ test:
       enabled: false
       description: "门户品牌文案与退出对话框交互（用户反馈自动收录；由 test bot 通过 docs/test/verify-portal-brand-dialog-ui.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
+    am:
+      enabled: false
+      description: "管理后台用户/菜单/搜索加载态/主题同步黑盒（用户反馈自动收录；由 test bot 通过 docs/test/verify-admin-management-ui.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
 
 notification:
   enabled: false
