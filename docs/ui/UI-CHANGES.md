@@ -11,10 +11,51 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
+| UI-20261224-05 | 2026-12-24 | **待实现** | `#/manager` 管理后台 4 组能力：用户编辑（邮箱/角色）+删除确认、搜索/重置加载态不闪烁、菜单管理与实际导航一致且排序/停用生效、外观主题与左下切换双向同步 | `docs/ui/meeting-suite-20261219.fig`（30→36 张画板：新增 `16/17/18` 状态画板 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/18 |
 | UI-20261224-04 | 2026-12-24 | **已实现**（实现 PR #15，merge `3c348b6`） | 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格 | `docs/ui/meeting-suite-20261219.fig`（本次 `.fig` 图层无改动，规格以本条明细 + `-design.md` + `-interactions.md` 为准） | 设计 PR https://github.com/stevenzxs/szmeet/pull/14；实现 PR https://github.com/stevenzxs/szmeet/pull/15 |
 | UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
 | UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
 | UI-20261224-01 | 2026-12-24 | **已撤销（优化目标误选，勿实现）** | ~~admin-suite 品牌~~（已撤销；正确目标见 `UI-20261224-02`） | ~~`docs/ui/admin-suite-20261224-zhsz.fig`~~（本批已从仓库移除） | https://github.com/stevenzxs/szmeet/pull/3 |
+
+---
+
+## UI-20261224-05 · `#/manager` 管理后台 4 组能力补齐：用户编辑/删除、加载态、菜单一致性、主题双向同步（2026-12-24）
+
+- 状态：**待实现**（前端实现合入代码 PR 后回填「已实现」与实现 PR/commit）
+- 提出/制作：UI bot（按主人 4 组测试反馈整理；本条由 test-bot 派单、backend-bot 并行实现后端接口）
+- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`deee5249b4d55db8054829321ba093b2874974934027ab0efcc609ca9527c562`，基线 `d2c73eb3…`（即 `-04` 落盘版）→ 本次落盘版；画板 30 → **36** 张：新增 `16 用户管理·编辑对话框`、`17 用户管理·删除确认`、`18 用户管理·加载中` 各 light/dark，修改 `07/08/11/15` 共 8 张及 `07`–`12` 侧栏 12 处）
+- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「管理后台能力补齐与交互规格（2026-12-24，UI-20261224-05）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则 + 2.7/2.8/2.11/2.15/2.16/2.17/2.18 元素表 + 对话框规格表同步更新）
+- 素材：无新增；品牌 Logo 图标 `docs/ui/zhsz.png` **不在本次改动范围、保持不变**。
+- 设计 PR：https://github.com/stevenzxs/szmeet/pull/18
+- 加载态主规范决策：**主推荐方案 = 保留当前表格行/卡片挂载不卸载，在数据卡片区域叠加局部半透明加载遮罩 + 居中旋转 loading 图标与文字**（已绘制为 `18 用户管理·加载中` 画板 light/dark）；骨架屏为允许的等效备选（≥3 块、行高贴近真实行）。前端按主推荐方案实现。
+
+### 变更明细（改前 → 改后 → 验收标准）
+
+| # | 位置 / 范围 | 元素 | 改前 | 改后 | 验收标准 |
+|---|---|---|---|---|---|
+| 1 | `#/manager` 用户管理（`08 用户管理·表格` / `07 后台管理` 卡片视图；代码 `AdminUsersPage.tsx`） | 行/卡片操作区 | 只有「编辑（重置密码）」与「禁用/启用」两个图标按钮 | 三个 32×32 图标按钮：**编辑用户**（pencil，Tooltip/aria-label `编辑用户 <username>`）、**禁用/启用**（ban/check，保留原规则，本人不显示）、**删除用户**（danger 红色 trash 样式，Tooltip/aria-label `删除用户 <username>`）；**当前登录管理员本人（isSelf）不显示删除按钮与禁用按钮** | 表格视图与卡片视图操作区均有三个入口；hover 显示上述无障碍名称；本人行无删除/禁用按钮；删除按钮为红色危险样式 |
+| 2 | 编辑用户对话框（新增，画板 `16`；替换旧「重置密码」弹窗） | 对话框字段与按钮 | 旧弹窗仅一个「新密码」输入框 | 标题 `编辑用户 · <username>`；字段：①`邮箱` 文本输入框，默认值当前邮箱，固定 **`id="edit-user-email"`**，格式非法或重复时字段下方错误提示且不关闭弹窗；②`角色` Radix Select，**`SelectTrigger` 固定 `id="edit-user-role"` 且 `aria-label="角色"`**，选项文本精确 **`管理员`**（→`admin`）/ **`普通用户`**（→`user`）；③`新密码（选填）`（标签精确 `新密码（选填）`，占位/说明 `留空则不修改密码`，8–72 位，留空提交不传 `new_password`）；底部 `取消` + **`保存`**（submit，文本精确 `保存`，保存中禁用防重复提交） | 点行内「编辑用户」打开该对话框并预填当前邮箱/角色；保存调 `PATCH /api/v1/admin/users/:id`（body `{email, role[, new_password]}`），成功后关闭并刷新列表显示新邮箱/新角色；失败在弹窗内显示后端错误（邮箱重复 409、非法格式 400、不可降级自身 400）；弹窗从第一帧起视口居中无跳跃（沿用 `UI-20261224-04` 规格） |
+| 3 | 删除用户确认对话框（新增，画板 `17`） | 对话框 | 无删除入口 | 标题 **`删除用户`**；正文含「删除」与目标用户名：`确定要删除用户 <username> 吗？删除后该账号将无法登录且不可恢复。`；按钮：`取消`（outline，文本精确 `取消`）+ **`确认删除`**（destructive 红色，文本精确 `确认删除`） | 点「删除用户」打开确认框；`取消`/遮罩/Esc 关闭不删除；`确认删除` 调 `DELETE /api/v1/admin/users/:id`，成功后关闭、当前列表移除该用户并刷新总数（当前页删空且非第 1 页自动回退一页）；删本人 400、不存在 404 时弹窗内显示错误 |
+| 4 | 用户管理（及任何重新走接口拉取的列表，如改接口后的菜单列表）搜索/重置加载态（新增状态画板 `18`） | 加载中呈现 | 整表替换成一行 `加载中…` 文本（表格 ~500px 塌缩到 96px），卡片视图整片替换成 `<p>加载中…</p>`，明显闪烁 | **主推荐方案**：保留当前表格行/卡片挂载不卸载，在数据卡片区域叠加局部半透明加载遮罩（`aria-busy="true"`）+ 居中旋转 loading 图标（`.animate-spin` 或 `role="status"`）与「加载中…」文字，完成后直接替换新结果并移除遮罩；等效备选：骨架屏（`animate-pulse`/`data-slot="skeleton"`，≥3 块，行高贴近真实行）。**禁止**用单行 `加载中…` 文本替换整个 tbody 或卡片网格 | 搜索/重置请求在途期间：不出现「整表只剩一行加载中文本」或「全部卡片消失只剩一个 p」；数据容器高度稳定（不塌缩到单行文本高度，≥ 原高度 60%）；侧栏外壳不卸载；请求完成后正确呈现筛选结果；「重置」清空全部筛选条件并恢复完整列表 |
+| 5 | 菜单管理页数据（`11 菜单管理`；代码 `AdminMenusPage.tsx` + `adminConfig.ts`） | 菜单列表数据源与内容 | 4 项 mock（会议管理//meetings、用户管理//users、权限管理//permissions、系统设置//settings），只读写 localStorage `pnm.admin-menus.v1`，与左侧导航名称/数量/路由全不符 | 数据源为后端 `GET /api/v1/admin/menus`（不再读 localStorage/DEFAULT_MENUS）；默认 6 项与左侧导航一一对应：`用户管理` `/admin/users` sort 1、`会议预定` `/admin/scheduled` sort 2、`权限管理` `/admin/permissions` sort 3、`菜单管理` `/admin/menus` sort 4、`会议历史` `/admin/history` sort 5、`系统管理` `/admin/settings` sort 6，类型均 `菜单`，默认状态均 `正常`；表格保留表头 `菜单名称/路由地址/类型/排序/状态/操作`；状态筛选触发器保留 `aria-label="菜单状态"`（`全部/正常/停用`）；视图切换组保留 `菜单列表显示方式` | 菜单管理列表名称/数量（6）/路由与左侧导航完全一致；刷新页面、换浏览器登录后一致；旧 mock 的 `会议管理`、`系统设置`（列表错项）与 `/meetings`、`/users` 裸路由不再出现；`共 6 条记录` |
+| 6 | 编辑菜单对话框（`11`；保留原结构） | 排序/停用持久化与联动 | 排序、停用只写 localStorage，左侧导航不生效 | 编辑弹窗保留字段 `菜单名称/路由地址/类型/排序（#menu-sort）/状态（正常/停用）` 与按钮 `取消`/`保存`；保存调 `PATCH /api/v1/admin/menus/:id`（`sort` 整数 ≥1）；**左侧 `nav[aria-label="管理后台菜单"]` 立即按新 sort 升序重排**，刷新/换浏览器后保持；停用保存后该菜单**立即从左侧导航隐藏**（不占位），列表本身（全部筛选）仍显示该行状态 `停用`，改回 `正常` 立即恢复显示；对内置 `菜单管理`（key=`menus`）其「状态」下拉**禁用**并附说明 `菜单管理为系统核心入口，不可停用`（后端对停用 key=menus 返回 400） | 改排序保存后左侧导航即时重排且持久；停用/启用即时隐藏/恢复且持久；`key=menus` 无法停用（弹窗禁用 + 后端 400 双保险）；「状态=停用」+ 搜索只显示停用项，「重置」恢复全部 |
+| 7 | 新增菜单（`11` 已有按钮） | 新增持久化 | 仅写 localStorage | 对接 `POST /api/v1/admin/menus` 持久化；自定义新增菜单 `path` 填写后台已有模块路由（如 `/admin/users`）时对应渲染该模块入口，仅内置 6 项映射左侧导航固定入口 | 新增菜单刷新后仍在列表（按 sort 升序）；不破坏默认 6 项名称/数量一致性；新增项不出现在左侧导航除非 path 命中内置模块路由 |
+| 8 | 系统管理外观主题（`15 系统管理` 外观主题卡片 + 左侧底部 `ThemeToggle`；代码 `AdminSystemSettingsPage.tsx`） | 主题切换双向同步与持久化 | 卡片 `saveTheme` 直接改 class/localStorage 但不派发事件，左下 `ThemeToggle` 只改本地 store 不更新后端；两边各管各，刷新后「卡片选中浅色、页面却是深色」分裂 | 两处共用**同一个全局主题状态源**：方向 A 卡片点 `深色主题`/`浅色主题` → `<html>` dark class 即时切换、卡片勾选态即时变化、左下按钮立即变为对应态（浅色时月亮+`深色`、`aria-label="切换为深色主题"`；深色时太阳+`浅色`、`aria-label="切换为浅色主题"`，横排 6px 不变）；方向 B 左下切换 → 卡片（若在/回到系统管理页）选中态即时同步；任一处切换同时写后端 `PUT /api/v1/admin/system-settings/theme` 与本地存储，**刷新后** `<html>` dark、卡片选中、左下按钮三者完全一致；卡片按钮保留 `浅色主题`/`深色主题` 文本与勾选图标（`aria-label="当前主题"`）+ 主色高亮，可加 `aria-pressed` | 两个方向切换均即时双向同步；刷新/新登录后三者状态一致，无分裂；SMTP 与会议纪要设置保存逻辑不回归；主题沿用即时生效规则，不新增「保存设置」按钮 |
+
+### 实现线索（非强制方案，供 frontend-bot 核实根因）
+
+- 主题分裂根因：`AdminSystemSettingsPage.tsx` 卡片 `saveTheme` 调 `applyPortalTheme`（改 class + localStorage，**不派发 `portal-theme-change` 事件**），左下 `ThemeToggle` 只更新 `theme.ts` 本地 store 不调 `PUT /api/v1/admin/system-settings/theme`，卡片选中态又是私有 `useState`（只管初始 `getSystemSettings().theme`）。建议：全局单一主题 store（初始化读 `GET /api/v1/admin/system-settings`），卡片与左下都读写该 store；store 变更统一走「改 `<html>` class + 写 localStorage + 写后端」。
+- 加载闪烁根因：`AdminUsersPage.tsx` 搜索/重置期间把整表替换成一行 `加载中…`（tbody 单行行高 96px 替代 ~500px 表格）、卡片视图整片替换 `<p>加载中…</p>`。建议保留数据挂载 + 局部遮罩（主推荐方案），或骨架行占位。
+- 菜单失效根因：`adminConfig.ts` `DEFAULT_MENUS` mock 只读写 `localStorage`，左侧导航 `AdminLayout.tsx` 写死 6 个按钮不读菜单数据。建议左侧导航改由后端菜单数据（status=正常 且按 sort 升序）驱动。
+
+### 明确不在本次改动范围内（避免误改）
+
+- 品牌 Logo 图标（`docs/ui/zhsz.png`）与品牌文字「云会议」：不变。
+- `02 会议首页` 窄栏纯图标规则（`UI-20261224-03`）、对话框首帧居中无跳跃规格（`UI-20261224-04`）：不变，本条新对话框沿用该出场规格。
+- 会议室页标题/会议内功能：不变。
+- 不新增 SMTP「发件人名称」输入框（门户现状即无此输入框，发件人名称仅保存时回填默认值）。
+- 「会议预定」「会议历史」维持前端本地过滤（现状不触发远程加载，无闪烁问题），不强改远程加载；若未来改远程，复用本条第 4 项加载规范。
+- 权限管理页 `adminConfig` mock 不在本次范围内（本次范围只限菜单管理 `AdminMenusPage`、用户管理 `AdminUsersPage`、系统管理主题 `AdminSystemSettingsPage`/`ThemeToggle`）。
 
 ---
 
