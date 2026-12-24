@@ -1,0 +1,55 @@
+{
+  "roots": ["upstream/plugnmeet-client/src"],
+  "extensions": [".ts", ".tsx", ".js", ".jsx", ".html", ".css"],
+  "excludeDirs": ["__tests__", "__mocks__", "locales"],
+  "assetChecks": [
+    {
+      "file": "upstream/plugnmeet-client/src/assets/imgs/main-logo-light.png",
+      "sha256": "9d3493bd304230e0bd6acc7cb5dcfc5578cef41592383b157fd72d70a71fa211"
+    },
+    {
+      "file": "upstream/plugnmeet-client/src/assets/imgs/main-logo-dark.png",
+      "sha256": "9d3493bd304230e0bd6acc7cb5dcfc5578cef41592383b157fd72d70a71fa211"
+    },
+    {
+      "file": "upstream/plugnmeet-client/src/assets/imgs/favicon.ico",
+      "notSha256": ["a55e246a0cc05f60647755a8906fa765240a15417a786a93d1069e087a21b62d"],
+      "minBytes": 2000
+    }
+  ],
+  "rules": [
+    {
+      "type": "allowlist",
+      "name": "品牌 logo PNG 路径仅限统一入口/批准组件引用",
+      "pattern": "main-logo-(light|dark)\\.png",
+      "allowed": [
+        "upstream/plugnmeet-client/src/helpers/logoUrls.ts",
+        "upstream/plugnmeet-client/src/helpers/hooks/useLogo.tsx",
+        "upstream/plugnmeet-client/src/portal/ui.tsx",
+        "upstream/plugnmeet-client/src/portal/components/PortalRail.tsx"
+      ]
+    },
+    {
+      "type": "allowlist",
+      "name": "logoAssetUrl 调用仅限已评审接入口",
+      "pattern": "\\blogoAssetUrl\\s*\\(",
+      "allowed": [
+        "upstream/plugnmeet-client/src/helpers/logoUrls.ts",
+        "upstream/plugnmeet-client/src/helpers/hooks/useLogo.tsx",
+        "upstream/plugnmeet-client/src/portal/ui.tsx",
+        "upstream/plugnmeet-client/src/portal/components/PortalRail.tsx"
+      ]
+    },
+    {
+      "type": "forbid",
+      "name": "禁止硬编码「会」字品牌方块",
+      "pattern": ">\\s*会\\s*</(div|a|span)>"
+    },
+    {
+      "type": "requireInMatch",
+      "name": "根级 HTML 入口必须声明 favicon.ico",
+      "files": "upstream/plugnmeet-client/src/[^/]+\\.html$",
+      "pattern": "<link[^>]*rel=\"icon\"[^>]*favicon\\.ico"
+    }
+  ]
+}

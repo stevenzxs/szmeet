@@ -57,8 +57,8 @@ test:
       priority: ["P1"]
     ui:
       enabled: false
-      description: "前端界面"
-      priority: ["P1", "P2"]
+      description: "前端界面（浏览器功能回归由 test bot 在 UI 回归任务中执行，纯 REST 回归默认跳过）"
+      priority: ["P0", "P1", "P2"]
 
 notification:
   enabled: false

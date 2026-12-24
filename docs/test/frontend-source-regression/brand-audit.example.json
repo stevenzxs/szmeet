@@ -1,0 +1,49 @@
+{
+  "roots": ["src"],
+  "extensions": [".ts", ".tsx", ".js", ".jsx", ".vue", ".html", ".css", ".scss", ".less"],
+  "excludeDirs": ["__tests__", "__mocks__", "__snapshots__"],
+  "assetChecks": [
+    {
+      "file": "src/assets/logo.svg",
+      "sha256": "填写期望的品牌源文件SHA256",
+      "notSha256": ["填写旧版logo文件SHA256"]
+    }
+  ],
+  "rules": [
+    {
+      "type": "allowlist",
+      "name": "品牌 logo 文件路径只允许统一入口模块引用",
+      "pattern": "logo\\.(svg|png)|brand-logo\\.(svg|png)",
+      "allowed": [
+        "src/utils/brandAssets.ts",
+        "src/components/BrandLogo.vue"
+      ]
+    },
+    {
+      "type": "allowlist",
+      "name": "统一入口函数只允许评审过的模块调用",
+      "pattern": "\\bgetBrandLogo\\s*\\(",
+      "allowed": [
+        "src/utils/brandAssets.ts",
+        "src/components/BrandLogo.vue",
+        "src/layouts/BasicLayout.vue"
+      ]
+    },
+    {
+      "type": "forbid",
+      "name": "禁止残留写死品牌名称或首字方块占位",
+      "pattern": ">\\s*(品牌首字|旧品牌名)\\s*</(div|a|span|p)>"
+    },
+    {
+      "type": "forbid",
+      "name": "禁止绕过入口直写旧 CDN 域名 logo 外链",
+      "pattern": "https?://old-cdn\\.example\\.com/[^\"'\\s)]*logo[^\"'\\s)]*"
+    },
+    {
+      "type": "requireInMatch",
+      "name": "根目录 HTML 入口必须声明 favicon 与 apple-touch-icon",
+      "files": "^[^/]+\\.html$",
+      "pattern": "rel=\"(shortcut )?icon\"|rel=\"apple-touch-icon\""
+    }
+  ]
+}
