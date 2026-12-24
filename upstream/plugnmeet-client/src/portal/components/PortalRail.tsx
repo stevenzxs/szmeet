@@ -41,7 +41,7 @@ const PortalRail: React.FC<PortalRailProps> = ({ className }) => {
             <TooltipTrigger asChild>
               <a
                 href="#/home"
-                aria-label="会聚会议首页"
+                aria-label="云会议首页"
                 className="flex h-10 w-10 items-center justify-center rounded-xl"
               >
                 <img
@@ -51,7 +51,7 @@ const PortalRail: React.FC<PortalRailProps> = ({ className }) => {
                 />
               </a>
             </TooltipTrigger>
-            <TooltipContent side="right">会聚会议</TooltipContent>
+            <TooltipContent side="right">云会议</TooltipContent>
           </Tooltip>
         </div>
 
