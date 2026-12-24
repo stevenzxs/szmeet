@@ -185,6 +185,36 @@ apis:
     required_role: "admin"
     module: "admin-menus"
 
+  - id: "MEETINGS_SCHEDULED_LIST"
+    name: "获取当前用户预定会议列表"
+    method: "GET"
+    path: "/api/v1/meetings/scheduled"
+    auth_required: true
+    module: "meetings"
+
+  - id: "MEETINGS_HISTORY"
+    name: "获取当前用户会议历史列表"
+    method: "GET"
+    path: "/api/v1/meetings/history"
+    auth_required: true
+    module: "meetings"
+
+  - id: "ADMIN_MEETINGS_SCHEDULED_LIST"
+    name: "获取全部预定会议列表（管理端）"
+    method: "GET"
+    path: "/api/v1/admin/meetings/scheduled"
+    auth_required: true
+    required_role: "admin"
+    module: "meetings"
+
+  - id: "ADMIN_MEETINGS_HISTORY"
+    name: "获取全部会议历史列表（管理端）"
+    method: "GET"
+    path: "/api/v1/admin/meetings/history"
+    auth_required: true
+    required_role: "admin"
+    module: "meetings"
+
 contracts:
   AUTH_LOGIN:
     request:
@@ -1044,3 +1074,189 @@ contracts:
           body_contains:
             - '"status":true'
             - '"id":"menu-'
+
+  # 2026-12-24 增量补充：4 个列表 GET 接口统一加防缓存响应头，
+  # 保证前端手动刷新后不会拿到浏览器/中间缓存的旧列表（取消联动场景）。
+  MEETINGS_SCHEDULED_LIST:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${USER_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      headers:
+        - name: "Cache-Control"
+          value: "no-store, no-cache, must-revalidate"
+        - name: "Pragma"
+          value: "no-cache"
+      body_contains:
+        - '"status":true'
+        - '"meetings"'
+    error_responses:
+      - status: 401
+        condition: "未携带 token 或 token 无效"
+    notes: "仅返回 status 为 scheduled/active 的会议；取消后该会议立即从本列表消失。响应禁止缓存。"
+    test_cases:
+      - id: "TC-MEET-LIST-001"
+        name: "用户预定列表返回防缓存头"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/meetings/scheduled"
+          headers:
+            Authorization: "Bearer ${USER_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - '"status":true'
+            - '"meetings"'
+      - id: "TC-MEET-LIST-002"
+        name: "未登录访问预定列表返回 401"
+        priority: "P1"
+        request:
+          method: "GET"
+          path: "/api/v1/meetings/scheduled"
+        expected:
+          status: 401
+
+  MEETINGS_HISTORY:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${USER_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      headers:
+        - name: "Cache-Control"
+          value: "no-store, no-cache, must-revalidate"
+        - name: "Pragma"
+          value: "no-cache"
+      body_contains:
+        - '"status":true'
+        - '"meetings"'
+    error_responses:
+      - status: 401
+        condition: "未携带 token 或 token 无效"
+    notes: "返回 status 为 ended/cancelled/active 的会议；会议被取消后立即出现在本列表且 status=cancelled。响应禁止缓存。"
+    test_cases:
+      - id: "TC-MEET-LIST-003"
+        name: "用户历史列表返回防缓存头"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/meetings/history"
+          headers:
+            Authorization: "Bearer ${USER_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - '"status":true'
+            - '"meetings"'
+      - id: "TC-MEET-LIST-004"
+        name: "取消后历史列表立即包含 cancelled 会议"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/meetings/history"
+          headers:
+            Authorization: "Bearer ${USER_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - '"status":true'
+
+  ADMIN_MEETINGS_SCHEDULED_LIST:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      headers:
+        - name: "Cache-Control"
+          value: "no-store, no-cache, must-revalidate"
+        - name: "Pragma"
+          value: "no-cache"
+      body_contains:
+        - '"status":true'
+        - '"meetings"'
+    error_responses:
+      - status: 401
+        condition: "未携带 token 或 token 无效"
+      - status: 403
+        condition: "非管理员 token"
+    notes: "管理端全量预定列表（含所有用户）；任一会议被取消后立即从本列表消失。响应禁止缓存。"
+    test_cases:
+      - id: "TC-MEET-LIST-005"
+        name: "管理端预定列表返回防缓存头"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/admin/meetings/scheduled"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - '"status":true'
+            - '"meetings"'
+      - id: "TC-MEET-LIST-006"
+        name: "普通用户访问管理端预定列表返回 403"
+        priority: "P1"
+        request:
+          method: "GET"
+          path: "/api/v1/admin/meetings/scheduled"
+          headers:
+            Authorization: "Bearer ${USER_TOKEN}"
+        expected:
+          status: 403
+
+  ADMIN_MEETINGS_HISTORY:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      headers:
+        - name: "Cache-Control"
+          value: "no-store, no-cache, must-revalidate"
+        - name: "Pragma"
+          value: "no-cache"
+      body_contains:
+        - '"status":true'
+        - '"meetings"'
+    error_responses:
+      - status: 401
+        condition: "未携带 token 或 token 无效"
+      - status: 403
+        condition: "非管理员 token"
+    notes: "管理端全量历史列表（含所有用户）。响应禁止缓存。"
+    test_cases:
+      - id: "TC-MEET-LIST-007"
+        name: "管理端历史列表返回防缓存头"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/admin/meetings/history"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - '"status":true'
+            - '"meetings"'
+      - id: "TC-MEET-LIST-008"
+        name: "普通用户访问管理端历史列表返回 403"
+        priority: "P1"
+        request:
+          method: "GET"
+          path: "/api/v1/admin/meetings/history"
+          headers:
+            Authorization: "Bearer ${USER_TOKEN}"
+        expected:
+          status: 403

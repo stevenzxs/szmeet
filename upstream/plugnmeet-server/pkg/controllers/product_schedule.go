@@ -87,6 +87,7 @@ func (sc *ProductScheduleController) HandleSchedule(c fiber.Ctx) error {
 }
 
 func (sc *ProductScheduleController) HandleListScheduled(c fiber.Ctx) error {
+	setNoStoreHeaders(c)
 	user := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
 	includeAll := user.Role == dbmodels.RoleAdmin && c.Query("scope") == "all"
 	list, err := sc.ScheduleModel.ListScheduled(c.RequestCtx(), user, includeAll)

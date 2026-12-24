@@ -188,6 +188,7 @@ func (mc *ProductMeetingController) HandleInviteInfo(c fiber.Ctx) error {
 }
 
 func (mc *ProductMeetingController) HandleHistory(c fiber.Ctx) error {
+	setNoStoreHeaders(c)
 	user := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
 	if mc.history == nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "history unavailable"})
