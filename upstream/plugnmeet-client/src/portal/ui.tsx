@@ -46,7 +46,7 @@ export const Brand: React.FC<{ subtitle?: string; className?: string }> = ({
     />
     <div className="flex min-w-0 flex-col gap-0.5">
       <div className="text-lg leading-tight font-bold text-suite-text dark:text-suite-text-dark">
-        会聚会议
+        云会议
       </div>
       {subtitle && (
         <div className="text-xs leading-tight font-medium tracking-wide text-suite-muted dark:text-suite-muted-dark">

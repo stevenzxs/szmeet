@@ -8,7 +8,7 @@ import { cn } from '../../lib/utils';
 import { sendSmtpTest, settingsError, type Encryption, type SmtpSettings, type SmtpUpdate } from '../systemSettings';
 import { SettingsField, SettingsHeading, settingsDanger, settingsMuted } from './SettingsField';
 
-export const DEFAULT_SMTP_FROM_NAME = '会聚会议';
+export const DEFAULT_SMTP_FROM_NAME = '云会议';
 
 const smtpHosts: Record<string, string> = {
   '126.com': 'smtp.126.com',

@@ -53,7 +53,7 @@ const LoginPage: React.FC = () => {
                 登录
               </h2>
               <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
-                登录会聚会议，开始或加入视频会议
+                登录云会议，开始或加入视频会议
               </p>
             </div>
 
