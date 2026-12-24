@@ -1,4 +1,5 @@
 rtc:
+  node_ip: "${LAN_IP}"
   tcp_port: 7881
   udp_port: 7882
   stun_servers:

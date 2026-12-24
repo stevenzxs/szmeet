@@ -248,8 +248,15 @@ if (isMain) {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const read = (p) => readFile(path.join(rootDir, p), 'utf8');
   const targets = [
-    ['deploy/dev/Caddyfile', { site: 'meet.localhost', staticRoot: '/srv/client' }],
-    ['deploy/local/meet-localhost/Caddyfile', { site: 'meet.localhost', proxy: 'static:80' }],
+    [
+      'deploy/dev/Caddyfile',
+      {
+        site: 'lan-meet.whclaw.top',
+        staticRoot: '/srv/client',
+        wsProxy: 'nats:8222',
+        extraSites: [{ site: 'localhost', staticRoot: '/srv/client', wsProxy: 'nats:8222' }],
+      },
+    ],
     [
       'deploy/production/Caddyfile.example',
       {

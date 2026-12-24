@@ -53,8 +53,8 @@ export function validateDevConfig(files) {
     }
   }
 
-  if (sectionValue(plugnmeet, 'livekit_info', 'host') !== 'http://host.docker.internal:80') {
-    errors.push('livekit_info.host must be http://host.docker.internal:80 so the browser uses Caddy :80 and Caddy proxies /rtc/* and /twirp/* to livekit:7880');
+  if (sectionValue(plugnmeet, 'livekit_info', 'host') !== 'https://${DEV_PUBLIC_DOMAIN}') {
+    errors.push('livekit_info.host must be https://${DEV_PUBLIC_DOMAIN} so browsers and LAN phones use the Caddy HTTPS domain (proxied to LiveKit)');
   }
   if (sectionValue(plugnmeet, 'redis_info', 'host') !== 'redis:6379') {
     errors.push('redis_info.host must be redis:6379');
@@ -62,11 +62,17 @@ export function validateDevConfig(files) {
   if (sectionValue(plugnmeet, 'database_info', 'host') !== 'db') {
     errors.push('database_info.host must be db');
   }
+  if (sectionValue(plugnmeet, 'client', 'bbb_join_host') !== 'https://${DEV_PUBLIC_DOMAIN}') {
+    errors.push('client.bbb_join_host must be https://${DEV_PUBLIC_DOMAIN} so invitation links are reachable from LAN devices');
+  }
+  if (!/^\s+node_ip:\s*["']?\$\{LAN_IP\}["']?\s*$/m.test(livekit)) {
+    errors.push('livekit.yaml rtc.node_ip must reference ${LAN_IP} so WebRTC advertises the host LAN IP');
+  }
   if (!sectionList(plugnmeet, 'nats_info', 'nats_urls').includes('nats://nats:4222')) {
     errors.push('nats_info.nats_urls must include nats://nats:4222');
   }
-  if (!sectionList(plugnmeet, 'nats_info', 'nats_ws_urls').includes('http://localhost/ws')) {
-    errors.push('nats_ws_urls must include http://localhost/ws for browser connectivity through the Caddy WebSocket gateway');
+  if (!sectionList(plugnmeet, 'nats_info', 'nats_ws_urls').includes('wss://${DEV_PUBLIC_DOMAIN}/ws')) {
+    errors.push('nats_ws_urls must include wss://${DEV_PUBLIC_DOMAIN}/ws for browser connectivity through the Caddy WebSocket gateway');
   }
   if (sectionValue(plugnmeet, 'livekit_sip_info', 'enabled') !== 'false') {
     errors.push('livekit_sip_info.enabled must be false for the minimal MVP');
@@ -104,10 +110,21 @@ export function validateDevConfig(files) {
   }
   const caddyService = composeServiceBlock(compose, 'caddy');
   const apiService = composeServiceBlock(compose, 'plugnmeet-api');
-  const hasCaddyHostAlias = /^\s+aliases:\s*\n\s+-\s*"host\.docker\.internal"\s*$/m.test(caddyService);
+  const aliasBlock = caddyService.match(/^\s+aliases:\s*\n((?:\s+-\s*[^\n]+\n?)+)/m)?.[1] || '';
+  const hasCaddyHostAlias = aliasBlock.includes('host.docker.internal');
+  const hasCaddyDomainAlias = aliasBlock.includes('DEV_PUBLIC_DOMAIN');
   const apiOverridesHostAlias = /^\s+extra_hosts:\s*\n\s+-\s*"host\.docker\.internal:host-gateway"\s*$/m.test(apiService);
   if (!hasCaddyHostAlias || apiOverridesHostAlias) {
     errors.push('caddy must provide a host.docker.internal network alias for API-side LiveKit joins, and plugnmeet-api must not override it');
+  }
+  if (!hasCaddyDomainAlias) {
+    errors.push('caddy must provide a network alias for ${DEV_PUBLIC_DOMAIN} so containers reach the public HTTPS domain via Caddy');
+  }
+  if (!caddyService.includes('"80:80/tcp"') || !caddyService.includes('"443:443/tcp"') || caddyService.includes('127.0.0.1:80:80')) {
+    errors.push('caddy must publish 80:80 and 443:443 on LAN interfaces (not loopback-only 127.0.0.1:80:80) so LAN phones can connect');
+  }
+  if (!caddyService.includes('./.rendered/certs:/certs:ro')) {
+    errors.push('caddy must mount ./.rendered/certs:/certs:ro to serve the LAN TLS certificate');
   }
   if (/^\s{2}(livekit-sip|livekit-ingress):/m.test(compose)) {
     errors.push('compose must not include sip/ingress services in the minimal MVP');
@@ -123,6 +140,9 @@ export function validateDevConfig(files) {
   }
   if (envExample && !envExample.includes('PNM_API_SECRET=')) {
     errors.push('.env.example must define PNM_API_SECRET placeholder');
+  }
+  if (envExample && (!envExample.includes('DEV_PUBLIC_DOMAIN=') || !envExample.includes('LAN_IP='))) {
+    errors.push('.env.example must define DEV_PUBLIC_DOMAIN and LAN_IP for LAN HTTPS defaults');
   }
   return errors;
 }

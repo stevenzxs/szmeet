@@ -151,8 +151,17 @@ test('validatePortalRootRouting rejects hardcoded secrets in production Caddy ex
   assert.ok(validatePortalRootRouting(withSecret, productionOptions).some((e) => e.includes('secret')));
 });
 
-test('deploy/dev/Caddyfile routes / to Portal without breaking /?access_token= joins', async () => {
-  assert.deepEqual(validatePortalRootRouting(await read('deploy/dev/Caddyfile'), { ...devOptions, site: 'localhost' }), []);
+test('deploy/dev/Caddyfile routes / to Portal on both LAN HTTPS domain and localhost', async () => {
+  const caddy = await read('deploy/dev/Caddyfile');
+  assert.deepEqual(
+    validatePortalRootRouting(caddy, {
+      site: 'lan-meet.whclaw.top',
+      staticRoot: '/srv/client',
+      wsProxy: 'nats:8222',
+      extraSites: [{ site: 'localhost', staticRoot: '/srv/client', wsProxy: 'nats:8222' }],
+    }),
+    [],
+  );
 });
 
 test('deploy/dev gateway exposes browser NATS WS and LiveKit signaling paths', async () => {
@@ -160,18 +169,14 @@ test('deploy/dev gateway exposes browser NATS WS and LiveKit signaling paths', a
   const plugnmeet = await read('deploy/dev/config/plugnmeet.yaml');
   assert.match(caddy, /handle_path \/ws\*[\s\S]*?reverse_proxy nats:8222/, 'Caddy must proxy /ws* to NATS WebSocket and strip the gateway prefix');
   assert.match(caddy, /@livekit path \/rtc \/rtc\/\* \/twirp \/twirp\/\*[\s\S]*?reverse_proxy livekit:7880/, 'Caddy must proxy exact LiveKit signaling roots and subpaths without stripping them');
-  assert.match(plugnmeet, /nats_ws_urls:\s*\n\s*- "http:\/\/localhost\/ws"/, 'rendered dev config must return the Caddy /ws gateway to browsers');
-  assert.match(plugnmeet, /livekit_info:\s*\n\s*host: "http:\/\/host\.docker\.internal:80"/, 'rendered dev config must route browser LiveKit signaling through Caddy :80');
+  assert.match(plugnmeet, /nats_ws_urls:\s*\n\s*- "wss:\/\/\$\{DEV_PUBLIC_DOMAIN\}\/ws"/, 'rendered dev config must return the Caddy WSS /ws gateway to browsers');
+  assert.match(plugnmeet, /livekit_info:\s*\n\s*host: "https:\/\/\$\{DEV_PUBLIC_DOMAIN\}"/, 'rendered dev config must route browser LiveKit signaling through the Caddy HTTPS domain');
   const hostBlock = caddy.match(/^http:\/\/host\.docker\.internal \{\n([\s\S]*?)\n\}/m)?.[1] ?? '';
   assert.match(
     hostBlock,
     /@livekit path \/rtc \/rtc\/\* \/twirp \/twirp\/\*[\s\S]*?handle @livekit[\s\S]*?reverse_proxy livekit:7880/,
     'Caddy must also accept API-side LiveKit joins sent to host.docker.internal:80',
   );
-});
-
-test('deploy/local/meet-localhost/Caddyfile routes / to Portal without breaking /?access_token= joins', async () => {
-  assert.deepEqual(validatePortalRootRouting(await read('deploy/local/meet-localhost/Caddyfile'), localOptions), []);
 });
 
 test('deploy/production/Caddyfile.example provides safe Portal, NATS WS, app, and LiveKit routing', async () => {
