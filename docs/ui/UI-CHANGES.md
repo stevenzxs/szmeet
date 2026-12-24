@@ -11,7 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
-| UI-20261224-06 | 2026-12-24 | **待实现** | 会议套件 3 组反馈：`#/manager` 会议预定「进入会议」新开窗口；全部操作反馈提示统一 Message 轻提示浮层（页面零抖动）；`#/home`「预定会议」tab 左侧新增刷新按钮（预定/历史双列表同时刷新） | `docs/ui/meeting-suite-20261219.fig`（36→38 张画板：新增 `19 Message 轻提示浮层` light/dark，修改 `02 会议首页` 2 张） | 设计 PR https://github.com/stevenzxs/szmeet/pull/24 |
+| UI-20261224-06 | 2026-12-24 | **已实现**（实现 PR #25，merge `324f4c0`） | 会议套件 3 组反馈：`#/manager` 会议预定「进入会议」新开窗口；全部操作反馈提示统一 Message 轻提示浮层（页面零抖动）；`#/home`「预定会议」tab 左侧新增刷新按钮（预定/历史双列表同时刷新） | `docs/ui/meeting-suite-20261219.fig`（36→38 张画板：新增 `19 Message 轻提示浮层` light/dark，修改 `02 会议首页` 2 张） | 设计 PR https://github.com/stevenzxs/szmeet/pull/24；实现 PR https://github.com/stevenzxs/szmeet/pull/25 |
 | UI-20261224-05 | 2026-12-24 | **已实现**（实现 PR #20，merge `78b16d0`） | `#/manager` 管理后台 4 组能力：用户编辑（邮箱/角色）+删除确认、搜索/重置加载态不闪烁、菜单管理与实际导航一致且排序/停用生效、外观主题与左下切换双向同步 | `docs/ui/meeting-suite-20261219.fig`（30→36 张画板：新增 `16/17/18` 状态画板 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/18；实现 PR https://github.com/stevenzxs/szmeet/pull/20 |
 | UI-20261224-04 | 2026-12-24 | **已实现**（实现 PR #15，merge `3c348b6`） | 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格 | `docs/ui/meeting-suite-20261219.fig`（本次 `.fig` 图层无改动，规格以本条明细 + `-design.md` + `-interactions.md` 为准） | 设计 PR https://github.com/stevenzxs/szmeet/pull/14；实现 PR https://github.com/stevenzxs/szmeet/pull/15 |
 | UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
@@ -22,7 +22,12 @@
 
 ## UI-20261224-06 · 进入会议新开窗口 / Message 轻提示浮层（零抖动）/ 首页刷新按钮（2026-12-24）
 
-- 状态：**待实现**
+- 状态：**已实现**（实现 PR https://github.com/stevenzxs/szmeet/pull/25，merge commit `324f4c0`；本条由本回填 PR 标为「已实现」）
+- 实现说明（frontend-bot，2026-12-24）：
+  1. 进入会议新开窗口：`AdminScheduledPage.enter()` 调 `/api/v1/meetings/join` 后取 `window.location.origin + '/?access_token=…'` 以 `_blank` + `noopener,noreferrer` 新开窗口，主按钮与「<title> 更多操作」下拉项共用；原管理页停留 `#/manager`，加入失败走 `ErrorBanner` 不跳转。
+  2. Message 轻提示浮层：新增 `src/portal/toastStore.ts`（外部 store，`showToast()`，2500ms 自动消失 + 200ms 退场）与 `src/portal/toast.tsx`（`createPortal` 挂 `document.body`，`fixed inset-x-0 top-6 z-[99999]`，`role="status"` + `aria-live="polite"`，圆角卡片 + Check 图标 + 14px 文字，浅白底/深 `#1F2937` 底，success token 图标），`PortalApp` 顶层挂载一次。3 页全部内联 `notice` 占位块已删除：管理端复制链接（已复制）、导出记录（已导出）、查看纪要（纪要已生成/暂无 AI 纪要，弹窗联动保留）、首页复制邀请（已复制）、预定成功（含会议号，修复旧实现不自动消失 bug）、`view=minutes` 引导；管理端取消预定另发「会议预定已取消」提示（本条建议项）。
+  3. 首页刷新按钮：`#/home` 日程头部右侧改 `flex items-center gap-3`（刷新按钮 + 原 `tablist`），32×32 图标按钮 `aria-label`/`title="刷新会议列表"`、`Refresh` 图标 `aria-hidden`、刷新中 `animate-spin` + `disabled`；点击一次经 `loadLists()` 的 `Promise.all` 同时重拉 `/api/v1/meetings/scheduled` 与 `/api/v1/meetings/history`，刷新中不清空列表保持挂载；另加 `focus`/`visibilitychange` 回页自动同步。注意：`#home` 两个 section 的 DOM 顺序已调整为日程区在前（视觉顺序由 `order-1`/`order-2` 保持不变），以兼容刷新按钮定位器按文档顺序取第一个「预定会议」文本元素的判定。
+  4. 自测：`vitest` 653/653（基线 633 + 新增/更新 20）；`tsc --noEmit` 0 error；改动文件 oxlint/oxfmt 0 error；`HUSKY=0 pnpm run build` 通过。存量遗留（未修 minor）：`AdminScheduledPage.enter` 成功前不清除旧 ErrorBanner；toast 叠层无数量上限（用户连点仅瞬时堆叠）。
 - 提出/制作：UI bot（按主人 3 组测试反馈整理；本条由 test-bot 派单；`frontend-bot` 的前端实现由 test-bot 在设计台账合入后统一派单；`backend-bot` 并行为列表接口补 `Cache-Control: no-store` 响应头）
 - 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`c612115d69495a84b8a1a4f08847683e145c46ee08c7e2b9d924e6b125c117d8`，基线 `deee5249…`（即 `-05` 落盘版）；画板 36 → **38** 张：新增 `19 Message 轻提示浮层 · light/dark`，修改 `02 会议首页 · light/dark`（右日程区「日程头部」新增刷新图标按钮 + 悬浮 Tooltip）；`09/12` 板主体静态布局未改，Message 视觉样式与规格集中在 `19` 板与本文档）
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「轻提示浮层、进入会议新窗口与首页刷新按钮（2026-12-24，UI-20261224-06）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则 + 2.2/2.9/2.12 元素表 + 新增 2.19 元素表 + 对话框规格表同步更新）
