@@ -1,0 +1,39 @@
+[
+  {
+    "ts": 1798087280675,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/supportedLangs",
+    "status": 200,
+    "decodeError": "r.arrayBuffer is not a function"
+  },
+  {
+    "ts": 1798087280685,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/supportedLangs",
+    "status": 200,
+    "decodeError": "r.arrayBuffer is not a function"
+  },
+  {
+    "ts": 1798087282033,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/configure",
+    "status": 200,
+    "reqBody": {
+      "isEnabled": true,
+      "allowedSpokenLangs": [
+        "zh"
+      ],
+      "allowedSpeechUsersCount": 1,
+      "defaultSubtitleLang": "zh-CN",
+      "isEnabledTranslation": false
+    },
+    "decodeError": "r.arrayBuffer is not a function"
+  },
+  {
+    "ts": 1798087359120,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/end",
+    "status": 200,
+    "decodeError": "r.arrayBuffer is not a function"
+  }
+]

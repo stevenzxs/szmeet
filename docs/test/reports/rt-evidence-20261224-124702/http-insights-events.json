@@ -1,0 +1,37 @@
+[
+  {
+    "ts": 1798087635852,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/supportedLangs",
+    "status": 200
+  },
+  {
+    "ts": 1798087635859,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/supportedLangs",
+    "status": 200,
+    "resBody": {
+      "status": false,
+      "msg": "failed to get provider account for service 'translation': service 'translation' is not defined in config"
+    }
+  },
+  {
+    "ts": 1798087636867,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/configure",
+    "status": 200,
+    "reqBody": {
+      "isEnabled": true,
+      "allowedSpokenLangs": [
+        "zh"
+      ],
+      "allowedSpeechUsersCount": 1,
+      "defaultSubtitleLang": "zh-CN",
+      "isEnabledTranslation": false
+    },
+    "resBody": {
+      "status": true,
+      "msg": "success"
+    }
+  }
+]

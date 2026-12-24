@@ -1,0 +1,19 @@
+[setup] 注册本地测试账号（官方 UI 入口）并创建快速会议: rtt_my12njku
+[setup] 已进入房间 roomId=998751593
+
+== 阶段 1: TC-RTT-001 转录接口契约与鉴权保护 ==
+
+[PASS] TC-RTT-001 转录接口鉴权保护与百炼支持语言接口契约 — 转录接口鉴权与语言列表契约正常
+  ✓ 4 个转录接口无 token 均拒绝访问（HTTP 401） — [{"endpoint":"configure","http":401},{"endpoint":"end","http":401},{"endpoint":"userSession","http":401},{"endpoint":"userStatus","http":401}]
+  ✓ 带房间 token 调 supportedLangs(TRANSCRIPTION) 返回 200 且 status=true、语言非空并包含 zh — HTTP 200, status=true, 语言数=2, codes=zh/zh-CN,en/en-US
+[audio] 开启转写前麦克风 RTP 实测: {"peers":1,"windowSec":4,"packetsPerSec":44,"bytesPerSec":10209}
+
+== 阶段 2: TC-RTT-002 纯 UI 房间级启用转写后是否直接出字幕 ==
+[E2E 异常中断] Error: dropdown option not found: #default-subtitle-lang matching /中文/i
+    at chooseDropdownOption (file:///D:/code/plugNmeet/docs/test/verify-realtime-transcription.mjs:188:23)
+    at async main (file:///D:/code/plugNmeet/docs/test/verify-realtime-transcription.mjs:546:25)
+
+==================== RTT 汇总 ====================
+PASS  TC-RTT-001  转录接口鉴权保护与百炼支持语言接口契约  —  转录接口鉴权与语言列表契约正常
+证据目录: D:\code\plugNmeet\docs\test\reports\rt-evidence-20261224-1238
+[INCOMPLETE] 存在未完成的用例或流程异常中断: fatalError=dropdown option not found: #default-subtitle-lang matching /中文/i, evaluated=TC-RTT-001

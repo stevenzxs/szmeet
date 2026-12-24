@@ -1,0 +1,13 @@
+[setup] 注册本地测试账号（官方 UI 入口）并创建快速会议: rtt_my12vdfu
+[E2E 异常中断] locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('#main-footer [data-toolbar-key="minutes"]') to be visible[22m
+
+    at main (D:\code\plugNmeet\docs\test\verify-realtime-transcription.mjs:507:69)
+
+==================== RTT 汇总 ====================
+证据目录: D:\code\plugNmeet\docs\test\reports\rt-evidence-20261224-124457
+[INCOMPLETE] 存在未完成的用例或流程异常中断: fatalError=locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('#main-footer [data-toolbar-key="minutes"]') to be visible[22m
+, evaluated=

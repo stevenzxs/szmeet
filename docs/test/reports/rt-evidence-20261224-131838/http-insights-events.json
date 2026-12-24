@@ -1,0 +1,93 @@
+[
+  {
+    "ts": 1798089532247,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/supportedLangs",
+    "status": 200
+  },
+  {
+    "ts": 1798089532252,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/supportedLangs",
+    "status": 200,
+    "resBody": {
+      "status": false,
+      "msg": "failed to get provider account for service 'translation': service 'translation' is not defined in config"
+    }
+  },
+  {
+    "ts": 1798089535478,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/configure",
+    "status": 200,
+    "reqBody": {
+      "isEnabled": true,
+      "allowedSpokenLangs": [
+        "zh"
+      ],
+      "allowedSpeechUsersCount": 1,
+      "defaultSubtitleLang": "zh-CN",
+      "isEnabledTranslation": false
+    },
+    "resBody": {
+      "status": true,
+      "msg": "success"
+    }
+  },
+  {
+    "ts": 1798089535771,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/userStatus",
+    "status": 200,
+    "resBody": {
+      "isActive": false,
+      "msg": ""
+    }
+  },
+  {
+    "ts": 1798089535777,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/userSession",
+    "status": 200,
+    "reqBody": {
+      "action": 1,
+      "spokenLang": "zh"
+    },
+    "resBody": {
+      "status": true,
+      "msg": "success"
+    }
+  },
+  {
+    "ts": 1798089543741,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/userStatus",
+    "status": 200,
+    "resBody": {
+      "isActive": true,
+      "spokenLang": "zh",
+      "msg": ""
+    }
+  },
+  {
+    "ts": 1798089552796,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/userStatus",
+    "status": 200,
+    "resBody": {
+      "isActive": true,
+      "spokenLang": "zh",
+      "msg": ""
+    }
+  },
+  {
+    "ts": 1798089555649,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/end",
+    "status": 200,
+    "resBody": {
+      "status": true,
+      "msg": "success"
+    }
+  }
+]

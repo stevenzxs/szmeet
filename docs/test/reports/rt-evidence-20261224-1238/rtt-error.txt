@@ -1,0 +1,3 @@
+Error: dropdown option not found: #default-subtitle-lang matching /中文/i
+    at chooseDropdownOption (file:///D:/code/plugNmeet/docs/test/verify-realtime-transcription.mjs:188:23)
+    at async main (file:///D:/code/plugNmeet/docs/test/verify-realtime-transcription.mjs:546:25)

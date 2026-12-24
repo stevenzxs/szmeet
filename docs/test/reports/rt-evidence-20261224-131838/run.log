@@ -1,0 +1,72 @@
+[setup] 注册本地测试账号（官方 UI 入口）并创建快速会议: rtt_my142pfu
+[setup] 已进入房间 roomId=730815446
+
+== 阶段 1: TC-RTT-001 转录接口契约与鉴权保护 ==
+
+[PASS] TC-RTT-001 转录接口鉴权保护与百炼支持语言接口契约 — 转录接口鉴权与语言列表契约正常
+  ✓ 4 个转录接口无 token 均拒绝访问（HTTP 401） — [{"endpoint":"configure","http":401},{"endpoint":"end","http":401},{"endpoint":"userSession","http":401},{"endpoint":"userStatus","http":401}]
+  ✓ 带房间 token 调 supportedLangs(TRANSCRIPTION) 返回 200 且 status=true、语言非空并包含 zh — HTTP 200, status=true, 语言数=2, codes=zh/zh-CN,en/en-US
+[audio] 开启转写前麦克风 RTP 实测: {"peers":1,"windowSec":4,"packetsPerSec":48.5,"bytesPerSec":11589}
+
+== 阶段 2: TC-RTT-002 纯 UI 房间级启用转写后是否直接出字幕 ==
+[ui] 管理弹窗选择: 口语=中文, 用户=rtt_my142pfu, 默认字幕语言下拉项=["选择一种语言","中文"], 实际选中=中文
+
+[PASS] TC-RTT-002 纯 UI 房间级「启用服务」后说话页面直接出现字幕 — 房间级启用后字幕直接显示: rtt_my142pfu今天。
+  ✓ UI 点击「启用服务」触发 configure 且成功 — configure HTTP 200
+  ✓ 启用后说话期间麦克风 RTP 正常发送（>15 包/秒） — {"peers":1,"windowSec":4,"packetsPerSec":32.2,"bytesPerSec":6678}
+  ✓ 启用房间转写后 25s 内页面底部实时字幕 .sub-title 出现非空文字 — subTitleInDom=true, text="rtt_my142pfu今天。"
+
+[PASS] TC-RTT-007 默认字幕语言下拉选项可用且与字幕语言过滤匹配（百炼语言元数据契约） — 默认字幕语言下拉有 1 个真实可选语言（中文），configure 默认字幕语言=zh-CN（不依赖 TRANSLATION 接口；TRANSLATION 接口本次 status=false 另记）
+  ✓ 「默认字幕语言」下拉包含至少 1 个真实语言选项（非占位项） — 可见选项=["选择一种语言","中文"]
+  ✓ configure 报文 defaultSubtitleLang 非空 — defaultSubtitleLang=zh-CN
+  ✓ （信息项，不计入通过）后端 supportedLangs(TRANSLATION) 原始返回记录 — TRANSLATION languages count=0, HTTP=200, status=false, msg="failed to get provider account for service 'translation': service 'translation' is not defined in config"
+
+== 阶段 3: 纯 UI 启动个人转写会话（TC-RTT-003 / TC-RTT-004）==
+[ui] 个人转写设置打开路径: desktop footer translationIcon
+[ui] 个人弹窗「字幕语言」当前显示="中文", 下拉选项=["选择一种语言","中文"]
+[userSession] 模式=ui-auto（UI 点击启用服务后产品自动发起个人 userSession START）, usOk=true, http=200
+
+[PASS] TC-RTT-003 个人转写会话启动（UI 自动或手动）后 ASR 文本经 NATS 到达浏览器 — 个人会话启动并出字正常（ui-auto（UI 点击启用服务后产品自动发起个人 userSession START））：实时字幕收到非空中文文本（如「今天」），lang=zh-CN
+  ✓ 个人转写会话启动成功（产品 UI 自动启动或手动 UI 启动，isActive=true / userSession status=true） — mode=ui-auto（UI 点击启用服务后产品自动发起个人 userSession START）, HTTP=200, req={"action":1,"spokenLang":"zh"}, res={"status":true,"msg":"success"}, serverIsActive=true
+  ✓ 合成中文语音 RTP 发送正常（>15 包/秒） — {"peers":1,"windowSec":4,"packetsPerSec":44,"bytesPerSec":10229}
+  ✓ 浏览器收到非空转写结果（NATS WebSocket 帧或实时字幕） — WS非空事件=34, 字幕文本="rtt_my142pfu今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今。", 样本=[{"text":"今天","lang":"zh-CN","isPartial":true,"fromUserName":"rtt_my142pfu"},{"text":"今天。","lang":"zh-CN","isPartial":true,"fromUserName":"rtt_my142pfu"}]
+  ✓ 个人弹窗「字幕语言」下拉框显示非空可读语言（不再空白） — buttonText="中文", options=["选择一种语言","中文"]
+
+[PASS] TC-RTT-004 默认页面状态下实时字幕覆盖层 .sub-title 正常显示文字 — 默认页面状态实时字幕直接显示: 「rtt_my142pfu今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大」（字幕历史默认未弹出=true）
+  ✓ .sub-title 实时字幕元素挂载到 DOM 且可见 — subTitleInDom=true, subTitleVisible=true
+  ✓ .sub-title 文本非空 — text="rtt_my142pfu今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大"
+  ✓ 字幕历史弹层与个人设置弹窗均未遮挡默认画面 — historyVisible=false, personalModalVisible=false, wsNonEmpty=50
+
+== 阶段 4: TC-RTT-005 字幕历史弹层与实时字幕条共存显示验证 ==
+
+[PASS] TC-RTT-005 字幕历史弹层手动打开/关闭时实时字幕覆盖层始终保持挂载并显示 — 字幕历史弹层打开时底部实时字幕仍保持挂载可见且不重叠（打开时文本「rtt_my142pfu今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时」），关闭后依然显示「rtt_my142pfu今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时」
+  ✓ 点击图标后字幕历史弹层正常打开 — historyVisible=true
+  ✓ 历史弹层打开时 .sub-title 仍在 DOM 中且可见非空（不再卸载） — inDom=true, visible=true, text="rtt_my142pfu今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是"
+  ✓ 历史弹层与实时字幕框几何位置不重叠 — overlapArea=0, rects={"historyRect":{"x":44,"y":338,"w":330,"h":342},"subTitleRect":{"x":104,"y":285,"w":806,"h":41},"overlapArea":0}
+  ✓ 关闭弹层后 .sub-title 依然可见非空 — historyVisible=false, text="rtt_my142pfu今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转。"
+
+== 阶段 4.5: TC-RTT-008 个人会话运行中状态一致与手动停止闭环 ==
+
+[FAIL] TC-RTT-008 个人会话运行中弹窗状态一致、可停止个人转写且不被自动拉起 — 运行中的个人会话在弹窗中状态/停止控制不符合预期：进入时 isActive=true，弹窗开关={"ariaChecked":"false","disabled":true}（开关显示活动=false），可见非关闭按钮=[{"text":"","disabled":true},{"text":"中文","disabled":false},{"text":"","disabled":false}]，stopClicked=false, stopHttpOk=false, isActiveAfter=null
+  ✗ 运行中打开弹窗，UI 正确反映个人会话活动状态（开关 ON 或提供停止按钮） — switch={"ariaChecked":"false","disabled":true}, buttons=[{"text":"","disabled":true},{"text":"中文","disabled":false},{"text":"","disabled":false}]
+  ✗ 用户可通过 UI 点击停止个人会话，userSession STOP 返回 HTTP 200 且 status=true — stopClicked=false, httpOk=false, action=STOP:false, msg=
+  ✗ 停止后服务端 isActive 变为 false 且显式停止不被自动拉起 — isActiveAfter=null, 停止后新 userSession 请求数=0
+
+== 阶段 5: TC-RTT-006 停止实时转写闭环与清理 ==
+[cleanup] endRoom roomId=730815446 ok=true
+
+[PASS] TC-RTT-006 纯 UI 停止房间实时转写闭环与测试房间清理 — 房间转写停止成功，UI 状态复位为「转写未开启」，实时字幕组件卸载，测试房间已清理
+  ✓ /transcription/end HTTP 200 且 protobuf status=true — HTTP 200, msg=success
+  ✓ 纪要面板恢复「转写未开启」且字幕覆盖层卸载 — speechServiceMounted=false, subTitleInDom=false
+  ✓ 测试房间 endRoom 清理成功 — roomId=730815446
+
+==================== RTT 汇总 ====================
+PASS  TC-RTT-001  转录接口鉴权保护与百炼支持语言接口契约  —  转录接口鉴权与语言列表契约正常
+PASS  TC-RTT-002  纯 UI 房间级「启用服务」后说话页面直接出现字幕  —  房间级启用后字幕直接显示: rtt_my142pfu今天。
+PASS  TC-RTT-007  默认字幕语言下拉选项可用且与字幕语言过滤匹配（百炼语言元数据契约）  —  默认字幕语言下拉有 1 个真实可选语言（中文），configure 默认字幕语言=zh-CN（不依赖 TRANSLATION 接口；TRANSLATION 接口本次 status=false 另记）
+PASS  TC-RTT-003  个人转写会话启动（UI 自动或手动）后 ASR 文本经 NATS 到达浏览器  —  个人会话启动并出字正常（ui-auto（UI 点击启用服务后产品自动发起个人 userSession START））：实时字幕收到非空中文文本（如「今天」），lang=zh-CN
+PASS  TC-RTT-004  默认页面状态下实时字幕覆盖层 .sub-title 正常显示文字  —  默认页面状态实时字幕直接显示: 「rtt_my142pfu今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大」（字幕历史默认未弹出=true）
+PASS  TC-RTT-005  字幕历史弹层手动打开/关闭时实时字幕覆盖层始终保持挂载并显示  —  字幕历史弹层打开时底部实时字幕仍保持挂载可见且不重叠（打开时文本「rtt_my142pfu今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时」），关闭后依然显示「rtt_my142pfu今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时」
+FAIL  TC-RTT-008  个人会话运行中弹窗状态一致、可停止个人转写且不被自动拉起  —  运行中的个人会话在弹窗中状态/停止控制不符合预期：进入时 isActive=true，弹窗开关={"ariaChecked":"false","disabled":true}（开关显示活动=false），可见非关闭按钮=[{"text":"","disabled":true},{"text":"中文","disabled":false},{"text":"","disabled":false}]，stopClicked=false, stopHttpOk=false, isActiveAfter=null
+PASS  TC-RTT-006  纯 UI 停止房间实时转写闭环与测试房间清理  —  房间转写停止成功，UI 状态复位为「转写未开启」，实时字幕组件卸载，测试房间已清理
+证据目录: D:\code\plugNmeet\docs\test\reports\rt-evidence-20261224-131838

@@ -1,0 +1,308 @@
+{
+  "generatedAt": "2026-12-24T04:42:42.730Z",
+  "environment": {
+    "apiUrl": "http://localhost:18080",
+    "env": "local deploy/dev"
+  },
+  "onlyCase": null,
+  "total": 7,
+  "passed": 1,
+  "failed": 6,
+  "cases": [
+    {
+      "id": "TC-RTT-001",
+      "name": "转录接口鉴权保护与百炼支持语言接口契约",
+      "pass": true,
+      "summary": "转录接口鉴权与语言列表契约正常",
+      "checks": [
+        {
+          "name": "4 个转录接口无 token 均拒绝访问（HTTP 401）",
+          "pass": true,
+          "detail": "[{\"endpoint\":\"configure\",\"http\":401},{\"endpoint\":\"end\",\"http\":401},{\"endpoint\":\"userSession\",\"http\":401},{\"endpoint\":\"userStatus\",\"http\":401}]"
+        },
+        {
+          "name": "带房间 token 调 supportedLangs(TRANSCRIPTION) 返回 200 且 status=true、语言非空并包含 zh",
+          "pass": true,
+          "detail": "HTTP 200, status=true, 语言数=2, codes=zh/zh-CN,en/en-US"
+        }
+      ],
+      "diagnostics": {
+        "unauth": [
+          {
+            "endpoint": "configure",
+            "http": 401
+          },
+          {
+            "endpoint": "end",
+            "http": 401
+          },
+          {
+            "endpoint": "userSession",
+            "http": 401
+          },
+          {
+            "endpoint": "userStatus",
+            "http": 401
+          }
+        ],
+        "langCount": 2,
+        "langSample": [
+          {
+            "code": "zh",
+            "locale": "zh-CN",
+            "name": "中文"
+          },
+          {
+            "code": "en",
+            "locale": "en-US",
+            "name": "English"
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-RTT-002",
+      "name": "纯 UI 房间级「启用服务」后说话页面直接出现字幕",
+      "pass": false,
+      "summary": "仅开启房间转写后页面无实时字幕：userSession 调用 0 次，个人转写 isActive=false，字幕历史弹层自动打开=true（其内文字条数=0），.sub-title 在 DOM 中=false",
+      "checks": [
+        {
+          "name": "UI 点击「启用服务」触发 configure 且成功",
+          "pass": true,
+          "detail": "configure HTTP 200"
+        },
+        {
+          "name": "启用后说话期间麦克风 RTP 正常发送（>15 包/秒）",
+          "pass": true,
+          "detail": "{\"peers\":1,\"windowSec\":4,\"packetsPerSec\":44.5,\"bytesPerSec\":10313}"
+        },
+        {
+          "name": "启用房间转写后 25s 内页面底部实时字幕 .sub-title 出现非空文字",
+          "pass": false,
+          "detail": "subTitleInDom=false, text=\"\""
+        }
+      ],
+      "diagnostics": {
+        "configureHttp": 200,
+        "configureReq": {
+          "isEnabled": true,
+          "allowedSpokenLangs": [
+            "zh"
+          ],
+          "allowedSpeechUsersCount": 1,
+          "defaultSubtitleLang": "zh-CN",
+          "isEnabledTranslation": false
+        },
+        "userSessionCallsDelta": 0,
+        "userStatus": {
+          "http": 200,
+          "isActive": false,
+          "spokenLang": "",
+          "serviceType": 1,
+          "msg": ""
+        },
+        "snapshot": {
+          "subTitleInDom": false,
+          "subTitleVisible": false,
+          "subTitleText": "",
+          "wrapperInDom": false,
+          "historyVisible": true,
+          "historyText": "字幕历史",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 实时转写中 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 0,
+          "wsNonEmptyCount": 0,
+          "wsSamples": [],
+          "speechServiceMounted": true
+        },
+        "audioRtp": {
+          "peers": 1,
+          "windowSec": 4,
+          "packetsPerSec": 44.5,
+          "bytesPerSec": 10313
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-007",
+      "name": "默认字幕语言下拉选项可用且与字幕语言过滤匹配（百炼语言元数据契约）",
+      "pass": false,
+      "summary": "「默认字幕语言」下拉框无任何可选语言（仅有 [\"选择一种语言\"]），仅靠前端代码按口语 locale 硬编码回退为 zh-CN；后端 supportedLangs(TRANSLATION) 返回语言数=0",
+      "checks": [
+        {
+          "name": "「默认字幕语言」下拉包含至少 1 个真实语言选项（非占位项）",
+          "pass": false,
+          "detail": "可见选项=[\"选择一种语言\"]"
+        },
+        {
+          "name": "supportedLangs(TRANSLATION) 提供可用于字幕语言映射的语言",
+          "pass": false,
+          "detail": "TRANSLATION languages count=0, HTTP=200, status=false"
+        },
+        {
+          "name": "configure 报文 defaultSubtitleLang 非空（产品代码兜底值）",
+          "pass": true,
+          "detail": "defaultSubtitleLang=zh-CN"
+        }
+      ],
+      "diagnostics": {
+        "defaultSubtitleDropdownOptions": [
+          "选择一种语言"
+        ],
+        "effectiveDefaultLang": "zh-CN",
+        "translationLangCount": 0,
+        "adminSnapshot": {
+          "subTitleInDom": false,
+          "subTitleVisible": false,
+          "subTitleText": "",
+          "wrapperInDom": false,
+          "historyVisible": true,
+          "historyText": "字幕历史",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 实时转写中 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 0,
+          "wsNonEmptyCount": 0,
+          "wsSamples": [],
+          "speechServiceMounted": true
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-003",
+      "name": "纯 UI 启动个人转写会话后 ASR 文本经 NATS 到达浏览器",
+      "pass": false,
+      "summary": "纯 UI 个人会话启动流程异常中断: locator.waitFor: Timeout 15000ms exceeded.",
+      "checks": [
+        {
+          "name": "个人会话启动并完成数据接收",
+          "pass": false,
+          "detail": "locator.waitFor: Timeout 15000ms exceeded."
+        }
+      ],
+      "diagnostics": {
+        "error": "locator.waitFor: Timeout 15000ms exceeded."
+      }
+    },
+    {
+      "id": "TC-RTT-004",
+      "name": "默认页面状态下实时字幕覆盖层 .sub-title 正常显示文字",
+      "pass": false,
+      "summary": "因个人会话未成功启动，实时字幕覆盖层无法出字（locator.waitFor: Timeout 15000ms exceeded.）",
+      "checks": [
+        {
+          "name": ".sub-title 可见且非空",
+          "pass": false,
+          "detail": "locator.waitFor: Timeout 15000ms exceeded."
+        }
+      ],
+      "diagnostics": {
+        "error": "locator.waitFor: Timeout 15000ms exceeded."
+      }
+    },
+    {
+      "id": "TC-RTT-005",
+      "name": "关闭字幕历史弹层后实时字幕覆盖层恢复显示文字",
+      "pass": false,
+      "summary": "关闭弹层验证异常: locator.click: Timeout 30000ms exceeded.",
+      "checks": [
+        {
+          "name": ".sub-title 可见且非空",
+          "pass": false,
+          "detail": "locator.click: Timeout 30000ms exceeded."
+        }
+      ],
+      "diagnostics": {
+        "error": "locator.click: Timeout 30000ms exceeded."
+      }
+    },
+    {
+      "id": "TC-RTT-006",
+      "name": "纯 UI 停止房间实时转写闭环与测试房间清理",
+      "pass": false,
+      "summary": "停止闭环未完全符合预期（end HTTP=200, res=null, speechServiceMounted=false, roomEnded=true）",
+      "checks": [
+        {
+          "name": "/transcription/end HTTP 200 且 protobuf status=true",
+          "pass": false,
+          "detail": "HTTP 200, msg="
+        },
+        {
+          "name": "纪要面板恢复「转写未开启」且字幕覆盖层卸载",
+          "pass": true,
+          "detail": "speechServiceMounted=false, subTitleInDom=false"
+        },
+        {
+          "name": "测试房间 endRoom 清理成功",
+          "pass": true,
+          "detail": "roomId=258353099"
+        }
+      ],
+      "diagnostics": {
+        "endHttp": 200,
+        "endRes": null,
+        "snapshot": {
+          "subTitleInDom": false,
+          "subTitleVisible": false,
+          "subTitleText": "",
+          "wrapperInDom": false,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 导出 会议概览 开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。 转写未开启 AI 纪要未开启 启用会议摘要 启动服务 AI 洞察观点、总结纪要及待办",
+          "wsEventCountTotal": 0,
+          "wsNonEmptyCount": 0,
+          "wsSamples": [],
+          "speechServiceMounted": false
+        },
+        "roomEnded": true
+      }
+    }
+  ],
+  "roomId": "258353099",
+  "fatalError": null,
+  "httpEvents": [
+    {
+      "ts": 1798087280675,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/supportedLangs",
+      "status": 200,
+      "decodeError": "r.arrayBuffer is not a function"
+    },
+    {
+      "ts": 1798087280685,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/supportedLangs",
+      "status": 200,
+      "decodeError": "r.arrayBuffer is not a function"
+    },
+    {
+      "ts": 1798087282033,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/transcription/configure",
+      "status": 200,
+      "reqBody": {
+        "isEnabled": true,
+        "allowedSpokenLangs": [
+          "zh"
+        ],
+        "allowedSpeechUsersCount": 1,
+        "defaultSubtitleLang": "zh-CN",
+        "isEnabledTranslation": false
+      },
+      "decodeError": "r.arrayBuffer is not a function"
+    },
+    {
+      "ts": 1798087359120,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/transcription/end",
+      "status": 200,
+      "decodeError": "r.arrayBuffer is not a function"
+    }
+  ],
+  "consoleErrors": [
+    "Failed to enable GTCRN noise suppression OverconstrainedError: Cannot satisfy constraints"
+  ]
+}

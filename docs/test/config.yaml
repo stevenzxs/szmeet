@@ -8,7 +8,7 @@ project:
 
 environment:
   compose_file: "deploy/dev/compose.yaml"
-  health_check_url: "http://localhost:8080/healthCheck"
+  health_check_url: "http://localhost:18080/healthCheck"
   startup_timeout: 120
   health_check_interval: 5
   cleanup: false
@@ -59,6 +59,10 @@ test:
       enabled: false
       description: "前端界面（浏览器功能回归由 test bot 在 UI 回归任务中执行，纯 REST 回归默认跳过）"
       priority: ["P0", "P1", "P2"]
+    rtt:
+      enabled: false
+      description: "实时转写系统集成（由 test bot 通过 docs/test/verify-realtime-transcription.mjs 真实浏览器端到端执行，纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
 
 notification:
   enabled: false
