@@ -197,14 +197,10 @@ describe('functional icon boundary (not brand logo)', () => {
     expect(quickBlock).toContain('icon: Hash');
   });
 
-  it('PortalRail menu items keep functional Tabler icons', () => {
+  it('PortalRail keeps icon-only theme toggle and logout without text labels (UI-20261224-03)', () => {
     const rail = readFileSync(path.join(SRC_DIR, 'portal', 'components', 'PortalRail.tsx'), 'utf8');
-    const block = rail.slice(
-      rail.indexOf('const RAIL_ITEMS'),
-      rail.indexOf('function resolveActiveItem'),
-    );
-    expect(block).toContain('icon: Video');
-    expect(block).toContain('icon: History');
-    expect(block).toContain('icon: FileText');
+    expect(rail).toContain('<ThemeToggle iconOnly');
+    expect(rail).toContain('aria-label="退出登录"');
+    expect(rail).not.toContain('<span>登出</span>');
   });
 });

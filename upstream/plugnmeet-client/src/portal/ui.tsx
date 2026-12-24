@@ -7,7 +7,10 @@ import { cn } from '../lib/utils';
 import { logoAssetUrl } from '../helpers/logoUrls';
 import { usePortalTheme } from './theme';
 
-export const ThemeToggle: React.FC<{ className?: string }> = ({ className }) => {
+export const ThemeToggle: React.FC<{ className?: string; iconOnly?: boolean }> = ({
+  className,
+  iconOnly = false,
+}) => {
   const [theme, setTheme] = usePortalTheme();
   const dark = theme === 'dark';
   return (
@@ -16,7 +19,8 @@ export const ThemeToggle: React.FC<{ className?: string }> = ({ className }) => 
       aria-label={dark ? '切换为浅色主题' : '切换为深色主题'}
       onClick={() => setTheme(dark ? 'light' : 'dark')}
       className={cn(
-        'inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs whitespace-nowrap text-suite-muted transition-colors hover:bg-suite-subtle hover:text-suite-text dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark',
+        'inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-xs whitespace-nowrap text-suite-muted transition-colors hover:bg-suite-subtle hover:text-suite-text dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark',
+        iconOnly ? 'w-10 px-0' : 'gap-1.5 px-3',
         className,
       )}
     >
@@ -25,7 +29,7 @@ export const ThemeToggle: React.FC<{ className?: string }> = ({ className }) => 
       ) : (
         <Moon width={16} height={16} aria-hidden="true" />
       )}
-      <span>{dark ? '浅色' : '深色'}</span>
+      {!iconOnly && <span>{dark ? '浅色' : '深色'}</span>}
     </button>
   );
 };
