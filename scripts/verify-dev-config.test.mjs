@@ -191,6 +191,33 @@ test('validateDevConfig rejects hardcoded Bailian API keys in deploy/dev config'
   assert.ok(errors.some((e) => e.includes('Bailian API key')), errors.join('\n'));
 });
 
+test('validateDevConfig rejects loopback-only or unconfigured LAN HTTPS defaults', async () => {
+  const valid = {
+    plugnmeet: await readFile(path.join(rootDir, 'deploy/dev/config/plugnmeet.yaml'), 'utf8'),
+    livekit: await readFile(path.join(rootDir, 'deploy/dev/config/livekit.yaml'), 'utf8'),
+    compose: await readFile(path.join(rootDir, 'deploy/dev/compose.yaml'), 'utf8'),
+    nats: await readFile(path.join(rootDir, 'deploy/dev/config/nats-server.conf'), 'utf8'),
+    envExample: await readFile(path.join(rootDir, 'deploy/dev/.env.example'), 'utf8'),
+  };
+  const loopback = {
+    ...valid,
+    compose: valid.compose.replace('"80:80/tcp"', '"127.0.0.1:80:80/tcp"').replace('"443:443/tcp"\n', ''),
+    plugnmeet: valid.plugnmeet.replace('wss://${DEV_PUBLIC_DOMAIN}/ws', 'http://localhost/ws'),
+  };
+  const errors = validateDevConfig(loopback);
+  assert.ok(errors.some((e) => e.includes('80:80') && e.includes('443:443')), errors.join('\n'));
+  assert.ok(errors.some((e) => e.includes('nats_ws_urls')), errors.join('\n'));
+
+  const noNodeIp = validateDevConfig({ ...valid, livekit: valid.livekit.replace('node_ip: "${LAN_IP}"', '') });
+  assert.ok(noNodeIp.some((e) => e.includes('node_ip') && e.includes('LAN_IP')), noNodeIp.join('\n'));
+
+  const badInvite = validateDevConfig({
+    ...valid,
+    plugnmeet: valid.plugnmeet.replace('bbb_join_host: "https://${DEV_PUBLIC_DOMAIN}"', 'bbb_join_host: "http://localhost:18080"'),
+  });
+  assert.ok(badInvite.some((e) => e.includes('bbb_join_host')), badInvite.join('\n'));
+});
+
 test('validateDevConfig rejects hardcoded secrets in plugnmeet.yaml', async () => {
   const valid = {
     plugnmeet: await readFile(path.join(rootDir, 'deploy/dev/config/plugnmeet.yaml'), 'utf8'),

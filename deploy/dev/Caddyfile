@@ -8,6 +8,20 @@ http://localhost {
 		reverse_proxy nats:8222
 	}
 
+	handle /api/* {
+		reverse_proxy plugnmeet-api:8080
+	}
+
+	handle /auth/* {
+		reverse_proxy plugnmeet-api:8080
+	}
+
+	handle /healthCheck {
+		reverse_proxy plugnmeet-api:8080
+	}
+
+	header /assets/config.js Cache-Control "no-store"
+
 	@portalRoot {
 		path /
 		not {
@@ -22,10 +36,52 @@ http://localhost {
 	}
 }
 
-# API-side LiveKit clients use this deploy-internal hostname while browsers use localhost.
+# API-side LiveKit clients can also use this deploy-internal hostname through Caddy.
 http://host.docker.internal {
 	@livekit path /rtc /rtc/* /twirp /twirp/*
 	handle @livekit {
 		reverse_proxy livekit:7880
+	}
+}
+
+# Default LAN HTTPS entry used by both the host PC (via local hosts mapping) and LAN phones (via DNS A record to PC LAN IP).
+# Caddy auto_https handles HTTP->HTTPS redirects automatically on port 80.
+https://{$DEV_PUBLIC_DOMAIN:lan-meet.whclaw.top} {
+	tls /certs/dev.crt /certs/dev.key
+
+	@livekit path /rtc /rtc/* /twirp /twirp/*
+	handle @livekit {
+		reverse_proxy livekit:7880
+	}
+
+	handle_path /ws* {
+		reverse_proxy nats:8222
+	}
+
+	handle /api/* {
+		reverse_proxy plugnmeet-api:8080
+	}
+
+	handle /auth/* {
+		reverse_proxy plugnmeet-api:8080
+	}
+
+	handle /healthCheck {
+		reverse_proxy plugnmeet-api:8080
+	}
+
+	header /assets/config.js Cache-Control "no-store"
+
+	@portalRoot {
+		path /
+		not {
+			query access_token=*
+		}
+	}
+	rewrite @portalRoot /portal.html
+
+	handle {
+		root * /srv/client
+		file_server
 	}
 }

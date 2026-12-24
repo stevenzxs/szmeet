@@ -100,14 +100,19 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
-      - "127.0.0.1:80:80/tcp"
+      - "80:80/tcp"
+      - "443:443/tcp"
+    environment:
+      DEV_PUBLIC_DOMAIN: ${DEV_PUBLIC_DOMAIN:-lan-meet.whclaw.top}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../../upstream/plugnmeet-client/dist:/srv/client:ro
+      - ./.rendered/certs:/certs:ro
     networks:
       default:
         aliases:
           - "host.docker.internal"
+          - "${DEV_PUBLIC_DOMAIN:-lan-meet.whclaw.top}"
     depends_on:
       plugnmeet-api:
         condition: service_started
