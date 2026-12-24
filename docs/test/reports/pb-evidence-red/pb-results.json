@@ -1,0 +1,74 @@
+{
+  "generatedAt": "2026-12-24T07:39:32.718Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 5,
+  "passed": 0,
+  "failed": 5,
+  "results": [
+    {
+      "id": "TC-PB-001",
+      "name": "登录页品牌主标题与副标题显示「云会议」且无旧品牌残留",
+      "pass": false,
+      "detail": "含「云会议」=false，含「会聚会议」=true，副标题正确=false",
+      "evidence": {}
+    },
+    {
+      "id": "TC-PB-002",
+      "name": "门户各路由（#/login、#/home、#/manager）浏览器标签标题均为「云会议」",
+      "pass": false,
+      "detail": "#/login title=\"会聚会议\"（<title>标签=\"会聚会议\"），#/home title=\"会聚会议\"，#/manager title=\"会聚会议\"（url=https://lan-meet.whclaw.top/#/manager）",
+      "evidence": {}
+    },
+    {
+      "id": "TC-PB-003",
+      "name": "首页左侧 Logo 悬浮 Tooltip 显示「云会议」，aria-label 为「云会议首页」且默认不常驻",
+      "pass": false,
+      "detail": "新 aria-label 数=0, 旧 aria-label 数=1, 默认常驻Tooltip=[], 悬浮可见 Tooltip=[\"会聚会议\"], Esc/点击后打开状态Tooltip=[], 静态页面含旧文案=false",
+      "evidence": {}
+    },
+    {
+      "id": "TC-PB-004",
+      "name": "管理后台（#/manager）可见品牌文字与标题为「云会议」，无「会聚会议」残留",
+      "pass": false,
+      "detail": "URL=https://lan-meet.whclaw.top/#/manager, title=\"会聚会议\", 可见文本含云会议=false, 可见文本含旧文案=true, 含旧文案输入框=0",
+      "evidence": {}
+    },
+    {
+      "id": "TC-PB-005",
+      "name": "退出登录确认对话框首帧视口居中无跳变（≤2px）且取消/确认退出功能正常",
+      "pass": false,
+      "detail": "#home首测 帧数=47 最大轴向偏移=192.000px 最大中心偏移=213.654px；重开最大中心偏移=213.655px；#/manager弹窗最大中心偏移=213.592px；取消关闭=true，确认退出回登录页=true(title=\"会聚会议\")",
+      "evidence": {
+        "homeM1": {
+          "sampleCount": 47,
+          "maxAxisOffset": 192.00003051757812,
+          "maxDist": 213.6544460471918,
+          "first": {
+            "tag": "mutation-first",
+            "offsetMs": 0,
+            "cx": 527.9999694824219,
+            "cy": 360,
+            "w": 369,
+            "h": 180
+          },
+          "last": {
+            "tag": "raf",
+            "offsetMs": 854.8,
+            "cx": 720,
+            "cy": 450,
+            "w": 384,
+            "h": 188
+          }
+        },
+        "homeM2": {
+          "sampleCount": 48,
+          "maxDist": 213.6545266955077
+        },
+        "managerMaxAxis": 192.00003051757812,
+        "managerMaxDist": 213.59248802221995
+      }
+    }
+  ],
+  "testAccount": "pb_my193itc（本地临时 admin 测试账号，不含密码）",
+  "certErrors": []
+}

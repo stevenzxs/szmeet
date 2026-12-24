@@ -714,5 +714,122 @@
 
 ---
 
-<!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI/RTT -->
+---
+
+## 八、门户品牌文案与对话框交互黑盒回归模块 (PB，用户明确反馈问题自动收录)
+
+> **职责与来源说明**：
+> - 本模块（`TC-PB-*`）由用户明确反馈的测试问题自动收录而来（对应 UI 设计台账 `UI-20261224-04`），归 test bot 用真实浏览器在本地 `deploy/dev` 执行黑盒验收；纯 REST 自动回归器跳过本模块（`config.yaml` 中 `pb.enabled: false`）。
+> - 执行方式（在仓库根目录）：全量 `node docs/test/verify-portal-brand-dialog-ui.mjs`；单条 `node docs/test/verify-portal-brand-dialog-ui.mjs --case TC-PB-00X`；证据默认输出到已 gitignore 的 `artifacts/test-reports/pb-latest/`（截图 + `pb-results.json`，日常复跑不污染 git；可用 `--out-dir` 指定目录）。
+> - 前置条件：本地 `deploy/dev` 运行健康且默认 HTTPS 域名入口 `https://lan-meet.whclaw.top` 已生效（含新构建的前端 `dist` 与已刷新 HTML 缓存的 `plugnmeet-api`）；电脑本机已配置 hosts 映射与代理绕过（运行 `npm run dev:hosts`）。可用 `PNM_WEB_URL` 指定本地入口（仅限本地域名/localhost/私网地址，脚本拒绝生产地址）。
+> - 边界：脚本通过项目官方本地测试入口（`registerViaUi`）注册临时本地账号，只在本地 dev DB 将该临时账号提权为 admin 以覆盖 `#/manager` 路由；全程只访问门户页面，不创建会议室、不调用百炼 ASR、不保存 SMTP 配置；不输出密码/token。
+
+---
+
+### TC-PB-001: 登录页品牌主标题与副标题显示「云会议」且无旧品牌残留
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 运行且最新前端已构建部署；使用未登录独立浏览器上下文打开 `https://lan-meet.whclaw.top/#/login` |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-brand-dialog-ui.mjs --case TC-PB-001
+- 核对页面位置: `#/login` 登录卡片品牌主标题（`Brand`）与登录副标题、页面全部可见文本
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PB-001"
+- 页面可见文本包含「云会议」且**不包含**「会聚会议」，副标题为「登录云会议，开始或加入视频会议」，登录表单布局正常
+
+**状态**: ✅ 通过（2026-12-24 修复后回归实测通过；修复前红色复现见 pb-evidence-red）
+
+---
+
+### TC-PB-002: 门户各路由浏览器标签页标题均为「云会议」
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 运行且已刷新 `plugnmeet-api` 静态 HTML 缓存（重建 `dist` 后需 `npm run dev:up`） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-brand-dialog-ui.mjs --case TC-PB-002
+- 核对页面位置: 浏览器标签标题 `page.title()` / `document.title` 与 `<title>` 元素文本，依次核对 `#/login`（未登录态）、`#/home`、`#/manager`（登录态）
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PB-002"
+- `#/login`、`#/home`、`#/manager` 三个路由下 `document.title` 与 `page.title()` 均严格等于「云会议」，`#/manager` URL 正常可达不跳回 `#/home`（`src/index.html` 会议室标签不在本用例范围）
+
+**状态**: ✅ 通过（2026-12-24 修复后回归实测通过；修复前红色复现见 pb-evidence-red）
+
+---
+
+### TC-PB-003: 首页左侧 Logo 悬浮 Tooltip 显示「云会议」且默认不常驻
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 运行；测试临时账号已登录 `#/home`（窄侧栏纯图标模式遵循 `UI-20261224-03`） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-brand-dialog-ui.mjs --case TC-PB-003
+- 核对页面位置: 首页左侧窄栏顶部 Logo 链接（`aria-label`）及其右侧悬浮 Tooltip（鼠标 hover 与移开两种状态）
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PB-003"
+- Logo 链接存在 `aria-label="云会议首页"`（无旧 `会聚会议首页`）；默认未悬停时无 Tooltip 常驻；鼠标悬浮出现可见 Tooltip 且文本恰为「云会议」；按 Esc 或点击外部后 Tooltip 关闭；窄栏默认可见文本无「会聚会议」，Logo 图标本身保持 `zhsz` 品牌图不变
+
+**状态**: ✅ 通过（2026-12-24 修复后回归实测通过；修复前红色复现见 pb-evidence-red）
+
+---
+
+### TC-PB-004: 管理后台（#/manager）品牌文字为「云会议」且无「会聚会议」残留
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P1 |
+| 前置条件 | 本地 `deploy/dev` 运行；测试脚本在本地 dev DB 将临时测试账号提升为 admin（不触碰其他账号） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-brand-dialog-ui.mjs --case TC-PB-004
+- 核对页面位置: `https://lan-meet.whclaw.top/#/manager` 页面全部可见文本、输入框 `value`/`placeholder`、浏览器标题
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PB-004"
+- URL 保持在 `#/manager` 未被重定向回 `#/home`；页面可见文本包含「云会议」且不包含「会聚会议」；可见输入框/文本框的值与 placeholder 均不含「会聚会议」；`title` 为「云会议」
+
+**状态**: ✅ 通过（2026-12-24 修复后回归实测通过；修复前红色复现见 pb-evidence-red）
+
+---
+
+### TC-PB-005: 退出登录确认对话框首帧视口居中无跳变且取消/确认退出功能正常
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 运行；测试临时账号已登录门户；桌面视口 1440×900 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-brand-dialog-ui.mjs --case TC-PB-005
+- 核对页面位置: `#/home` 点击底部「退出登录」（及重新登录后 `#/manager` 的退出按钮）弹出的 `[data-slot="dialog-content"]` 对话框，用 MutationObserver 首帧同步采样 + `requestAnimationFrame` 连续采样 ≥850ms 测量弹窗几何中心与视口中心 `(vw/2, vh/2)` 的偏移；随后分别点击「取消」和「确认退出」
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PB-005"
+- `#/home` 首次打开与再次打开、以及 `#/manager` 打开的对话框：采样帧数 ≥ 8 且所有采样帧最大轴向偏移 ≤ 2px、最大中心欧氏偏移 ≤ 2px（首帧即居中、无「从非中间跳到中间」位移）；点击「取消」正常关闭且保持登录；点击「确认退出」正常登出回到登录页（`#login-username` 可见）且登录页标题仍为「云会议」
+
+**状态**: ✅ 通过（2026-12-24 修复后回归实测通过；修复前红色复现见 pb-evidence-red）
+
+---
+
+<!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI/RTT/PB -->
 
