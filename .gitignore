@@ -6,6 +6,9 @@ node_modules/
 deploy/dev/.env
 deploy/dev/.rendered/
 deploy/dev/data/
+# Local backend contract regression credentials — never commit.
+docs/backend/test.env
+
 upstream/plugnmeet-client/dist/
 upstream/plugnmeet-client/node_modules/
 tools/e2e/node_modules/

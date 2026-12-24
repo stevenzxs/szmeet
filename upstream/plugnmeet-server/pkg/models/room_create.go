@@ -239,6 +239,16 @@ func (m *RoomModel) setRoomDefaults(r *plugnmeet.CreateRoomReq) {
 					}
 				}
 				r.Metadata.RoomFeatures.InsightsFeatures.TranscriptionFeatures.MaxSelectedTransLangs = int32(maxSelectedTranscriptionTransLangs)
+
+				// Reflect the deployment's real capabilities: when the translation
+				// service isn't configured (or is misconfigured), don't advertise
+				// subtitle translation for this room, otherwise clients would show
+				// an "enable translation" option that can only fail at runtime.
+				if r.Metadata.RoomFeatures.InsightsFeatures.TranscriptionFeatures.IsAllowTranslation {
+					if _, _, err := m.app.Insights.GetProviderAccountForService(insights.ServiceTypeTranslation); err != nil {
+						r.Metadata.RoomFeatures.InsightsFeatures.TranscriptionFeatures.IsAllowTranslation = false
+					}
+				}
 			}
 
 			if r.Metadata.RoomFeatures.InsightsFeatures.ChatTranslationFeatures != nil {

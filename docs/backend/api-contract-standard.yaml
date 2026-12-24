@@ -1,0 +1,719 @@
+project:
+  name: "plugNmeet"
+  version: "2.5.7"
+  description: "会聚会议系统后端接口契约标准文档"
+
+environment:
+  base_url: "http://localhost:8080"
+  health_check_url: "http://localhost:8080/healthCheck"
+  startup_timeout: 120
+  health_check_interval: 5
+
+auth:
+  login_endpoint: "/api/v1/auth/login"
+  token_header: "Authorization"
+  token_prefix: "Bearer"
+  username_field: "username"
+  password_field: "password"
+  admin_role_value: "admin"
+  user_role_value: "user"
+
+accounts:
+  admin:
+    username: "admin"
+    password_env: "TEST_ADMIN_PASSWORD"
+    role: "admin"
+  user:
+    username: "test_user"
+    password_env: "TEST_USER_PASSWORD"
+    role: "user"
+
+# 房间级接口（/api/v1/insights/* 等）使用 join token 鉴权，而非 admin JWT。
+# 前置条件：
+#   1. 通过 /auth/room/create 创建房间（API-KEY + HASH-SIGNATURE 鉴权），
+#      且 metadata.room_features.insights_features.transcription_features.is_allow = true
+#   2. 通过 /auth/room/getJoinToken 获取管理员/普通用户 join token
+#   3. 用户必须在房间中在线（否则中间件返回 401 user-not-active）
+# 文档中以 ${ROOM_ADMIN_TOKEN} / ${ROOM_USER_TOKEN} 引用。
+room_token_setup:
+  create_room_endpoint: "/auth/room/create"
+  join_token_endpoint: "/auth/room/getJoinToken"
+  external_auth: "API-KEY + HASH-SIGNATURE(HMAC-SHA256(secret, raw body))"
+  admin_token_placeholder: "${ROOM_ADMIN_TOKEN}"
+  user_token_placeholder: "${ROOM_USER_TOKEN}"
+  admin_user_field: "user_info.is_admin"
+
+apis:
+  - id: "AUTH_LOGIN"
+    name: "登录接口"
+    method: "POST"
+    path: "/api/v1/auth/login"
+    auth_required: false
+    module: "auth"
+
+  - id: "AUTH_ME"
+    name: "获取当前登录用户"
+    method: "GET"
+    path: "/api/v1/auth/me"
+    auth_required: true
+    module: "auth"
+
+  - id: "ADMIN_SETTINGS_GET"
+    name: "获取系统设置"
+    method: "GET"
+    path: "/api/v1/admin/system-settings"
+    auth_required: true
+    required_role: "admin"
+    module: "settings"
+
+  - id: "ADMIN_SETTINGS_THEME_PUT"
+    name: "更新系统主题"
+    method: "PUT"
+    path: "/api/v1/admin/system-settings/theme"
+    auth_required: true
+    required_role: "admin"
+    module: "settings"
+
+  - id: "ADMIN_SETTINGS_SMTP_PUT"
+    name: "更新 SMTP 配置"
+    method: "PUT"
+    path: "/api/v1/admin/system-settings/smtp"
+    auth_required: true
+    required_role: "admin"
+    module: "settings"
+
+  - id: "ADMIN_SETTINGS_MEETING_NOTES_PUT"
+    name: "更新会议纪要配置"
+    method: "PUT"
+    path: "/api/v1/admin/system-settings/meeting-notes"
+    auth_required: true
+    required_role: "admin"
+    module: "settings"
+
+  - id: "ADMIN_SETTINGS_ROOM_NOTES_DELETE"
+    name: "删除旧房间纪要配置"
+    method: "DELETE"
+    path: "/api/v1/admin/system-settings/migration/room-notes"
+    auth_required: true
+    required_role: "admin"
+    module: "settings"
+
+  - id: "INSIGHTS_TRANSCRIPTION_CONFIGURE"
+    name: "配置语音转录"
+    method: "POST"
+    path: "/api/insights/transcription/configure"
+    auth_required: true
+    required_role: "room_admin"
+    module: "insights"
+    content_type: "application/protobuf"
+    body_message: "plugnmeet.InsightsTranscriptionConfigReq"
+
+  - id: "INSIGHTS_TRANSCRIPTION_END"
+    name: "结束语音转录"
+    method: "POST"
+    path: "/api/insights/transcription/end"
+    auth_required: true
+    required_role: "room_admin"
+    module: "insights"
+
+  - id: "INSIGHTS_TRANSCRIPTION_USER_SESSION"
+    name: "用户转录会话控制"
+    method: "POST"
+    path: "/api/insights/transcription/userSession"
+    auth_required: true
+    module: "insights"
+    content_type: "application/protobuf"
+    body_message: "plugnmeet.InsightsTranscriptionUserSessionReq"
+
+  - id: "INSIGHTS_TRANSCRIPTION_USER_STATUS"
+    name: "查询用户转录任务状态"
+    method: "POST"
+    path: "/api/insights/transcription/userStatus"
+    auth_required: true
+    module: "insights"
+    response_content_type: "application/protobuf"
+    response_message: "plugnmeet.InsightsGetUserStatusRes"
+
+  - id: "INSIGHTS_SUPPORTED_LANGS"
+    name: "查询 Insights 服务支持的语言列表"
+    method: "POST"
+    path: "/api/insights/supportedLangs"
+    auth_required: true
+    module: "insights"
+    content_type: "application/protobuf"
+    body_message: "plugnmeet.InsightsGetSupportedLanguagesReq"
+    response_content_type: "application/protobuf"
+    response_message: "plugnmeet.InsightsGetSupportedLanguagesRes"
+
+contracts:
+  AUTH_LOGIN:
+    request:
+      headers:
+        - name: "Content-Type"
+          value: "application/json"
+          required: true
+      body:
+        username: "${ADMIN_USER}"
+        password: "${ADMIN_PASSWORD}"
+    success_response:
+      status: 200
+      body_contains:
+        - "token"
+      body_not_contains:
+        - "error"
+    error_responses:
+      - status: 401
+        condition: "用户名或密码错误"
+    test_cases:
+      - id: "TC-AUTH-001"
+        name: "管理员登录成功"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/v1/auth/login"
+          headers:
+            Content-Type: "application/json"
+          body:
+            username: "${ADMIN_USER}"
+            password: "${ADMIN_PASSWORD}"
+        expected:
+          status: 200
+          body_contains:
+            - "token"
+      - id: "TC-AUTH-002"
+        name: "密码错误登录失败"
+        priority: "P1"
+        request:
+          method: "POST"
+          path: "/api/v1/auth/login"
+          headers:
+            Content-Type: "application/json"
+          body:
+            username: "${ADMIN_USER}"
+            password: "wrong_password"
+        expected:
+          status: 401
+          body_not_contains:
+            - "token"
+
+  AUTH_ME:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      body_contains:
+        - "username"
+        - "role"
+    test_cases:
+      - id: "TC-AUTH-003"
+        name: "获取当前登录用户信息"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/auth/me"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - "username"
+            - "role"
+      - id: "TC-AUTH-004"
+        name: "无效 token 访问当前用户失败"
+        priority: "P1"
+        request:
+          method: "GET"
+          path: "/api/v1/auth/me"
+          headers:
+            Authorization: "Bearer invalid-token"
+        expected:
+          status: 401
+
+  ADMIN_SETTINGS_GET:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      body_contains:
+        - "theme"
+        - "smtp"
+        - "meetingNotes"
+      body_not_contains:
+        - "password"
+        - "asrApiKey\""
+        - "llmApiKey\""
+        - "apiKey\""
+    test_cases:
+      - id: "TC-SETTINGS-001"
+        name: "获取系统设置成功"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/admin/system-settings"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - "theme"
+            - "smtp"
+            - "meetingNotes"
+      - id: "TC-SETTINGS-002"
+        name: "未授权访问系统设置失败"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/admin/system-settings"
+          headers:
+            Authorization: "Bearer invalid-token"
+        expected:
+          status: 401
+
+  ADMIN_SETTINGS_THEME_PUT:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+        - name: "Content-Type"
+          value: "application/json"
+          required: true
+      body:
+        theme: "dark"
+    success_response:
+      status: 200
+      body_contains:
+        - "success"
+        - "theme"
+    persistence_check:
+      enabled: true
+      read_api_id: "ADMIN_SETTINGS_GET"
+      verify_fields:
+        - "theme"
+    test_cases:
+      - id: "TC-SETTINGS-003"
+        name: "更新主题成功"
+        priority: "P0"
+        request:
+          method: "PUT"
+          path: "/api/v1/admin/system-settings/theme"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+            Content-Type: "application/json"
+          body:
+            theme: "dark"
+        expected:
+          status: 200
+          body_contains:
+            - "success"
+      - id: "TC-SETTINGS-004"
+        name: "非法主题参数失败"
+        priority: "P1"
+        request:
+          method: "PUT"
+          path: "/api/v1/admin/system-settings/theme"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+            Content-Type: "application/json"
+          body:
+            theme: "blue"
+        expected:
+          status: 400
+          body_contains:
+            - "INVALID_THEME"
+
+  ADMIN_SETTINGS_SMTP_PUT:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+        - name: "Content-Type"
+          value: "application/json"
+          required: true
+      body:
+        server: "smtp.example.com"
+        port: 587
+        encryption: "STARTTLS"
+        username: "mailer@example.com"
+        password: ""
+        fromAddress: "noreply@example.com"
+        fromName: "plugNmeet"
+    success_response:
+      status: 200
+      body_contains:
+        - "success"
+        - "passwordConfigured"
+    test_cases:
+      - id: "TC-SETTINGS-005"
+        name: "SMTP 配置参数非法失败"
+        priority: "P1"
+        request:
+          method: "PUT"
+          path: "/api/v1/admin/system-settings/smtp"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+            Content-Type: "application/json"
+          body:
+            server: ""
+            port: 0
+            encryption: "INVALID"
+        expected:
+          status: 400
+          body_contains:
+            - "INVALID_SMTP_CONFIG"
+
+  ADMIN_SETTINGS_MEETING_NOTES_PUT:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+        - name: "Content-Type"
+          value: "application/json"
+          required: true
+      body:
+        enabled: true
+        provider: "bailian"
+        prompt: "请生成本次会议纪要"
+    success_response:
+      status: 200
+      body_contains:
+        - "success"
+        - "meetingNotes"
+    persistence_check:
+      enabled: true
+      read_api_id: "ADMIN_SETTINGS_GET"
+      verify_fields:
+        - "meetingNotes.enabled"
+        - "meetingNotes.provider"
+    test_cases:
+      - id: "TC-SETTINGS-006"
+        name: "更新会议纪要配置失败时非法 provider"
+        priority: "P1"
+        request:
+          method: "PUT"
+          path: "/api/v1/admin/system-settings/meeting-notes"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+            Content-Type: "application/json"
+          body:
+            enabled: true
+            provider: "unknown-provider"
+        expected:
+          status: 400
+          body_contains:
+            - "INVALID_NOTES_CONFIG"
+
+  ADMIN_SETTINGS_ROOM_NOTES_DELETE:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      body_contains:
+        - "success"
+        - "deletedRooms"
+    test_cases:
+      - id: "TC-SETTINGS-007"
+        name: "删除旧房间纪要配置成功"
+        priority: "P2"
+        request:
+          method: "DELETE"
+          path: "/api/v1/admin/system-settings/migration/room-notes"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - "success"
+
+  INSIGHTS_TRANSCRIPTION_CONFIGURE:
+    description: "管理员在房间内开启语音转录。请求体为 plugnmeet.InsightsTranscriptionConfigReq 的 protobuf 编码；响应为 CommonResponse protobuf（status/msg）。"
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ROOM_ADMIN_TOKEN}"
+          required: true
+        - name: "Content-Type"
+          value: "application/protobuf"
+          required: true
+      body:
+        is_enabled: true
+        allowed_spoken_langs: ["zh-CN", "en-US"]
+        allowed_speech_users: ["admin-user-id", "user-id"]
+        default_subtitle_lang: "zh-CN"
+    success_response:
+      status: 200
+      body_contains:
+        - "status"
+        - "success"
+    error_responses:
+      - status: 401
+        condition: "未携带 token / token 无效 / 用户不在房间中"
+    test_cases:
+      - id: "TC-TRANSCRIPTION-001"
+        name: "未授权访问配置转录失败"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/insights/transcription/configure"
+          headers:
+            Content-Type: "application/protobuf"
+        expected:
+          status: 401
+      - id: "TC-TRANSCRIPTION-002"
+        name: "无效 token 访问配置转录失败"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/insights/transcription/configure"
+          headers:
+            Authorization: "Bearer invalid-token"
+            Content-Type: "application/protobuf"
+        expected:
+          status: 401
+      - id: "TC-TRANSCRIPTION-003"
+        name: "普通房间用户配置转录被拒绝"
+        priority: "P1"
+        request:
+          method: "POST"
+          path: "/api/insights/transcription/configure"
+          headers:
+            Authorization: "Bearer ${ROOM_USER_TOKEN}"
+            Content-Type: "application/protobuf"
+        expected:
+          status: 200
+          body_contains:
+            - "only admin can perform this task"
+      - id: "TC-TRANSCRIPTION-004"
+        name: "管理员开启语音转录成功"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/insights/transcription/configure"
+          headers:
+            Authorization: "Bearer ${ROOM_ADMIN_TOKEN}"
+            Content-Type: "application/protobuf"
+          body_protobuf: "InsightsTranscriptionConfigReq(is_enabled=true, allowed_spoken_langs=[zh-CN,en-US], allowed_speech_users=[两个测试用户], default_subtitle_lang=zh-CN)"
+        expected:
+          status: 200
+          body_contains:
+            - "success"
+
+  INSIGHTS_TRANSCRIPTION_END:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ROOM_ADMIN_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      body_contains:
+        - "success"
+    test_cases:
+      - id: "TC-TRANSCRIPTION-005"
+        name: "普通房间用户结束转录被拒绝"
+        priority: "P1"
+        request:
+          method: "POST"
+          path: "/api/insights/transcription/end"
+          headers:
+            Authorization: "Bearer ${ROOM_USER_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - "only admin can perform this task"
+      - id: "TC-TRANSCRIPTION-006"
+        name: "管理员结束语音转录成功"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/insights/transcription/end"
+          headers:
+            Authorization: "Bearer ${ROOM_ADMIN_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - "success"
+
+  INSIGHTS_TRANSCRIPTION_USER_SESSION:
+    description: "用户控制自己的转录会话。START 必须携带 spoken_lang。前置：管理员已开启转录。"
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ROOM_USER_TOKEN}"
+          required: true
+        - name: "Content-Type"
+          value: "application/protobuf"
+          required: true
+      body:
+        action: "START"
+        spoken_lang: "zh-CN"
+        allowed_transcription_storage: true
+    success_response:
+      status: 200
+      body_contains:
+        - "success"
+    error_responses:
+      - status: 200
+        condition: "START 缺少 spoken_lang，status=false，msg=spoken lang is required"
+    test_cases:
+      - id: "TC-TRANSCRIPTION-007"
+        name: "缺少 spoken_lang 开启个人转录失败"
+        priority: "P1"
+        request:
+          method: "POST"
+          path: "/api/insights/transcription/userSession"
+          headers:
+            Authorization: "Bearer ${ROOM_USER_TOKEN}"
+            Content-Type: "application/protobuf"
+          body_protobuf: "InsightsTranscriptionUserSessionReq(action=START)"
+        expected:
+          status: 200
+          body_contains:
+            - "spoken lang is required"
+      - id: "TC-TRANSCRIPTION-008"
+        name: "用户开启个人转录会话成功"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/insights/transcription/userSession"
+          headers:
+            Authorization: "Bearer ${ROOM_USER_TOKEN}"
+            Content-Type: "application/protobuf"
+          body_protobuf: "InsightsTranscriptionUserSessionReq(action=START, spoken_lang=zh-CN, allowed_transcription_storage=true)"
+        expected:
+          status: 200
+          body_contains:
+            - "success"
+      - id: "TC-TRANSCRIPTION-009"
+        name: "用户停止个人转录会话成功"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/insights/transcription/userSession"
+          headers:
+            Authorization: "Bearer ${ROOM_USER_TOKEN}"
+            Content-Type: "application/protobuf"
+          body_protobuf: "InsightsTranscriptionUserSessionReq(action=STOP)"
+        expected:
+          status: 200
+          body_contains:
+            - "success"
+
+  INSIGHTS_TRANSCRIPTION_USER_STATUS:
+    description: "查询指定用户的转录任务状态。响应为 InsightsGetUserStatusRes protobuf（service_type/is_active/spoken_lang）。"
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ROOM_ADMIN_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      content_type: "application/protobuf"
+      body_contains:
+        - "service_type"
+    test_cases:
+      - id: "TC-TRANSCRIPTION-010"
+        name: "查询用户转录任务状态成功"
+        priority: "P1"
+        request:
+          method: "POST"
+          path: "/api/insights/transcription/userStatus"
+          headers:
+            Authorization: "Bearer ${ROOM_ADMIN_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - "service_type"
+
+  INSIGHTS_SUPPORTED_LANGS:
+    description: >-
+      查询指定 insights 服务类型支持的语言列表。请求体为 InsightsGetSupportedLanguagesReq 的 protobuf 编码
+      （service_type 取 TRANSCRIPTION / TRANSLATION / SPEECH_SYNTHESIS 等枚举）；响应为
+      InsightsGetSupportedLanguagesRes protobuf（status / msg / languages，languages 每项含 code/name/locale）。
+      契约约定（重要，TC-RTT-007 以此为准）：
+        1. 服务已配置且可用：HTTP 200，status=true，languages 为该服务的语言列表
+           （百炼实时转写 TRANSCRIPTION 固定返回 zh/zh-CN、en/en-US）。
+        2. 服务类型未在 insights.services 中配置（例如当前百炼部署未定义 translation 服务）：
+           HTTP 200，status=true，languages 为空列表，msg="success"。
+           客户端必须把「status=true 且空列表」视为「本部署不提供该服务」而非失败，
+           并据此隐藏翻译相关入口（如「启用翻译」开关、翻译语言下拉）。
+        3. 服务已配置但部署配置错误（provider 未定义 / account 缺失 / 凭据缺失）：
+           HTTP 200，status=false，msg 为具体错误信息（属于需要修复的部署配置问题）。
+        4. service_type 枚举非法：HTTP 200，status=false，
+           msg="unknown or unsupported insights service type: ..."。
+      另外，服务端在创建房间时会按同一能力边界收敛 metadata：
+      若 translation 服务不可用，则房间 metadata 的
+      room_features.insights_features.transcription_features.is_allow_translation 会被置为 false，
+      客户端应以此字段决定是否展示翻译入口，而不是默认认为翻译可用。
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ROOM_ADMIN_TOKEN}"
+          required: true
+        - name: "Content-Type"
+          value: "application/protobuf"
+          required: true
+      body:
+        service_type: "TRANSCRIPTION | TRANSLATION"
+    success_response:
+      status: 200
+      content_type: "application/protobuf"
+      body_contains:
+        - "status"
+    test_cases:
+      - id: "TC-SUPPORTED-LANGS-001"
+        name: "未授权查询支持语言失败"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/insights/supportedLangs"
+          headers:
+            Content-Type: "application/protobuf"
+        expected:
+          status: 401
+      - id: "TC-SUPPORTED-LANGS-002"
+        name: "查询转录支持语言成功（百炼返回中英双语）"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/insights/supportedLangs"
+          headers:
+            Authorization: "Bearer ${ROOM_ADMIN_TOKEN}"
+            Content-Type: "application/protobuf"
+          body_protobuf: "InsightsGetSupportedLanguagesReq(service_type=TRANSCRIPTION)"
+        expected:
+          status: 200
+          body_contains:
+            - "status"
+            - "zh-CN"
+            - "en-US"
+      - id: "TC-SUPPORTED-LANGS-003"
+        name: "查询翻译支持语言（部署未配置 translation 服务）返回空列表契约"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/insights/supportedLangs"
+          headers:
+            Authorization: "Bearer ${ROOM_ADMIN_TOKEN}"
+            Content-Type: "application/protobuf"
+          body_protobuf: "InsightsGetSupportedLanguagesReq(service_type=TRANSLATION)"
+        expected:
+          status: 200
+          body_contains:
+            - "status"
+          # 断言口径（protobuf 解码后）：status == true 且 languages 长度 == 0。
+          # 这表示「本部署不提供翻译服务」，测试必须判通过，不得再按 status=false 误报。
+          expected_decoded:
+            status: true
+            languages_count: 0
