@@ -4,6 +4,7 @@ import { Button } from '../components/ui/button';
 import { Checkbox } from '../components/ui/checkbox';
 import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
+import { logoAssetUrl } from '../helpers/logoUrls';
 import { usePortalTheme } from './theme';
 
 export const ThemeToggle: React.FC<{ className?: string }> = ({ className }) => {
@@ -34,9 +35,11 @@ export const Brand: React.FC<{ subtitle?: string; className?: string }> = ({
   className,
 }) => (
   <div className={cn('flex items-center gap-3', className)}>
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-suite-primary text-lg font-bold text-white">
-      会
-    </div>
+    <img
+      src={logoAssetUrl('./assets', 'main-logo-light.png')}
+      alt=""
+      className="h-10 w-10 shrink-0 rounded-xl object-contain"
+    />
     <div className="flex min-w-0 flex-col gap-0.5">
       <div className="text-lg leading-tight font-bold text-suite-text dark:text-suite-text-dark">
         会聚会议
