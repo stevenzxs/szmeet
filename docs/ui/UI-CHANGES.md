@@ -11,9 +11,45 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
+| UI-20261224-04 | 2026-12-24 | **待实现**（唯一有效实现来源，主人已批准实施） | 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格 | `docs/ui/meeting-suite-20261219.fig`（本次 `.fig` 图层无改动，规格以本条明细 + `-design.md` + `-interactions.md` 为准） | 见条目内「设计 PR」 |
 | UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
-| UI-20261224-02 | 2026-12-24 | 待实现（需主人批准后实施） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
+| UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
 | UI-20261224-01 | 2026-12-24 | **已撤销（优化目标误选，勿实现）** | ~~admin-suite 品牌~~（已撤销；正确目标见 `UI-20261224-02`） | ~~`docs/ui/admin-suite-20261224-zhsz.fig`~~（本批已从仓库移除） | https://github.com/stevenzxs/szmeet/pull/3 |
+
+---
+
+## UI-20261224-04 · 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格（2026-12-24）
+
+- 状态：**待实现**（主人 2026-12-24 明确指令「ui bot 设计稿 和 frontend-bot 代码 同步变更」，本条为当前**唯一**有效「待实现」实现来源；由 test-bot 核对台账后统一派发给 frontend-bot）
+- 提出/制作：UI bot（按主人测试反馈整理；`.fig` 图层本次无改动——可绘制的品牌文字已在 `UI-20261224-02` 中就位并经本条复核，其余为文档/规格级补充）
+- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`d2c73eb368f3e867dba76fc502947270f8813f16a97a78a49e3f7ac011c2c494`，与 `-03` 落盘版本一致，本次未改）
+- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「品牌文案收口与门户交互规格补充（2026-12-24，UI-20261224-04）」章节）；**新建** `docs/ui/meeting-suite-20261219-interactions.md`（全局规则 + 30 板元素交互表 + 对话框规格表）
+- 素材：无新增；品牌 Logo 图标 `docs/ui/zhsz.png` **不在本次改动范围、保持不变**（图标已在线上网页正常显示，严禁再改 Logo 图或裁切）。
+- 台账关系：
+  - **并入 `UI-20261224-02`**：`-02` 中「品牌名 16 处 + 15 系统管理 2 处字段文本 + 登录副标题」的品牌文字改名内容已由本条承接（`-02` 的 Logo 图标替换已上线，不再单独实现）。
+  - **覆盖 `UI-20261224-03`**：`-03` 实现说明中「顶部 Logo 悬浮提示『会聚会议』按台账保留」的旧说明**作废**，本次 Logo Tooltip 文案直接改为「云会议」（见本条第 3 项）。
+- 设计 PR：https://github.com/stevenzxs/szmeet/pull/14
+
+### 变更明细（改前 → 改后 → 验收标准）
+
+| # | 位置 / 范围 | 元素 | 改前 | 改后 | 验收标准 |
+|---|---|---|---|---|---|
+| 1 | `#/login` 登录页（`01 登录页` 画板 light/dark；代码 `src/portal/ui.tsx:49` `Brand` 组件 + `src/portal/pages/LoginPage.tsx:56`） | 品牌主标题与登录副标题 | `会聚会议` / `登录会聚会议，开始或加入视频会议` | `云会议` / `登录云会议，开始或加入视频会议`（`Brand` 组件被注册页与管理后台侧栏共用，统一改） | 打开 `#/login`，品牌标题与副标题均无「会聚会议」字样、显示「云会议」；按钮、输入框、卡片尺寸位置不变 |
+| 2 | 浏览器标签页标题（`src/portal.html:7` `<title>`；门户全部路由共用） | `<title>` 标签 | `会聚会议` | `云会议` | 浏览器打开 `#/login`、`#/home`、`#/manager`，`document.title` 与标签页标题均为「云会议」；门户内无动态覆盖逻辑（已核实仅会议室 `HandleRoomData.ts` 改 `document.title`）。**边界：`src/index.html`（会议室，当前 `plugNmeet`）不在范围，不要改** |
+| 3 | `#/home` 左侧窄栏顶部 Logo（`02 会议首页` 画板；代码 `src/portal/components/PortalRail.tsx:54` Tooltip、第 44 行 `aria-label`） | Logo 悬浮 Tooltip 与无障碍标签 | `会聚会议` / `aria-label="会聚会议首页"` | `云会议` / `aria-label="云会议首页"` | 悬浮 Logo 出现 Tooltip「云会议」（side=right、距 Logo 8–12px，样式与 `-03` 窄栏纯图标模式完全不变；窄栏中部仍空白、主题/登出仍纯图标无文字）；**本条覆盖 `-03` 中 Tooltip 保留旧文案的说明**；Logo 图标图片不变 |
+| 4 | `#/manager` 管理后台（`07`–`12`/`15` 画板侧栏；代码 `AdminLayout.tsx:58` 渲染 `Brand` + `src/portal/components/SmtpSettingsCard.tsx:11` `DEFAULT_SMTP_FROM_NAME`） | 侧栏品牌主标题 + SMTP 发件人名称默认值 | `会聚会议` / `会聚会议` | `云会议` / `云会议` | 打开 `#/manager`，侧栏品牌标题为「云会议」；SMTP 发件人名称前端默认值/未配置显示值为「云会议」。**注意区分前端代码默认值与后端数据库已保存的旧值**——前端需排查该字段页面实际来源并在实现汇报中说明；只改品牌文字，不改管理后台布局、表单结构或接口字段名 |
+| 5 | 退出登录确认对话框（`#/home` 窄栏登出图标 + `#/manager` 侧栏「登出」，共用同一 Dialog 组件） | 弹窗出场位置与动画 | 弹窗先出现在非居中位置，随后跳到屏幕正中间 | 从渲染**第一帧起**即视口水平、垂直居中（中心 `(视口宽/2, 视口高/2)`；1440×900 下 `(720, 450)`），全屏半透明遮罩；仅允许淡入（opacity 0→1）+ 围绕自身几何中心缩放（0.95→1），**禁止 translate 位移/中心点跳动**，动画全程中心偏移 ≤ 2px | 点击登出后弹窗全程稳定居中，无先偏上/偏右再跳回中央；「取消」关闭、「确认退出」登出回 `#/login`、Esc 行为与原配置一致；其他对话框不受回归影响 |
+
+### 实现线索（非强制方案，供 frontend-bot 核实根因）
+
+- 当前 `upstream/plugnmeet-client/src/components/ui/dialog.tsx` 的 `DialogContent` 同时使用 `fixed top-1/2 left-1/2 … -translate-x-1/2 -translate-y-1/2` 与 `data-[state=open]:animate-in fade-in-0 zoom-in-95`；`tailwindcss-animate` 的 `enter` keyframes `transform` 会在动画期间覆盖 Tailwind 的 `-translate-x-1/2 -translate-y-1/2`，导致动画前几百毫秒弹窗左上角落在 `(50%,50%)`、动画结束 `transform` 移除后跳回正中央——与「从非中间跳到中间」现象吻合。请自行验证根因并做最小修复；这是全局 Dialog 组件，改动不得破坏其他对话框，若有共享影响请在 PR 中说明。
+
+### 明确不在本次改动范围内（避免误改）
+
+- 品牌 Logo 图标图片（`docs/ui/zhsz.png`）本身：保持不变，不要再替换或裁切。
+- 会议室页面 `src/index.html` 标签标题（`plugNmeet`）、会议室顶栏品牌：均不在范围。
+- 管理后台布局、表单结构、接口字段名：均不变。
+- `02 会议首页` 窄栏纯图标空窄栏形态（`-03` 已实现的验收标准）：不变；Tooltip 仅在悬浮时出现，画板/页面默认态均不常驻。
 
 ---
 
@@ -22,6 +58,7 @@
 - 状态：**已实现**（主人手动修改设计稿，已按主人明确要求通过 handoff 通知 frontend-bot 同步修改前端代码；实现已合入 `main`）
 - 实现 PR / commit：https://github.com/stevenzxs/szmeet/pull/11（squash merge `95d8556`）
 - 实现说明：`PortalRail` 仅被 `HomePage.tsx`（`#/home` 路由）引用，本次为**仅首页生效**，未波及 `AdminLayout`/`Login`/`Register` 等共享 `ThemeToggle` 文字用法的页面（新增 `iconOnly` 可选变体，默认行为不变）；顶部 Logo 悬浮提示「会聚会议」按台账保留，仅删除「会议」菜单 Tooltip。
+- ⚠️ **说明更新（2026-12-24，UI-20261224-04）**：上句「顶部 Logo 悬浮提示『会聚会议』保留」**已作废**——顶部 Logo 悬浮 Tooltip 文案现按 `UI-20261224-04` 第 3 项改为「云会议」（`aria-label`「云会议首页」）；窄栏纯图标化的其余规则（中部空白、主题/登出纯图标）继续有效。
 - 变更来源：**主人在 OpenPencil 中手动修改并保存** `meeting-suite-20261219.fig` 的 `02 会议首页`（light/dark），UI bot 对比基线 `4aea03d8` 核对 diff 并原样落盘记录。
 - 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（当前文件 SHA-256：`d2c73eb368f3e867dba76fc502947270f8813f16a97a78a49e3f7ac011c2c494`，画板 `02 会议首页 · light` ID `98728862:259`、`02 会议首页 · dark` ID `98728862:361`）
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（见「02 会议首页窄侧栏手动调整记录（2026-12-24）」章节）
@@ -54,7 +91,8 @@
 
 ## UI-20261224-02 · 会议套件 Logo 替换为 zhsz.png、品牌名「会聚会议」改为「云会议」（2026-12-24）
 
-- 状态：待实现（设计已合入 `main`；是否落地代码由主人决定，本任务未派发给前端）
+- 状态：**已并入 `UI-20261224-04`（Logo 图标已上线，品牌文字由 `-04` 承接，本条不再作为独立「待实现」实现来源）**
+- 设计侧已完成内容（均已入库）：18 处品牌 Logo 徽标替换为 `zhsz.png` 图片填充；品牌名 16 处 + `15 系统管理` 2 处字段文本 + 登录副标题共 20 处文本改为「云会议」。
 - 提出/制作：UI bot
 - 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（15 个区域 × light/dark = 30 张 1440×900 画板；本次就地更新该文件，git 历史可回溯旧版）
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（见「品牌优化变更记录（2026-12-24）」章节）
