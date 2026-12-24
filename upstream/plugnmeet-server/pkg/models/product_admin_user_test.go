@@ -27,8 +27,14 @@ func TestConcurrentAdminDisableLeavesActiveAdmin(t *testing.T) {
 	adminModel := NewProductAdminUserModel(gdb, auth, logrus.New())
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() { defer wg.Done(); _ = adminModel.UpdateUser(ctx, a.ID, b.ID, dbmodels.UserStatusDisabled, "") }()
-	go func() { defer wg.Done(); _ = adminModel.UpdateUser(ctx, b.ID, a.ID, dbmodels.UserStatusDisabled, "") }()
+	go func() {
+		defer wg.Done()
+		_, _ = adminModel.UpdateUser(ctx, a.ID, b.ID, ProductUserUpdateInput{Status: dbmodels.UserStatusDisabled})
+	}()
+	go func() {
+		defer wg.Done()
+		_, _ = adminModel.UpdateUser(ctx, b.ID, a.ID, ProductUserUpdateInput{Status: dbmodels.UserStatusDisabled})
+	}()
 	wg.Wait()
 
 	var activeAdmins int64

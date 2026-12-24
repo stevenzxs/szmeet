@@ -107,7 +107,7 @@ func NewRouter(appConfig *config.AppConfig, ctrl ApplicationControllers, ll *log
 	r.registerAuthRoutes()
 	r.registerBBBRoutes()
 	// Register /api/v1 product routes before /api group middleware so Fiber matches exact product routes first.
-	controllers.RegisterProductRoutes(r.fiberApp, r.ctrl.ProductAuthController, r.ctrl.ProductMeetingController, r.ctrl.ProductAdminUserController, r.ctrl.ProductScheduleController, r.ctrl.ProductAdminMeetingController)
+	controllers.RegisterProductRoutes(r.fiberApp, r.ctrl.ProductAuthController, r.ctrl.ProductMeetingController, r.ctrl.ProductAdminUserController, r.ctrl.ProductAdminMenuController, r.ctrl.ProductScheduleController, r.ctrl.ProductAdminMeetingController)
 	systemsettingshttp.RegisterRoutes(r.fiberApp.Group("/api/v1", r.ctrl.ProductAuthController.RequireProductAuth).Group("/admin", r.ctrl.ProductAuthController.RequireAdmin), r.ctrl.ProductAdminSystemSettingsController)
 	r.registerAPIRoutes()
 

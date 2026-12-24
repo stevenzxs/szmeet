@@ -45,6 +45,7 @@ func (s *DatabaseService) AutoMigrate() error {
 		&dbmodels.EmailVerificationCode{},
 		&dbmodels.ScheduledMeeting{},
 		&dbmodels.SystemSettings{},
+		&dbmodels.AdminMenu{},
 	)
 	if err != nil {
 		log.WithError(err).Error("Failed to migrate database")
@@ -58,6 +59,16 @@ func (s *DatabaseService) AutoMigrate() error {
 			return err
 		}
 	}
+	if err := s.seedInitialData(log); err != nil {
+		return err
+	}
+	return nil
+}
+
+// seedInitialData seeds rows that must exist before the server serves
+// traffic. Every seed here is idempotent so existing data volumes pick up
+// new defaults on restart without wiping admin customizations.
+func (s *DatabaseService) seedInitialData(log *logrus.Entry) error {
 	var userCount int64
 	if err := s.db.Model(&dbmodels.ProductUser{}).Count(&userCount).Error; err != nil {
 		return err
@@ -69,6 +80,20 @@ func (s *DatabaseService) AutoMigrate() error {
 		log.WithError(err).Error("Failed to seed system_state singleton")
 		return err
 	}
+	// Seed the six built-in admin navigation menus on first boot only. The
+	// seed is a no-op once any menu row exists, so restarts with existing
+	// data never reset admin customizations.
+	var menuCount int64
+	if err := s.db.Model(&dbmodels.AdminMenu{}).Count(&menuCount).Error; err != nil {
+		return err
+	}
+	if menuCount == 0 {
+		defaults := dbmodels.DefaultAdminMenus()
+		if err := s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&defaults).Error; err != nil {
+			log.WithError(err).Error("Failed to seed default admin menus")
+			return err
+		}
+	}
 	return nil
 }
 
@@ -79,6 +104,7 @@ func (s *DatabaseService) alignProductTableCollations(log *logrus.Entry) error {
 		(&dbmodels.EmailVerificationCode{}).TableName(),
 		(&dbmodels.ScheduledMeeting{}).TableName(),
 		(&dbmodels.SystemSettings{}).TableName(),
+		(&dbmodels.AdminMenu{}).TableName(),
 	}
 	for _, table := range tables {
 		var collation string

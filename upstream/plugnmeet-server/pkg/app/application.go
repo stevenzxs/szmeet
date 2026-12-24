@@ -37,6 +37,7 @@ type ApplicationControllers struct {
 	ProductAuthController                *controllers.ProductAuthController
 	ProductMeetingController             *controllers.ProductMeetingController
 	ProductAdminUserController           *controllers.ProductAdminUserController
+	ProductAdminMenuController           *controllers.ProductAdminMenuController
 	ProductScheduleController            *controllers.ProductScheduleController
 	ProductAdminMeetingController        *controllers.ProductAdminMeetingController
 	ProductAdminSystemSettingsController *systemsettingshttp.ProductAdminSystemSettingsController
