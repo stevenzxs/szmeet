@@ -6,8 +6,18 @@ import { cn } from '../../lib/utils';
 import MeetingNotesSettings from '../components/MeetingNotesSettings';
 import SmtpSettingsCard, { DEFAULT_SMTP_FROM_NAME } from '../components/SmtpSettingsCard';
 import { SettingsHeading, settingsDanger, settingsMuted } from '../components/SettingsField';
-import { createSettingsWriteQueue, getSystemSettings, settingsError, updateMeetingNotes, updateSmtp, updateTheme, type MeetingNotes, type SmtpSettings, type SmtpUpdate } from '../systemSettings';
-import { applyPortalTheme, type PortalTheme } from '../theme';
+import {
+  createSettingsWriteQueue,
+  getSystemSettings,
+  settingsError,
+  updateMeetingNotes,
+  updateSmtp,
+  updateTheme,
+  type MeetingNotes,
+  type SmtpSettings,
+  type SmtpUpdate,
+} from '../systemSettings';
+import { usePortalTheme, type PortalTheme } from '../theme';
 
 const writeQueue = createSettingsWriteQueue();
 
@@ -24,7 +34,8 @@ const defaultSmtp: SmtpSettings = {
 export default function AdminSystemSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [theme, setTheme] = useState<PortalTheme>('light');
+  // 主题单一状态源（UI-20261224-05）：与左下 ThemeToggle 共用全局 store，双向即时同步。
+  const [theme, setPortalTheme] = usePortalTheme();
   const [smtp, setSmtp] = useState<SmtpSettings>(defaultSmtp);
   const [notes, setNotes] = useState<MeetingNotes>({
     enabled: false,
@@ -48,57 +59,75 @@ export default function AdminSystemSettingsPage() {
   });
 
   useEffect(() => {
-    getSystemSettings().then((settings) => {
-      setTheme(settings.theme);
-      const backendSmtp = settings.smtp;
-      setSmtp({
-        server: backendSmtp?.server || defaultSmtp.server,
-        port: backendSmtp?.port || defaultSmtp.port,
-        encryption: backendSmtp?.encryption || defaultSmtp.encryption,
-        username: backendSmtp?.username || defaultSmtp.username,
-        fromAddress: backendSmtp?.fromAddress || defaultSmtp.fromAddress,
-        fromName: backendSmtp?.fromName || defaultSmtp.fromName,
-        passwordConfigured: backendSmtp?.passwordConfigured ?? false,
-      });
-      const backendNotes = settings.meetingNotes;
-      setNotes({
-        enabled: backendNotes?.enabled ?? false,
-        provider: backendNotes?.provider ?? 'bailian',
-        prompt: backendNotes?.prompt ?? '',
-        configs: {
-          bailian: {
-            asrApiKeyConfigured: backendNotes?.configs?.bailian?.asrApiKeyConfigured ?? false,
-            workspaceId: backendNotes?.configs?.bailian?.workspaceId ?? '',
-            asrAppKey: backendNotes?.configs?.bailian?.asrAppKey ?? '',
-            llmApiKeyConfigured: backendNotes?.configs?.bailian?.llmApiKeyConfigured ?? false,
-            summaryEndpoint: backendNotes?.configs?.bailian?.summaryEndpoint ?? '',
-            llmModelId: backendNotes?.configs?.bailian?.llmModelId ?? '',
+    getSystemSettings()
+      .then((settings) => {
+        // 后端主题为权威初始值：同步进全局 store，保证卡片/左下/<html> 三者一致。
+        if (settings.theme === 'light' || settings.theme === 'dark') {
+          setPortalTheme(settings.theme);
+        }
+        const backendSmtp = settings.smtp;
+        setSmtp({
+          server: backendSmtp?.server || defaultSmtp.server,
+          port: backendSmtp?.port || defaultSmtp.port,
+          encryption: backendSmtp?.encryption || defaultSmtp.encryption,
+          username: backendSmtp?.username || defaultSmtp.username,
+          fromAddress: backendSmtp?.fromAddress || defaultSmtp.fromAddress,
+          fromName: backendSmtp?.fromName || defaultSmtp.fromName,
+          passwordConfigured: backendSmtp?.passwordConfigured ?? false,
+        });
+        const backendNotes = settings.meetingNotes;
+        setNotes({
+          enabled: backendNotes?.enabled ?? false,
+          provider: backendNotes?.provider ?? 'bailian',
+          prompt: backendNotes?.prompt ?? '',
+          configs: {
+            bailian: {
+              asrApiKeyConfigured: backendNotes?.configs?.bailian?.asrApiKeyConfigured ?? false,
+              workspaceId: backendNotes?.configs?.bailian?.workspaceId ?? '',
+              asrAppKey: backendNotes?.configs?.bailian?.asrAppKey ?? '',
+              llmApiKeyConfigured: backendNotes?.configs?.bailian?.llmApiKeyConfigured ?? false,
+              summaryEndpoint: backendNotes?.configs?.bailian?.summaryEndpoint ?? '',
+              llmModelId: backendNotes?.configs?.bailian?.llmModelId ?? '',
+            },
+            'management-platform': {
+              platformUrl: backendNotes?.configs?.['management-platform']?.platformUrl ?? '',
+              summaryUrl: backendNotes?.configs?.['management-platform']?.summaryUrl ?? '',
+              minutesUrl: backendNotes?.configs?.['management-platform']?.minutesUrl ?? '',
+            },
           },
-          'management-platform': {
-            platformUrl: backendNotes?.configs?.['management-platform']?.platformUrl ?? '',
-            summaryUrl: backendNotes?.configs?.['management-platform']?.summaryUrl ?? '',
-            minutesUrl: backendNotes?.configs?.['management-platform']?.minutesUrl ?? '',
-          },
-        },
+        });
+      })
+      .catch((cause) => {
+        setError(settingsError(cause, '加载系统设置失败，请刷新重试。'));
+      })
+      .finally(() => {
+        setLoading(false);
       });
-    }).catch((cause) => {
-      setError(settingsError(cause, '加载系统设置失败，请刷新重试。'));
-    }).finally(() => {
-      setLoading(false);
-    });
-  }, []);
+    // setPortalTheme 为 useCallback 稳定引用，此处仅随挂载执行一次。
+  }, [setPortalTheme]);
 
-  const saveTheme = useCallback(async (selected: PortalTheme) => {
-    const result = await writeQueue(() => updateTheme(selected));
-    setTheme(result.theme);
-    applyPortalTheme(result.theme);
-  }, []);
+  const saveTheme = useCallback(
+    async (selected: PortalTheme) => {
+      const result = await writeQueue(() => updateTheme(selected));
+      // setPortalTheme 内部更新 <html> class + localStorage 并派发 portal-theme-change，
+      // 左下 ThemeToggle 与其他订阅者同步刷新。
+      setPortalTheme(result.theme);
+    },
+    [setPortalTheme],
+  );
 
-  const saveSmtp = useCallback(async (patch: Partial<SmtpUpdate>) => {
-    const merged = { ...smtp, ...patch };
-    const result = await writeQueue(() => updateSmtp(merged));
-    setSmtp((previous) => ({ ...previous, ...patch, passwordConfigured: result.passwordConfigured }));
-  }, [smtp]);
+  const saveSmtp = useCallback(
+    async (patch: Partial<SmtpUpdate>) => {
+      const merged = { ...smtp, ...patch };
+      const result = await writeQueue(() => updateSmtp(merged));
+      setSmtp((previous) => ({
+        ...previous,
+        ...patch,
+        passwordConfigured: result.passwordConfigured,
+      }));
+    },
+    [smtp],
+  );
 
   const saveNotes = useCallback(async (update: Parameters<typeof updateMeetingNotes>[0]) => {
     const result = await writeQueue(() => updateMeetingNotes(update));
@@ -111,21 +140,39 @@ export default function AdminSystemSettingsPage() {
           prompt: result.meetingNotes?.prompt ?? previous.prompt,
           configs: {
             bailian: {
-              asrApiKeyConfigured: result.meetingNotes?.configs?.bailian?.asrApiKeyConfigured ?? previous.configs.bailian.asrApiKeyConfigured,
-              workspaceId: result.meetingNotes?.configs?.bailian?.workspaceId ?? previous.configs.bailian.workspaceId,
-              asrAppKey: result.meetingNotes?.configs?.bailian?.asrAppKey ?? previous.configs.bailian.asrAppKey,
-              llmApiKeyConfigured: result.meetingNotes?.configs?.bailian?.llmApiKeyConfigured ?? previous.configs.bailian.llmApiKeyConfigured,
-              summaryEndpoint: result.meetingNotes?.configs?.bailian?.summaryEndpoint ?? previous.configs.bailian.summaryEndpoint,
-              llmModelId: result.meetingNotes?.configs?.bailian?.llmModelId ?? previous.configs.bailian.llmModelId,
+              asrApiKeyConfigured:
+                result.meetingNotes?.configs?.bailian?.asrApiKeyConfigured ??
+                previous.configs.bailian.asrApiKeyConfigured,
+              workspaceId:
+                result.meetingNotes?.configs?.bailian?.workspaceId ??
+                previous.configs.bailian.workspaceId,
+              asrAppKey:
+                result.meetingNotes?.configs?.bailian?.asrAppKey ??
+                previous.configs.bailian.asrAppKey,
+              llmApiKeyConfigured:
+                result.meetingNotes?.configs?.bailian?.llmApiKeyConfigured ??
+                previous.configs.bailian.llmApiKeyConfigured,
+              summaryEndpoint:
+                result.meetingNotes?.configs?.bailian?.summaryEndpoint ??
+                previous.configs.bailian.summaryEndpoint,
+              llmModelId:
+                result.meetingNotes?.configs?.bailian?.llmModelId ??
+                previous.configs.bailian.llmModelId,
             },
             'management-platform': {
-              platformUrl: result.meetingNotes?.configs?.['management-platform']?.platformUrl ?? previous.configs['management-platform'].platformUrl,
-              summaryUrl: result.meetingNotes?.configs?.['management-platform']?.summaryUrl ?? previous.configs['management-platform'].summaryUrl,
-              minutesUrl: result.meetingNotes?.configs?.['management-platform']?.minutesUrl ?? previous.configs['management-platform'].minutesUrl,
+              platformUrl:
+                result.meetingNotes?.configs?.['management-platform']?.platformUrl ??
+                previous.configs['management-platform'].platformUrl,
+              summaryUrl:
+                result.meetingNotes?.configs?.['management-platform']?.summaryUrl ??
+                previous.configs['management-platform'].summaryUrl,
+              minutesUrl:
+                result.meetingNotes?.configs?.['management-platform']?.minutesUrl ??
+                previous.configs['management-platform'].minutesUrl,
             },
           },
         };
-        
+
         // Apply the update we just sent to ensure the saved field always gets its value
         if ('configProvider' in update && 'config' in update) {
           if (update.configProvider === 'bailian') {
@@ -140,19 +187,39 @@ export default function AdminSystemSettingsPage() {
             };
           }
         }
-        
+
         return merged;
       });
-    } else setNotes((previous) => ({ ...previous, ...('enabled' in update ? { enabled: update.enabled } : {}), ...('prompt' in update ? { prompt: update.prompt } : {}), ...('provider' in update ? { provider: update.provider } : {}) }));
+    } else
+      setNotes((previous) => ({
+        ...previous,
+        ...('enabled' in update ? { enabled: update.enabled } : {}),
+        ...('prompt' in update ? { prompt: update.prompt } : {}),
+        ...('provider' in update ? { provider: update.provider } : {}),
+      }));
   }, []);
 
-  if (loading) return <div className="flex items-center justify-center py-12"><p className={settingsMuted}>加载系统设置...</p></div>;
-  if (error) return <div className="flex items-center justify-center py-12"><p className={settingsDanger}>{error}</p></div>;
+  if (loading)
+    return (
+      <div className="flex items-center justify-center py-12">
+        <p className={settingsMuted}>加载系统设置...</p>
+      </div>
+    );
+  if (error)
+    return (
+      <div className="flex items-center justify-center py-12">
+        <p className={settingsDanger}>{error}</p>
+      </div>
+    );
 
   return (
     <div className="space-y-3">
       <Card>
-        <SettingsHeading icon={<Palette width={17} height={17} />} title="外观主题" description="选择管理平台的默认显示主题" />
+        <SettingsHeading
+          icon={<Palette width={17} height={17} />}
+          title="外观主题"
+          description="选择管理平台的默认显示主题"
+        />
         <CardContent className="space-y-2">
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {(['light', 'dark'] as const).map((value) => {
@@ -160,17 +227,37 @@ export default function AdminSystemSettingsPage() {
               const Icon = value === 'light' ? Sun : Moon;
               const label = value === 'light' ? '浅色主题' : '深色主题';
               return (
-                <Button key={value} variant="outline" onClick={() => void saveTheme(value)} className={cn(
-                  'h-11 justify-start gap-3 text-xs cursor-pointer transition-all',
-                  active && 'border-suite-primary bg-suite-primary-soft text-suite-primary dark:border-suite-primary-dark dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark',
-                  !active && 'hover:border-suite-primary/50 dark:hover:border-suite-primary-dark/50',
-                )}>
+                <Button
+                  key={value}
+                  variant="outline"
+                  onClick={() => void saveTheme(value)}
+                  className={cn(
+                    'h-11 justify-start gap-3 text-xs cursor-pointer transition-all',
+                    active &&
+                      'border-suite-primary bg-suite-primary-soft text-suite-primary dark:border-suite-primary-dark dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark',
+                    !active &&
+                      'hover:border-suite-primary/50 dark:hover:border-suite-primary-dark/50',
+                  )}
+                >
                   <Icon width={16} height={16} aria-hidden="true" />
                   {label}
                   {active && (
-                    <svg width="17" height="17" viewBox="0 0 17 17" fill="none" className="ml-auto" aria-label="当前主题">
+                    <svg
+                      width="17"
+                      height="17"
+                      viewBox="0 0 17 17"
+                      fill="none"
+                      className="ml-auto"
+                      aria-label="当前主题"
+                    >
                       <circle cx="8.5" cy="8.5" r="7.5" stroke="currentColor" strokeWidth="1.5" />
-                      <path d="M6 8.5L8 10.5L11 6.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      <path
+                        d="M6 8.5L8 10.5L11 6.5"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
                     </svg>
                   )}
                 </Button>

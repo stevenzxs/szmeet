@@ -5,19 +5,29 @@ import { Checkbox } from '../components/ui/checkbox';
 import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
 import { logoAssetUrl } from '../helpers/logoUrls';
+import { updateTheme } from './systemSettings';
 import { usePortalTheme } from './theme';
 
-export const ThemeToggle: React.FC<{ className?: string; iconOnly?: boolean }> = ({
-  className,
-  iconOnly = false,
-}) => {
+export const ThemeToggle: React.FC<{
+  className?: string;
+  iconOnly?: boolean;
+  /** 仅管理后台外壳传 true：本地即时切换的同时持久化到后端主题接口。 */
+  syncServerTheme?: boolean;
+}> = ({ className, iconOnly = false, syncServerTheme = false }) => {
   const [theme, setTheme] = usePortalTheme();
   const dark = theme === 'dark';
   return (
     <button
       type="button"
       aria-label={dark ? '切换为浅色主题' : '切换为深色主题'}
-      onClick={() => setTheme(dark ? 'light' : 'dark')}
+      onClick={() => {
+        const next = dark ? 'light' : 'dark';
+        setTheme(next);
+        if (syncServerTheme) {
+          // 失败不阻断本地切换（本地已是即时真值），避免未捕获 Promise 报错。
+          void updateTheme(next).catch(() => undefined);
+        }
+      }}
       className={cn(
         'inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-xs whitespace-nowrap text-suite-muted transition-colors hover:bg-suite-subtle hover:text-suite-text dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark',
         iconOnly ? 'w-10 px-0' : 'gap-1.5 px-3',
