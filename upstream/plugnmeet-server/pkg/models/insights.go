@@ -239,7 +239,22 @@ func (s *InsightsModel) ActivateTextTask(ctx context.Context, serviceType insigh
 }
 
 // GetSupportedLanguagesForService returns the list of supported languages for a single, specific service.
+//
+// Contract:
+//   - Service configured & healthy: returns the provider's language list.
+//   - Service type not defined in insights.services config: returns an empty,
+//     non-nil list and no error. Callers must treat an empty list as
+//     "this deployment does not offer the service", not as a failure.
+//   - Service defined but misconfigured (missing provider/account/credentials):
+//     returns an error so genuine configuration problems stay visible.
 func (s *InsightsModel) GetSupportedLanguagesForService(ctx context.Context, serviceType insights.ServiceType) ([]*plugnmeet.InsightsSupportedLangInfo, error) {
+	if s.appConfig == nil || s.appConfig.Insights == nil {
+		return nil, fmt.Errorf("insights feature wasn't configured")
+	}
+	if _, configured := s.appConfig.Insights.Services[serviceType]; !configured {
+		return []*plugnmeet.InsightsSupportedLangInfo{}, nil
+	}
+
 	// 1. Get the configuration for the requested service.
 	targetAccount, serviceConfig, err := s.appConfig.Insights.GetProviderAccountForService(serviceType)
 	if err != nil {
