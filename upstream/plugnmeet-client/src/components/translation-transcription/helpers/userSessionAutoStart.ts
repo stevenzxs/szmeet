@@ -49,3 +49,14 @@ export const resolveSpokenLang = (
 export const userSessionAutoStartState = {
   userStopped: false,
 };
+
+/**
+ * Whether the personal modal should show the session controls (start/stop
+ * button and related options). The controls stay visible while the service
+ * is running even if the user toggled the "enable transcription" switch off,
+ * so the running session can always be stopped.
+ */
+export const shouldShowSessionControls = (
+  enableSpeech: boolean,
+  isServiceActive: boolean,
+): boolean => enableSpeech || isServiceActive;
