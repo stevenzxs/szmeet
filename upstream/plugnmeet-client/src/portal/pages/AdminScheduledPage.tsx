@@ -6,6 +6,7 @@ import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleM
 import AdminDataCard from '../components/admin/AdminDataCard';
 import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
 import AdminPagination from '../components/admin/AdminPagination';
+import { showToast } from '../toast';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import {
@@ -47,7 +48,6 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
   const [meetings, setMeetings] = useState<ScheduledMeeting[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [applied, setApplied] = useState<{ keyword: string; status: StatusFilter }>({
@@ -98,7 +98,12 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
         auth: true,
         body: { room_id: m.room_id, ...(hostKey ? { host_key: hostKey } : {}) },
       });
-      window.location.href = `/?access_token=${encodeURIComponent(res.token)}`;
+      // UI-20261224-06：新开窗口/标签页进入会议室，原管理页停留在 #/manager 不跳走。
+      window.open(
+        `${window.location.origin}/?access_token=${encodeURIComponent(res.token)}`,
+        '_blank',
+        'noopener,noreferrer',
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : '进入会议失败（如需密码请通过会议号加入）');
     }
@@ -107,8 +112,7 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
   const copyLink = async (m: ScheduledMeeting) => {
     const link = m.meeting_link || buildMeetingLink(window.location.origin, m.room_id);
     await window.navigator.clipboard.writeText(link);
-    setNotice(`会议“${m.title}”链接已复制`);
-    window.setTimeout(() => setNotice(''), 2500);
+    showToast(`会议“${m.title}”链接已复制`);
   };
 
   const remove = async () => {
@@ -119,6 +123,7 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
         auth: true,
       });
       setDeleteTarget(null);
+      showToast('会议预定已取消');
       void load();
     } catch (err) {
       setError(err instanceof Error ? err.message : '删除预定失败');
@@ -198,11 +203,6 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
       </AdminFilterBar>
 
       <ErrorBanner message={error} />
-      {notice && (
-        <p role="status" className="text-xs text-suite-success dark:text-suite-success-dark">
-          {notice}
-        </p>
-      )}
 
       <AdminDataCard
         action={

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bolt, Check, Copy, Hash, Plus, Trash } from '@ricons/tabler';
+import { Bolt, Check, Copy, Hash, Plus, Refresh, Trash } from '@ricons/tabler';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import {
@@ -17,6 +17,7 @@ import JoinMeetingDialog from '../components/JoinMeetingDialog';
 import MinutesDetailDialog from '../components/MinutesDetailDialog';
 import PortalRail from '../components/PortalRail';
 import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleMeetingDialog';
+import { showToast } from '../toast';
 import { buildMeetingLink, formatFullDateTime, formatMeetingTime } from '../scheduleUtils';
 import { getHomeTab } from '../route';
 import { ErrorBanner } from '../ui';
@@ -62,9 +63,9 @@ const HomePage: React.FC = () => {
   const [showJoin, setShowJoin] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState<ScheduledMeeting | null>(null);
   const [minutesTarget, setMinutesTarget] = useState<HistoryMeeting | null>(null);
-  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loadingQuick, setLoadingQuick] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const loadLists = useCallback(async () => {
     try {
@@ -91,11 +92,34 @@ const HomePage: React.FC = () => {
     }
   }, [loadLists]);
 
+  // UI-20261224-06：从 #/manager 等标签页切回时自动同步两个列表，无需手动刷新。
+  useEffect(() => {
+    const refreshOnReturn = () => {
+      if (document.visibilityState === 'visible') void loadLists();
+    };
+    window.addEventListener('focus', refreshOnReturn);
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    return () => {
+      window.removeEventListener('focus', refreshOnReturn);
+      document.removeEventListener('visibilitychange', refreshOnReturn);
+    };
+  }, [loadLists]);
+
+  const handleRefreshLists = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await loadLists();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   useEffect(() => {
     const onHash = () => {
       setTab(getHomeTab(window.location.hash));
       if (window.location.hash.includes('view=minutes')) {
-        setNotice('在“会议历史”中选择已结束会议，点击“查看纪要”可查看概览与生成状态');
+        showToast('在“会议历史”中选择已结束会议，点击“查看纪要”可查看概览与生成状态');
       }
     };
     window.addEventListener('hashchange', onHash);
@@ -138,8 +162,7 @@ const HomePage: React.FC = () => {
     await window.navigator.clipboard.writeText(
       buildMeetingLink(window.location.origin, roomIdToCopy),
     );
-    setNotice(`会议号 ${roomIdToCopy} 的邀请链接已复制`);
-    window.setTimeout(() => setNotice(''), 2500);
+    showToast(`会议号 ${roomIdToCopy} 的邀请链接已复制`);
   };
 
   const cancelMeeting = async () => {
@@ -175,79 +198,7 @@ const HomePage: React.FC = () => {
       <PortalRail className="min-h-dvh max-md:hidden" />
 
       <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
-        <section className="max-lg:w-full shrink-0 border-b border-suite-border bg-suite-surface p-6 dark:border-suite-border-dark dark:bg-suite-surface-dark lg:w-[448px] lg:border-b-0 lg:border-r lg:p-10">
-          <div className="flex flex-col gap-2">
-            <h1 className="text-[26px] leading-tight font-bold text-suite-text dark:text-suite-text-dark">
-              我的会议
-            </h1>
-            <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
-              开始、加入或预定视频会议
-            </p>
-          </div>
-
-          <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-6">
-            {quickActions.map((a) => {
-              const Icon = a.icon;
-              return (
-                <button
-                  key={a.label}
-                  type="button"
-                  onClick={a.onClick}
-                  disabled={a.loading}
-                  className="group flex w-full cursor-pointer flex-col items-center gap-2.5 disabled:opacity-60"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="flex h-24 w-24 items-center justify-center rounded-[22px] bg-suite-primary text-white transition-transform group-hover:-translate-y-0.5 group-hover:bg-suite-primary-hover"
-                  >
-                    <Icon width={30} height={30} strokeWidth={1.8} />
-                  </span>
-                  <span className="text-sm text-suite-text dark:text-suite-text-dark">
-                    {a.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (/^\d{9}$/.test(roomId)) {
-                setShowJoin(true);
-              } else {
-                setError('请输入 9 位数字会议号');
-              }
-            }}
-            className="mt-6 flex flex-col gap-2.5 rounded-[10px] bg-suite-subtle p-[14px] dark:bg-suite-subtle-dark"
-          >
-            <label
-              htmlFor="home-room-input"
-              className="text-xs text-suite-text dark:text-suite-text-dark"
-            >
-              通过会议号加入
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                id="home-room-input"
-                inputMode="numeric"
-                maxLength={9}
-                value={roomId}
-                onChange={(e) => setRoomId(e.target.value.replace(/\D/g, ''))}
-                placeholder="9 位会议号"
-                className="h-11 min-w-0 flex-1 rounded-lg border border-suite-border bg-suite-surface px-3 text-xs text-suite-text outline-none placeholder:text-suite-muted focus:border-suite-primary dark:border-suite-border-dark dark:bg-suite-bg-dark dark:text-suite-text-dark dark:placeholder:text-suite-muted-dark"
-              />
-              <Button type="submit" disabled={roomId.length !== 9} className="h-11 px-4">
-                加入
-              </Button>
-            </div>
-            <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
-              输入会议号后可填写密码或主持人密钥
-            </p>
-          </form>
-        </section>
-
-        <section className="min-w-0 flex-1 p-6 lg:p-16">
+        <section className="order-2 min-w-0 flex-1 p-6 lg:p-16">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-suite-border pb-5 dark:border-suite-border-dark">
             <div className="flex items-baseline gap-3">
               <h2 className="text-[26px] leading-tight font-bold text-suite-text dark:text-suite-text-dark">
@@ -257,37 +208,51 @@ const HomePage: React.FC = () => {
                 {weekdays[now.getDay()]}
               </span>
             </div>
-            <div className="flex items-center gap-5" role="tablist" aria-label="我的会议列表">
-              {(['scheduled', 'history'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t}
-                  onClick={() => setTab(t)}
-                  className={cn(
-                    'flex h-6 cursor-pointer items-center rounded-xl px-[9px] text-xs transition-colors',
-                    tab === t
-                      ? 'bg-suite-primary-soft font-medium text-suite-primary dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark'
-                      : 'text-suite-muted hover:text-suite-text dark:text-suite-muted-dark dark:hover:text-suite-text-dark',
-                  )}
-                >
-                  {t === 'scheduled' ? '预定会议' : '会议历史'}
-                </button>
-              ))}
+            <div className="flex items-center gap-3">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="刷新会议列表"
+                    title="刷新会议列表"
+                    onClick={handleRefreshLists}
+                    disabled={refreshing}
+                    className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-suite-border bg-suite-surface text-suite-muted transition-colors hover:bg-suite-subtle hover:text-suite-text disabled:cursor-default disabled:opacity-60 dark:border-suite-border-dark dark:bg-suite-surface-dark dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark"
+                  >
+                    <Refresh
+                      width={15}
+                      height={15}
+                      aria-hidden="true"
+                      className={cn(refreshing && 'animate-spin')}
+                    />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>刷新会议列表</TooltipContent>
+              </Tooltip>
+              <div className="flex items-center gap-5" role="tablist" aria-label="我的会议列表">
+                {(['scheduled', 'history'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t}
+                    onClick={() => setTab(t)}
+                    className={cn(
+                      'flex h-6 cursor-pointer items-center rounded-xl px-[9px] text-xs transition-colors',
+                      tab === t
+                        ? 'bg-suite-primary-soft font-medium text-suite-primary dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark'
+                        : 'text-suite-muted hover:text-suite-text dark:text-suite-muted-dark dark:hover:text-suite-text-dark',
+                    )}
+                  >
+                    {t === 'scheduled' ? '预定会议' : '会议历史'}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="mt-4 flex flex-col gap-2">
+          <div className="mt-4">
             <ErrorBanner message={error} />
-            {notice && (
-              <p
-                role="status"
-                className="rounded-lg bg-emerald-50 px-4 py-2 text-xs text-suite-success dark:bg-emerald-950/40 dark:text-suite-success-dark"
-              >
-                {notice}
-              </p>
-            )}
           </div>
 
           {tab === 'scheduled' ? (
@@ -393,6 +358,78 @@ const HomePage: React.FC = () => {
             </div>
           )}
         </section>
+
+        <section className="order-1 max-lg:w-full shrink-0 border-b border-suite-border bg-suite-surface p-6 dark:border-suite-border-dark dark:bg-suite-surface-dark lg:w-[448px] lg:border-b-0 lg:border-r lg:p-10">
+          <div className="flex flex-col gap-2">
+            <h1 className="text-[26px] leading-tight font-bold text-suite-text dark:text-suite-text-dark">
+              我的会议
+            </h1>
+            <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+              开始、加入或预定视频会议
+            </p>
+          </div>
+
+          <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-6">
+            {quickActions.map((a) => {
+              const Icon = a.icon;
+              return (
+                <button
+                  key={a.label}
+                  type="button"
+                  onClick={a.onClick}
+                  disabled={a.loading}
+                  className="group flex w-full cursor-pointer flex-col items-center gap-2.5 disabled:opacity-60"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-24 w-24 items-center justify-center rounded-[22px] bg-suite-primary text-white transition-transform group-hover:-translate-y-0.5 group-hover:bg-suite-primary-hover"
+                  >
+                    <Icon width={30} height={30} strokeWidth={1.8} />
+                  </span>
+                  <span className="text-sm text-suite-text dark:text-suite-text-dark">
+                    {a.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (/^\d{9}$/.test(roomId)) {
+                setShowJoin(true);
+              } else {
+                setError('请输入 9 位数字会议号');
+              }
+            }}
+            className="mt-6 flex flex-col gap-2.5 rounded-[10px] bg-suite-subtle p-[14px] dark:bg-suite-subtle-dark"
+          >
+            <label
+              htmlFor="home-room-input"
+              className="text-xs text-suite-text dark:text-suite-text-dark"
+            >
+              通过会议号加入
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id="home-room-input"
+                inputMode="numeric"
+                maxLength={9}
+                value={roomId}
+                onChange={(e) => setRoomId(e.target.value.replace(/\D/g, ''))}
+                placeholder="9 位会议号"
+                className="h-11 min-w-0 flex-1 rounded-lg border border-suite-border bg-suite-surface px-3 text-xs text-suite-text outline-none placeholder:text-suite-muted focus:border-suite-primary dark:border-suite-border-dark dark:bg-suite-bg-dark dark:text-suite-text-dark dark:placeholder:text-suite-muted-dark"
+              />
+              <Button type="submit" disabled={roomId.length !== 9} className="h-11 px-4">
+                加入
+              </Button>
+            </div>
+            <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+              输入会议号后可填写密码或主持人密钥
+            </p>
+          </form>
+        </section>
       </div>
 
       {showSchedule && user && (
@@ -402,7 +439,7 @@ const HomePage: React.FC = () => {
           onScheduled={(m) => {
             setTab('scheduled');
             void loadLists();
-            setNotice(`会议“${m.title}”预定成功，会议号 ${m.room_id}`);
+            showToast(`会议“${m.title}”预定成功，会议号 ${m.room_id}`);
           }}
         />
       )}
