@@ -63,6 +63,10 @@ test:
       enabled: false
       description: "实时转写系统集成（由 test bot 通过 docs/test/verify-realtime-transcription.mjs 真实浏览器端到端执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
+    pb:
+      enabled: false
+      description: "门户品牌文案与退出对话框交互（用户反馈自动收录；由 test bot 通过 docs/test/verify-portal-brand-dialog-ui.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
 
 notification:
   enabled: false
