@@ -74,6 +74,7 @@ func newProductAdminMeetingController(
 }
 
 func (ac *ProductAdminMeetingController) HandleListScheduled(c fiber.Ctx) error {
+	setNoStoreHeaders(c)
 	admin := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
 	list, err := ac.schedule.ListScheduled(c.RequestCtx(), admin, true)
 	if err != nil {
@@ -128,6 +129,7 @@ func (ac *ProductAdminMeetingController) HandleCancelScheduled(c fiber.Ctx) erro
 }
 
 func (ac *ProductAdminMeetingController) HandleHistory(c fiber.Ctx) error {
+	setNoStoreHeaders(c)
 	admin := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
 	list, err := ac.history.ListHistory(c.RequestCtx(), admin, true)
 	if err != nil {
