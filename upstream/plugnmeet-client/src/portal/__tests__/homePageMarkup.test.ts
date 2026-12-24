@@ -42,4 +42,60 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(homePage).toContain('MinutesDetailDialog');
     expect(homePage).toContain('setMinutesTarget(h)');
   });
+
+  it('places a refresh icon button left of the 预定会议 tab (UI-20261224-06)', () => {
+    expect(homePage).toContain('aria-label="刷新会议列表"');
+    expect(homePage).toContain('title="刷新会议列表"');
+    // 刷新按钮与 tablist 包在同一 flex 行（gap-3），整体在「预定会议」tab 左侧。
+    expect(homePage).toContain('flex items-center gap-3');
+    expect(homePage).toContain('role="tablist"');
+    // 图标按钮 32×32、刷新线性图标、刷新中旋转并防重复点击。
+    expect(homePage).toContain('h-8 w-8');
+    expect(homePage).toContain('<Refresh');
+    expect(homePage).toContain('animate-spin');
+    expect(homePage).toContain('disabled={refreshing}');
+  });
+
+  it('refreshes both scheduled and history lists with one click (UI-20261224-06)', () => {
+    expect(homePage).toContain("'/api/v1/meetings/scheduled'");
+    expect(homePage).toContain("'/api/v1/meetings/history'");
+    expect(homePage).toContain('Promise.all');
+    expect(homePage).toContain('await loadLists()');
+  });
+
+  it('keeps list rows mounted while refreshing (no pre-clear, no flicker)', () => {
+    const loadListsBody = homePage.slice(
+      homePage.indexOf('const loadLists'),
+      homePage.indexOf('}, []);'),
+    );
+    expect(loadListsBody).not.toContain('setScheduled([])');
+    expect(loadListsBody).not.toContain('setHistory([])');
+  });
+
+  it('re-syncs both lists when the user returns to the home tab (UI-20261224-06)', () => {
+    expect(homePage).toContain("window.addEventListener('focus'");
+    expect(homePage).toContain("document.addEventListener('visibilitychange'");
+    expect(homePage).toContain("window.removeEventListener('focus'");
+    expect(homePage).toContain("document.removeEventListener('visibilitychange'");
+  });
+
+  it('routes all feedback through the Message toast instead of an inline notice (UI-20261224-06)', () => {
+    expect(homePage).not.toContain('const [notice, setNotice]');
+    expect(homePage).not.toContain('{notice &&');
+    expect(homePage).toContain('showToast');
+    expect(homePage).toContain('会议号 ${roomIdToCopy} 的邀请链接已复制');
+    expect(homePage).toContain('会议“${m.title}”预定成功，会议号 ${m.room_id}');
+    expect(homePage).toContain('在“会议历史”中选择已结束会议，点击“查看纪要”可查看概览与生成状态');
+  });
+
+  it('keeps the 预定会议 tab before the quick action in document order (UI-20261224-06)', () => {
+    // 黑盒脚本的刷新按钮定位器按文档顺序取第一个 innerText 为「预定会议」的 [role="tab"]/button，
+    // 日程区（含 tablist）必须先于左侧快捷操作区挂载（视觉顺序由 order 类保持），
+    // 否则定位器命中快捷入口按钮导致几何断言必失败。
+    const scheduleSectionIdx = homePage.indexOf('<section className="order-2 min-w-0 flex-1');
+    const quickSectionIdx = homePage.indexOf('<section className="order-1 max-lg:w-full');
+    expect(scheduleSectionIdx).toBeGreaterThan(-1);
+    expect(quickSectionIdx).toBeGreaterThan(-1);
+    expect(scheduleSectionIdx).toBeLessThan(quickSectionIdx);
+  });
 });

@@ -4,6 +4,7 @@ import { apiRequest, clearSessionToken, getSessionToken } from './api';
 import { applyPortalTheme, getPortalTheme } from './theme';
 import { getManagerSection, getPortalRoute } from './route';
 import { getProtectedRouteView } from './protectedRoute';
+import ToastViewport from './toast';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 
@@ -80,6 +81,7 @@ const PortalApp: React.FC = () => {
       <Suspense fallback={<div className="p-10 text-center text-sm text-slate-500">加载中…</div>}>
         {renderPage()}
       </Suspense>
+      <ToastViewport />
     </TooltipProvider>
   );
 };

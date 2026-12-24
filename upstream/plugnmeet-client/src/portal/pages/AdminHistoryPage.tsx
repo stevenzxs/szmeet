@@ -8,6 +8,7 @@ import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/ad
 import AdminPagination from '../components/admin/AdminPagination';
 import TableIconButton from '../components/admin/TableIconButton';
 import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
+import { showToast } from '../toast';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import {
@@ -70,7 +71,6 @@ const AdminHistoryPage: React.FC = () => {
   const [applied, setApplied] = useState({ keyword: '', recording: 'all' });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [minutesTarget, setMinutesTarget] = useState<AdminHistoryItem | null>(null);
   const { view, setView } = useAdminViewPreference('history');
 
@@ -137,8 +137,7 @@ const AdminHistoryPage: React.FC = () => {
     a.download = `meeting-history-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    setNotice(`已导出 ${filtered.length} 条会议历史记录`);
-    window.setTimeout(() => setNotice(''), 2500);
+    showToast(`已导出 ${filtered.length} 条会议历史记录`);
   };
 
   const renderActions = (it: AdminHistoryItem) => (
@@ -154,7 +153,7 @@ const AdminHistoryPage: React.FC = () => {
         label={`查看 ${it.title} 纪要`}
         icon={FileText}
         onClick={() => {
-          setNotice(
+          showToast(
             it.has_summary
               ? `会议 ${it.room_id} 纪要已生成，可在会议室“会议纪要”面板查看`
               : `会议 ${it.room_id} 暂无 AI 纪要`,
@@ -200,11 +199,6 @@ const AdminHistoryPage: React.FC = () => {
       </AdminFilterBar>
 
       <ErrorBanner message={error} />
-      {notice && (
-        <p role="status" className="text-xs text-suite-success dark:text-suite-success-dark">
-          {notice}
-        </p>
-      )}
 
       <AdminDataCard
         action={

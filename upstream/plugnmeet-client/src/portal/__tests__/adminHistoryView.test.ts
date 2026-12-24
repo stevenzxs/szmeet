@@ -12,7 +12,9 @@ describe('AdminHistoryPage dual view contract', () => {
   });
 
   it('preserves summary dialog and recording eligibility in both view branches', () => {
-    expect(historyPage.match(/setNotice\(/g)?.length).toBeGreaterThanOrEqual(2);
+    // UI-20261224-06：导出与纪要两处反馈从内联 setNotice 改为统一 Message 浮层 showToast。
+    expect(historyPage.match(/showToast\(/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(historyPage).not.toContain('setNotice');
     expect(historyPage.match(/canDownloadRecording\(it\)/g)?.length).toBeGreaterThanOrEqual(2);
     expect(historyPage).toContain('MinutesDetailDialog');
   });
