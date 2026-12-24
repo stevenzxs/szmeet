@@ -21,14 +21,18 @@ describe('AdminLayout responsive shell contract', () => {
     expect(adminLayout).toContain('退出登录');
   });
 
-  it('pairs all five manager sections with their decorative Tabler icons', () => {
-    expect(adminLayout).toContain("{ key: 'users', label: '用户管理', icon: Users }");
-    expect(adminLayout).toContain("{ key: 'scheduled', label: '会议预定', icon: CalendarEvent }");
-    expect(adminLayout).toContain("{ key: 'permissions', label: '权限管理', icon: ShieldCheck }");
-    expect(adminLayout).toContain("{ key: 'menus', label: '菜单管理', icon: LayoutSidebar }");
-    expect(adminLayout).toContain("{ key: 'history', label: '会议历史', icon: History }");
-    expect(adminLayout).toContain('aria-hidden="true"');
-    expect(adminLayout).toContain('width={17} height={17}');
+  it('drives the sidebar nav from the shared backend menus store (UI-20261224-05)', () => {
+    expect(adminLayout).toContain('useAdminMenus');
+    expect(adminLayout).toContain('deriveNavMenus');
+    expect(adminLayout).toContain('aria-label="管理后台菜单"');
+    expect(adminLayout).toContain('aria-current=');
+    expect(adminLayout).toContain('管理后台菜单');
+  });
+
+  it('persists theme changes from the admin sidebar toggles (UI-20261224-05)', () => {
+    expect(adminLayout.match(/<ThemeToggle[^>]*syncServerTheme/g)?.length).toBeGreaterThanOrEqual(
+      2,
+    );
   });
 
   it('pairs the shared horizontal theme label with its matching decorative Tabler icon', () => {
@@ -36,6 +40,11 @@ describe('AdminLayout responsive shell contract', () => {
     expect(portalUi).toContain('Sun');
     expect(portalUi).toContain("dark ? '浅色' : '深色'");
     expect(portalUi).toContain("dark ? '切换为浅色主题' : '切换为深色主题'");
+  });
+
+  it('lets the admin shell persist theme to the backend without affecting the home rail', () => {
+    expect(portalUi).toContain('syncServerTheme');
+    expect(portalUi).toContain('updateTheme');
   });
 
   it('styles the shared theme toggle as an unbordered single-line text button', () => {

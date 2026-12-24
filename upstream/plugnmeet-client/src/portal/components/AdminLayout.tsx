@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import { CalendarEvent, History, LayoutSidebar, Logout, Settings, ShieldCheck, Users } from '@ricons/tabler';
+import {
+  CalendarEvent,
+  History,
+  LayoutSidebar,
+  Logout,
+  Settings,
+  ShieldCheck,
+  Users,
+} from '@ricons/tabler';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,
@@ -11,6 +19,7 @@ import {
 } from '../../components/ui/dialog';
 import { TooltipProvider } from '../../components/ui/tooltip';
 import { cn } from '../../lib/utils';
+import { deriveNavMenus, useAdminMenus, type AdminNavItem } from '../adminMenus';
 import { logoutToLogin } from '../PortalApp';
 import type { ManagerSection } from '../route';
 import { Brand, ThemeToggle } from '../ui';
@@ -24,14 +33,24 @@ interface AdminLayoutProps {
   children: React.ReactNode;
 }
 
-const navItems = [
-  { key: 'users', label: '用户管理', icon: Users },
-  { key: 'scheduled', label: '会议预定', icon: CalendarEvent },
-  { key: 'permissions', label: '权限管理', icon: ShieldCheck },
-  { key: 'menus', label: '菜单管理', icon: LayoutSidebar },
-  { key: 'history', label: '会议历史', icon: History },
-  { key: 'settings', label: '系统管理', icon: Settings },
-] as const;
+const sectionIcons: Record<ManagerSection, typeof Users> = {
+  users: Users,
+  scheduled: CalendarEvent,
+  permissions: ShieldCheck,
+  menus: LayoutSidebar,
+  history: History,
+  settings: Settings,
+};
+
+/** 菜单未加载完成前的内置回退导航（与后端种子菜单一致的 6 项，保证首帧可用）。 */
+const fallbackNavItems: AdminNavItem[] = [
+  { key: 'users', name: '用户管理', section: 'users' },
+  { key: 'scheduled', name: '会议预定', section: 'scheduled' },
+  { key: 'permissions', name: '权限管理', section: 'permissions' },
+  { key: 'menus', name: '菜单管理', section: 'menus' },
+  { key: 'history', name: '会议历史', section: 'history' },
+  { key: 'settings', name: '系统管理', section: 'settings' },
+];
 
 const AdminLayout: React.FC<AdminLayoutProps> = ({
   active,
@@ -42,6 +61,8 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
   children,
 }) => {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const { menus, loaded } = useAdminMenus();
+  const navItems = loaded ? deriveNavMenus(menus) : fallbackNavItems;
 
   return (
     <TooltipProvider delayDuration={120}>
@@ -57,7 +78,7 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
           <div className="mb-4 flex items-center justify-between md:mb-6 md:block">
             <Brand />
             <div className="flex items-center gap-1 md:hidden">
-              <ThemeToggle />
+              <ThemeToggle syncServerTheme />
               <button
                 type="button"
                 aria-label="退出登录"
@@ -75,13 +96,13 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
             className="flex flex-row gap-2 overflow-x-auto md:flex-1 md:flex-col"
           >
             {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = active === item.key;
+              const Icon = sectionIcons[item.section];
+              const isActive = active === item.section;
               return (
                 <button
                   type="button"
                   key={item.key}
-                  onClick={() => onSectionChange(item.key)}
+                  onClick={() => onSectionChange(item.section)}
                   aria-current={isActive ? 'page' : undefined}
                   className={cn(
                     'flex h-11 shrink-0 cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-xs whitespace-nowrap transition-colors',
@@ -91,14 +112,14 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
                   )}
                 >
                   <Icon width={17} height={17} aria-hidden="true" />
-                  <span>{item.label}</span>
+                  <span>{item.name}</span>
                 </button>
               );
             })}
           </nav>
 
           <div className="mt-auto hidden flex-col items-start gap-1 md:flex">
-            <ThemeToggle className="px-2" />
+            <ThemeToggle className="px-2" syncServerTheme />
             <button
               type="button"
               aria-label="退出登录"

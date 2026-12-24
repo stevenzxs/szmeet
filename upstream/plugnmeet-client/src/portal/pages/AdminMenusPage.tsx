@@ -1,6 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { Pencil, Plus } from '@ricons/tabler';
-import { createLocalId, loadMenus, type MenuItem, type MenuType, saveMenus } from '../adminConfig';
+import {
+  createAdminMenu,
+  patchAdminMenu,
+  refreshAdminMenus,
+  sortMenus,
+  useAdminMenus,
+  type AdminMenuDto,
+  type MenuStatusValue,
+  type MenuTypeValue,
+} from '../adminMenus';
 import AdminViewToggle from '../components/AdminViewToggle';
 import AdminDataCard from '../components/admin/AdminDataCard';
 import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
@@ -35,47 +44,99 @@ import {
 import { cn } from '../../lib/utils';
 import { ErrorBanner, TextField } from '../ui';
 
-const MENU_TYPES: MenuType[] = ['目录', '菜单', '按钮'];
+const MENU_TYPES: MenuTypeValue[] = ['目录', '菜单', '按钮'];
+
+interface MenuFormState {
+  id?: string;
+  key?: string;
+  name: string;
+  path: string;
+  type: MenuTypeValue;
+  sort: number;
+  status: MenuStatusValue;
+  parent_id?: string | null;
+}
+
+const toFormState = (menu: AdminMenuDto): MenuFormState => ({
+  id: menu.id,
+  key: menu.key,
+  name: menu.name,
+  path: menu.path,
+  type: (menu.type as MenuTypeValue) || '菜单',
+  sort: menu.sort,
+  status: (menu.status as MenuStatusValue) || '正常',
+  parent_id: menu.parent_id ?? null,
+});
 
 const AdminMenusPage: React.FC = () => {
-  const [items, setItems] = useState<MenuItem[]>(() =>
-    loadMenus(typeof window === 'undefined' ? undefined : window.localStorage),
-  );
+  const { menus, loaded } = useAdminMenus();
   const [keyword, setKeyword] = useState('');
   const [status, setStatus] = useState('all');
   const [applied, setApplied] = useState({ keyword: '', status: 'all' });
-  const [editing, setEditing] = useState<MenuItem | null>(null);
+  const [editing, setEditing] = useState<MenuFormState | null>(null);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const { view, setView } = useAdminViewPreference('menus');
+
+  const sorted = useMemo(() => sortMenus(menus), [menus]);
 
   const filtered = useMemo(() => {
     const kw = applied.keyword.trim().toLowerCase();
-    return [...items]
-      .sort((a, b) => a.sort - b.sort)
-      .filter(
-        (it) =>
-          (!kw || it.name.toLowerCase().includes(kw) || it.path.toLowerCase().includes(kw)) &&
-          (applied.status === 'all' || it.status === applied.status),
-      );
-  }, [items, applied]);
+    return sorted.filter(
+      (it) =>
+        (!kw || it.name.toLowerCase().includes(kw) || it.path.toLowerCase().includes(kw)) &&
+        (applied.status === 'all' || it.status === applied.status),
+    );
+  }, [sorted, applied]);
 
-  const persist = (next: MenuItem[]) => {
-    setItems(next);
-    saveMenus(next, window.localStorage);
-  };
-
-  const openCreate = (parent?: MenuItem) => {
-    const maxSort = items.reduce((acc, it) => Math.max(acc, it.sort), 0);
+  const openCreate = (parent?: AdminMenuDto) => {
+    const maxSort = sorted.reduce((acc, it) => Math.max(acc, it.sort), 0);
+    setError('');
     setEditing({
-      id: '',
       name: '',
       path: '',
       type: parent ? '菜单' : '目录',
       sort: maxSort + 1,
       status: '正常',
-      ...(parent ? { parentId: parent.id } : {}),
+      ...(parent ? { parent_id: parent.id } : {}),
     });
   };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    if (!editing.name.trim() || !editing.path.trim()) {
+      setError('请输入菜单名称与路由地址');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    const body = {
+      name: editing.name.trim(),
+      path: editing.path.trim(),
+      type: editing.type,
+      sort: editing.sort,
+      status: editing.status,
+    };
+    try {
+      if (editing.id) {
+        await patchAdminMenu(editing.id, body);
+      } else {
+        await createAdminMenu({
+          ...body,
+          ...(editing.parent_id ? { parent_id: editing.parent_id } : {}),
+        });
+      }
+      setEditing(null);
+      await refreshAdminMenus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '保存菜单失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const isCoreMenu = editing?.key === 'menus';
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -137,7 +198,16 @@ const AdminMenusPage: React.FC = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.length === 0 ? (
+              {!loaded ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={6}
+                    className="h-24 text-center text-suite-muted dark:text-suite-muted-dark"
+                  >
+                    加载中…
+                  </TableCell>
+                </TableRow>
+              ) : filtered.length === 0 ? (
                 <TableRow>
                   <TableCell
                     colSpan={6}
@@ -150,7 +220,7 @@ const AdminMenusPage: React.FC = () => {
                 filtered.map((it) => (
                   <TableRow key={it.id}>
                     <TableCell className="font-medium">
-                      {it.parentId ? <span className="mr-1.5 text-suite-muted">└</span> : null}
+                      {it.parent_id ? <span className="mr-1.5 text-suite-muted">└</span> : null}
                       {it.name}
                     </TableCell>
                     <TableCell className="font-mono">{it.path}</TableCell>
@@ -162,7 +232,10 @@ const AdminMenusPage: React.FC = () => {
                         <TableIconButton
                           label={`编辑 ${it.name}`}
                           icon={Pencil}
-                          onClick={() => setEditing(it)}
+                          onClick={() => {
+                            setError('');
+                            setEditing(toFormState(it));
+                          }}
                         />
                         {it.type === '目录' && (
                           <TableIconButton
@@ -191,7 +264,10 @@ const AdminMenusPage: React.FC = () => {
                     <TableIconButton
                       label={`编辑 ${it.name}`}
                       icon={Pencil}
-                      onClick={() => setEditing(it)}
+                      onClick={() => {
+                        setError('');
+                        setEditing(toFormState(it));
+                      }}
                     />
                     {it.type === '目录' && (
                       <TableIconButton
@@ -226,30 +302,7 @@ const AdminMenusPage: React.FC = () => {
             <DialogTitle className="text-xl">{editing?.id ? '编辑菜单' : '新增菜单'}</DialogTitle>
           </DialogHeader>
           {editing && (
-            <form
-              className="flex flex-col gap-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!editing.name.trim() || !editing.path.trim()) {
-                  setError('请输入菜单名称与路由地址');
-                  return;
-                }
-                const updated: MenuItem = {
-                  ...editing,
-                  id: editing.id || createLocalId('menu'),
-                  name: editing.name.trim(),
-                  path: editing.path.trim(),
-                };
-                const exists = items.some((it) => it.id === updated.id);
-                persist(
-                  exists
-                    ? items.map((it) => (it.id === updated.id ? updated : it))
-                    : [...items, updated],
-                );
-                setError('');
-                setEditing(null);
-              }}
-            >
+            <form className="flex flex-col gap-4" onSubmit={submit}>
               <TextField
                 id="menu-name"
                 label="菜单名称"
@@ -264,14 +317,14 @@ const AdminMenusPage: React.FC = () => {
                 required
                 value={editing.path}
                 onChange={(e) => setEditing({ ...editing, path: e.target.value })}
-                placeholder="例如：/users"
+                placeholder="例如：/admin/users"
               />
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-2">
                   <span className="text-xs text-suite-text dark:text-suite-text-dark">类型</span>
                   <Select
                     value={editing.type}
-                    onValueChange={(v) => setEditing({ ...editing, type: v as MenuType })}
+                    onValueChange={(v) => setEditing({ ...editing, type: v as MenuTypeValue })}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -298,9 +351,9 @@ const AdminMenusPage: React.FC = () => {
                 <span className="text-xs text-suite-text dark:text-suite-text-dark">状态</span>
                 <Select
                   value={editing.status}
-                  onValueChange={(v) => setEditing({ ...editing, status: v as '正常' | '停用' })}
+                  onValueChange={(v) => setEditing({ ...editing, status: v as MenuStatusValue })}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger disabled={isCoreMenu}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -308,12 +361,19 @@ const AdminMenusPage: React.FC = () => {
                     <SelectItem value="停用">停用</SelectItem>
                   </SelectContent>
                 </Select>
+                {isCoreMenu && (
+                  <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                    菜单管理为系统核心入口，不可停用
+                  </p>
+                )}
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setEditing(null)}>
                   取消
                 </Button>
-                <Button type="submit">保存</Button>
+                <Button type="submit" disabled={saving}>
+                  {saving ? '保存中…' : '保存'}
+                </Button>
               </DialogFooter>
             </form>
           )}

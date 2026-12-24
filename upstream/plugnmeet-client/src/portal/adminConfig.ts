@@ -9,20 +9,7 @@ export interface PermissionItem {
   updatedAt: string;
 }
 
-export type MenuType = '目录' | '菜单' | '按钮';
-
-export interface MenuItem {
-  id: string;
-  name: string;
-  path: string;
-  type: MenuType;
-  sort: number;
-  status: '正常' | '停用';
-  parentId?: string;
-}
-
 export const PERMISSIONS_STORAGE_KEY = 'pnm.admin-permissions.v1';
-export const MENUS_STORAGE_KEY = 'pnm.admin-menus.v1';
 
 export const DEFAULT_PERMISSIONS: PermissionItem[] = [
   {
@@ -48,34 +35,6 @@ export const DEFAULT_PERMISSIONS: PermissionItem[] = [
     type: '操作权限',
     roles: '管理员',
     updatedAt: '12月16日',
-  },
-];
-
-export const DEFAULT_MENUS: MenuItem[] = [
-  {
-    id: 'menu-meetings',
-    name: '会议管理',
-    path: '/meetings',
-    type: '目录',
-    sort: 1,
-    status: '正常',
-  },
-  { id: 'menu-users', name: '用户管理', path: '/users', type: '菜单', sort: 2, status: '正常' },
-  {
-    id: 'menu-permissions',
-    name: '权限管理',
-    path: '/permissions',
-    type: '菜单',
-    sort: 3,
-    status: '正常',
-  },
-  {
-    id: 'menu-settings',
-    name: '系统设置',
-    path: '/settings',
-    type: '目录',
-    sort: 4,
-    status: '正常',
   },
 ];
 
@@ -105,12 +64,6 @@ export const loadPermissions = (storage?: Storage): PermissionItem[] =>
 
 export const savePermissions = (items: PermissionItem[], storage?: Storage): void =>
   writeList(PERMISSIONS_STORAGE_KEY, items, storage);
-
-export const loadMenus = (storage?: Storage): MenuItem[] =>
-  readList(MENUS_STORAGE_KEY, DEFAULT_MENUS, storage);
-
-export const saveMenus = (items: MenuItem[], storage?: Storage): void =>
-  writeList(MENUS_STORAGE_KEY, items, storage);
 
 export function createLocalId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

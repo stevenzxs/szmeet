@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiRequest, PortalUser } from '../api';
 import { checkAdminAccess } from '../adminAccess';
+import { clearLegacyMenus, refreshAdminMenus } from '../adminMenus';
 import AdminLayout from '../components/AdminLayout';
 import { ErrorBanner, SecondaryButton } from '../ui';
 import AdminUsersPage from './AdminUsersPage';
@@ -59,6 +60,11 @@ const AdminManagerPage: React.FC<{ initialSection: ManagerSection }> = ({ initia
     }
     setAdminUser(result.user);
     setAccessState('authorized');
+    // 菜单数据源为后端（UI-20261224-05）：授权后拉取首屏菜单并清理历史 localStorage 缓存。
+    clearLegacyMenus(typeof window === 'undefined' ? undefined : window.localStorage);
+    void refreshAdminMenus().catch(() => {
+      // 列表加载失败时由左侧导航的内置回退保证可用，错误在菜单管理页呈现。
+    });
   }, []);
 
   useEffect(() => {
