@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { useAppSelector } from '../../store';
 import { getConfigValue, isValidHttpUrl } from '../utils';
+import { logoAssetUrl } from '../logoUrls';
 
 interface CustomLogo {
   main_logo_light?: string;
@@ -13,8 +14,8 @@ const useLogo = () => {
 
   const assetPath = getConfigValue('staticAssetsPath', './assets', 'STATIC_ASSETS_PATH');
 
-  const [logo, setLogo] = useState<string>(`${assetPath}/imgs/main-logo-light.png`);
-  const [darkLogo, setDarkLogo] = useState<string>(`${assetPath}/imgs/main-logo-dark.png`);
+  const [logo, setLogo] = useState<string>(logoAssetUrl(assetPath, 'main-logo-light.png'));
+  const [darkLogo, setDarkLogo] = useState<string>(logoAssetUrl(assetPath, 'main-logo-dark.png'));
 
   useEffect(() => {
     const customLogo = getConfigValue<string | CustomLogo>('customLogo', '', 'CUSTOM_LOGO');
