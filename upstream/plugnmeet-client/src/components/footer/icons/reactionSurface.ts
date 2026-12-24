@@ -1,19 +1,19 @@
 export type ReactionsSurface = 'footer' | 'header';
 
 /**
- * Scope class applied to the reactions control wrapper. The header restyles
- * tooltips via `.header-reactions`; the footer keeps its legacy styling, so
- * the default surface adds no class.
+ * Scope class applied to the reactions control wrapper; the footer adds no
+ * class and keeps its legacy styling.
  */
 export const reactionsScopeClass = (surface: ReactionsSurface = 'footer'): string =>
   surface === 'header' ? 'header-reactions' : '';
 
 /**
- * Tooltip modifier class. In the header the tooltip must open below the
- * button (`.tooltip-header` overrides the footer's upward placement).
+ * Whether reactions and raise-hand hover tooltips are rendered for this surface.
+ * Header topbar omits these two tooltips (owner UI request); footer tooltips
+ * remain enabled.
  */
-export const reactionsTooltipClass = (surface: ReactionsSurface = 'footer'): string =>
-  surface === 'header' ? 'tooltip tooltip-header' : 'tooltip';
+export const reactionsTooltipEnabled = (surface: ReactionsSurface = 'footer'): boolean =>
+  surface !== 'header';
 
 const POPOVER_BUTTON_BASE_CLASSES =
   'w-10 md:w-11 3xl:w-[52px] h-10 md:h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4 cursor-pointer outline-none focus-ring';

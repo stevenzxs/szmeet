@@ -4,14 +4,12 @@ import {
   reactionsButtonClass,
   reactionsPanelClass,
   reactionsScopeClass,
-  reactionsTooltipClass,
+  reactionsTooltipEnabled,
   type ReactionsSurface,
 } from '../reactionSurface';
 
-// Coverage note: these tests pin the surface-class helpers only. They do
-// not render ReactionsIcon (repo vitest runs in node env without
-// @testing-library/react), so wiring regressions in reactions.tsx itself
-// are caught by typecheck and the visual check, not by this suite.
+// Coverage note: these tests pin the surface-class helpers only. Rendering
+// and tooltip visibility in reactions.tsx are covered by reactionsTooltip.test.ts.
 
 const LEGACY_POPOVER_BUTTON_BASE =
   'w-10 md:w-11 3xl:w-[52px] h-10 md:h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4 cursor-pointer outline-none focus-ring';
@@ -22,24 +20,24 @@ const LEGACY_POPOVER_PANEL_CLASSES =
 const tokens = (classes: string): string[] => classes.split(/\s+/).filter(Boolean);
 
 describe('reaction surface classes', () => {
-  it('scopes tooltips downward for the header surface', () => {
+  it('disables tooltips for the header surface while keeping its scope class', () => {
     expect(reactionsScopeClass('header')).toBe('header-reactions');
-    expect(reactionsTooltipClass('header')).toBe('tooltip tooltip-header');
+    expect(reactionsTooltipEnabled('header')).toBe(false);
   });
 
   it('keeps the footer default unchanged', () => {
     expect(reactionsScopeClass('footer')).toBe('');
-    expect(reactionsTooltipClass('footer')).toBe('tooltip');
+    expect(reactionsTooltipEnabled('footer')).toBe(true);
   });
 
   it('defaults undefined surface to footer inside each helper', () => {
     const surface: ReactionsSurface | undefined = undefined;
     expect(reactionsScopeClass(surface)).toBe(reactionsScopeClass('footer'));
-    expect(reactionsTooltipClass(surface)).toBe(reactionsTooltipClass('footer'));
+    expect(reactionsTooltipEnabled(surface)).toBe(reactionsTooltipEnabled('footer'));
     expect(reactionsButtonClass(surface)).toBe(reactionsButtonClass('footer'));
     expect(reactionsPanelClass(surface)).toBe(reactionsPanelClass('footer'));
     expect(reactionsScopeClass()).toBe('');
-    expect(reactionsTooltipClass()).toBe('tooltip');
+    expect(reactionsTooltipEnabled()).toBe(true);
   });
 
   it('sizes the header popover button to a 32px borderless box matching raise-hand', () => {
