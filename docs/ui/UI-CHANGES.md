@@ -11,7 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
-| UI-20261224-04 | 2026-12-24 | **待实现**（唯一有效实现来源，主人已批准实施） | 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格 | `docs/ui/meeting-suite-20261219.fig`（本次 `.fig` 图层无改动，规格以本条明细 + `-design.md` + `-interactions.md` 为准） | 见条目内「设计 PR」 |
+| UI-20261224-04 | 2026-12-24 | **已实现**（实现 PR #15，merge `3c348b6`） | 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格 | `docs/ui/meeting-suite-20261219.fig`（本次 `.fig` 图层无改动，规格以本条明细 + `-design.md` + `-interactions.md` 为准） | 设计 PR https://github.com/stevenzxs/szmeet/pull/14；实现 PR https://github.com/stevenzxs/szmeet/pull/15 |
 | UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
 | UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
 | UI-20261224-01 | 2026-12-24 | **已撤销（优化目标误选，勿实现）** | ~~admin-suite 品牌~~（已撤销；正确目标见 `UI-20261224-02`） | ~~`docs/ui/admin-suite-20261224-zhsz.fig`~~（本批已从仓库移除） | https://github.com/stevenzxs/szmeet/pull/3 |
@@ -20,7 +20,12 @@
 
 ## UI-20261224-04 · 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格（2026-12-24）
 
-- 状态：**待实现**（主人 2026-12-24 明确指令「ui bot 设计稿 和 frontend-bot 代码 同步变更」，本条为当前**唯一**有效「待实现」实现来源；由 test-bot 核对台账后统一派发给 frontend-bot）
+- 状态：**已实现**（实现 PR https://github.com/stevenzxs/szmeet/pull/15，merge commit `3c348b6`）
+- 实现说明（frontend-bot，2026-12-24）：
+  1. 品牌主标题：`upstream/plugnmeet-client/src/portal/ui.tsx` `Brand` 组件改「云会议」（Login/Register/AdminLayout 三处共用）；登录副标题、`portal.html` `<title>`、`PortalRail` Tooltip（side=right 不变）与 `aria-label="云会议首页"`、SMTP 默认发件人名称 `DEFAULT_SMTP_FROM_NAME` 同步改。`grep -rn '会聚会议' upstream/plugnmeet-client/src` = **0 条**（含单测断言）。
+  2. SMTP 发件人名称排查结论：门户内**不存在**渲染 `fromName` 的输入框（grep `发件人|fromName` 全 portal 仅类型定义与保存回填逻辑），该值仅作保存时的回填默认；页面可见品牌残留为 0。若后端库中曾持久化旧默认值，不在任何页面显示（历史数据层事项，不属于本条 UI 范围）。
+  3. 退出弹窗根因确认：`DialogContent` 以 `fixed top-1/2 left-1/2` + Tailwind v4 translate 工具类（编译为**原生 `translate` 属性**）居中，而 `styles/keyframes-animation.css` 的 `suite-dialog-in/out` keyframes 内 `transform: translate(-50%,-48%)…` 与之叠加，动画期间弹窗偏置、结束瞬间跳回中心。修复：keyframes 改为仅 `scale(0.95→1)` + 淡入淡出（绕自身几何中心），并移除 `DialogContent` 上无插件支撑的惰性 `zoom-in-95/zoom-out-95` 类。共享 `DialogContent` 13 处消费者仅传 `max-w-*`，统一继承修复，无破版。
+  4. 自测：`pnpm run test` 609/609（新增 `brandCopy` 3 例、`dialogCentering` 4 例，更新 `brandLogo` 2 例，均先 RED 后 GREEN）；`tsc --noEmit` 通过；`HUSKY=0 pnpm run build` 通过且 `dist/portal.html` 标题为「云会议」。
 - 提出/制作：UI bot（按主人测试反馈整理；`.fig` 图层本次无改动——可绘制的品牌文字已在 `UI-20261224-02` 中就位并经本条复核，其余为文档/规格级补充）
 - 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`d2c73eb368f3e867dba76fc502947270f8813f16a97a78a49e3f7ac011c2c494`，与 `-03` 落盘版本一致，本次未改）
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「品牌文案收口与门户交互规格补充（2026-12-24，UI-20261224-04）」章节）；**新建** `docs/ui/meeting-suite-20261219-interactions.md`（全局规则 + 30 板元素交互表 + 对话框规格表）
