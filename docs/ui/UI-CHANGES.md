@@ -11,7 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
-| UI-20261224-03 | 2026-12-24 | 待实现（已按主人指示派发 frontend-bot） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/10 |
+| UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
 | UI-20261224-02 | 2026-12-24 | 待实现（需主人批准后实施） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
 | UI-20261224-01 | 2026-12-24 | **已撤销（优化目标误选，勿实现）** | ~~admin-suite 品牌~~（已撤销；正确目标见 `UI-20261224-02`） | ~~`docs/ui/admin-suite-20261224-zhsz.fig`~~（本批已从仓库移除） | https://github.com/stevenzxs/szmeet/pull/3 |
 
@@ -19,7 +19,9 @@
 
 ## UI-20261224-03 · `02 会议首页` 窄侧栏改为纯图标模式（主人手动修改设计，2026-12-24）
 
-- 状态：待实现（主人手动修改设计稿，已按主人明确要求通过 handoff 通知 frontend-bot 同步修改前端代码）
+- 状态：**已实现**（主人手动修改设计稿，已按主人明确要求通过 handoff 通知 frontend-bot 同步修改前端代码；实现已合入 `main`）
+- 实现 PR / commit：https://github.com/stevenzxs/szmeet/pull/11（squash merge `95d8556`）
+- 实现说明：`PortalRail` 仅被 `HomePage.tsx`（`#/home` 路由）引用，本次为**仅首页生效**，未波及 `AdminLayout`/`Login`/`Register` 等共享 `ThemeToggle` 文字用法的页面（新增 `iconOnly` 可选变体，默认行为不变）；顶部 Logo 悬浮提示「会聚会议」按台账保留，仅删除「会议」菜单 Tooltip。
 - 变更来源：**主人在 OpenPencil 中手动修改并保存** `meeting-suite-20261219.fig` 的 `02 会议首页`（light/dark），UI bot 对比基线 `4aea03d8` 核对 diff 并原样落盘记录。
 - 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（当前文件 SHA-256：`d2c73eb368f3e867dba76fc502947270f8813f16a97a78a49e3f7ac011c2c494`，画板 `02 会议首页 · light` ID `98728862:259`、`02 会议首页 · dark` ID `98728862:361`）
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（见「02 会议首页窄侧栏手动调整记录（2026-12-24）」章节）
