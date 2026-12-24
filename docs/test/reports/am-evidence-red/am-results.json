@@ -1,0 +1,387 @@
+{
+  "generatedAt": "2026-12-24T08:30:46.347Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 8,
+  "passed": 0,
+  "failed": 8,
+  "results": [
+    {
+      "id": "TC-AM-001",
+      "name": "用户管理后端接口：PATCH 支持修改邮箱/角色、DELETE 删除用户且鉴权与防自毁保护完备",
+      "pass": false,
+      "detail": "PATCH 传 email 后列表回读邮箱未更新（实际=amc_my1avnfx@example.com，期望=amc_new_my1avnfx@example.com）；PATCH 传 role='admin' 后列表回读角色未更新（实际=user）；非法 role='superuser' 应返回 4xx（实际 HTTP 200）；非法邮箱格式应返回 4xx（实际 HTTP 200）；非法邮箱请求不应覆盖原邮箱；重复邮箱应返回 4xx（409 冲突优先，实际 HTTP 200） 等共 11 项不符",
+      "evidence": {
+        "failureCount": 11,
+        "failures": [
+          "PATCH 传 email 后列表回读邮箱未更新（实际=amc_my1avnfx@example.com，期望=amc_new_my1avnfx@example.com）",
+          "PATCH 传 role='admin' 后列表回读角色未更新（实际=user）",
+          "非法 role='superuser' 应返回 4xx（实际 HTTP 200）",
+          "非法邮箱格式应返回 4xx（实际 HTTP 200）",
+          "非法邮箱请求不应覆盖原邮箱",
+          "重复邮箱应返回 4xx（409 冲突优先，实际 HTTP 200）",
+          "删除不存在的用户应返回 404（实际 HTTP 401）",
+          "admin 将自己降级为普通用户应返回 4xx（实际 HTTP 200）",
+          "管理员 DELETE 正常用户失败（HTTP 401，msg=notifications.invalid-token）",
+          "DELETE 返回成功后 GET 用户列表仍能查到该用户",
+          "被删除用户仍能凭密码登录获取 token（HTTP 200）"
+        ]
+      }
+    },
+    {
+      "id": "TC-AM-002",
+      "name": "用户管理页：删除用户按钮、二次确认（取消/确认）与列表及后端真实移除闭环",
+      "pass": false,
+      "detail": "表格行操作区缺少「删除用户」按钮；卡片视图用户卡片内缺少「删除用户」按钮",
+      "evidence": {}
+    },
+    {
+      "id": "TC-AM-003",
+      "name": "用户管理页：编辑用户信息对话框可修改邮箱与角色并保存持久化",
+      "pass": false,
+      "detail": "编辑弹窗（标题=\"重置密码 · ame_my1avnfx\"）内没有可编辑的「邮箱」输入框；编辑弹窗（标题=\"重置密码 · ame_my1avnfx\"）内没有「角色」下拉选择控件",
+      "evidence": {}
+    },
+    {
+      "id": "TC-AM-004",
+      "name": "用户管理页：点击搜索/重置加载期间不闪烁不塌缩，使用骨架屏或保留内容加局部 loading 动画",
+      "pass": false,
+      "detail": "表格视图-搜索 不合规：最小高度比=0.366(initH=763,minH=279)，纯文本「加载中」替换占位帧数=15，有效骨架/loading反馈帧数=0，侧栏被卸载=false；表格视图-重置 不合规：最小高度比=0.933(initH=299,minH=279)，纯文本「加载中」替换占位帧数=15，有效骨架/loading反馈帧数=0，侧栏被卸载=false；卡片视图-搜索 不合规：最小高度比=0.22(initH=972,minH=214)，纯文本「加载中」替换占位帧数=15，有效骨架/loading反馈帧数=0，侧栏被卸载=false；卡片视图-重置 不合规：最小高度比=0.643(initH=333,minH=214)，纯文本「加载中」替换占位帧数=15，有效骨架/loading反馈帧数=0，侧栏被卸载=false",
+      "evidence": {
+        "scenarios": [
+          {
+            "scenario": "表格视图-搜索",
+            "pass": false,
+            "samples": 46,
+            "inFlightCount": 15,
+            "initH": 763,
+            "minH": 279,
+            "heightRatio": 0.366,
+            "placeholderFrames": 15,
+            "feedbackFrames": 0,
+            "shellLost": false,
+            "sampleBrief": [
+              {
+                "dt": 91,
+                "h": 279,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 1,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 200.5,
+                "h": 279,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 1,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 323.9,
+                "h": 279,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 1,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 447.4,
+                "h": 279,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 1,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 570.8,
+                "h": 279,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 1,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              }
+            ]
+          },
+          {
+            "scenario": "表格视图-重置",
+            "pass": false,
+            "samples": 46,
+            "inFlightCount": 15,
+            "initH": 299,
+            "minH": 279,
+            "heightRatio": 0.933,
+            "placeholderFrames": 15,
+            "feedbackFrames": 0,
+            "shellLost": false,
+            "sampleBrief": [
+              {
+                "dt": 91.4,
+                "h": 279,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 1,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 200.5,
+                "h": 279,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 1,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 325.9,
+                "h": 279,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 1,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 450.6,
+                "h": 279,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 1,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 573,
+                "h": 279,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 1,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              }
+            ]
+          },
+          {
+            "scenario": "卡片视图-搜索",
+            "pass": false,
+            "samples": 46,
+            "inFlightCount": 15,
+            "initH": 972,
+            "minH": 214,
+            "heightRatio": 0.22,
+            "placeholderFrames": 15,
+            "feedbackFrames": 0,
+            "shellLost": false,
+            "sampleBrief": [
+              {
+                "dt": 90.7,
+                "h": 214,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 0,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 209.3,
+                "h": 214,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 0,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 324,
+                "h": 214,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 0,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 450.5,
+                "h": 214,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 0,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 575.4,
+                "h": 214,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 0,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              }
+            ]
+          },
+          {
+            "scenario": "卡片视图-重置",
+            "pass": false,
+            "samples": 46,
+            "inFlightCount": 15,
+            "initH": 333,
+            "minH": 214,
+            "heightRatio": 0.643,
+            "placeholderFrames": 15,
+            "feedbackFrames": 0,
+            "shellLost": false,
+            "sampleBrief": [
+              {
+                "dt": 93.5,
+                "h": 214,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 0,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 201.1,
+                "h": 214,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 0,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 326.9,
+                "h": 214,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 0,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 450.5,
+                "h": 214,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 0,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              },
+              {
+                "dt": 574.9,
+                "h": 214,
+                "skel": 0,
+                "busy": false,
+                "trTotal": 0,
+                "items": 0,
+                "singleTextPlaceholder": true,
+                "shellAlive": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-AM-005",
+      "name": "菜单管理页：菜单名称与数量和实际左侧导航一致，且以后端数据为准而非本地缓存 mock",
+      "pass": false,
+      "detail": "菜单管理菜单名称/数量与左侧实际导航不符：左侧[用户管理、会议预定、权限管理、菜单管理、会议历史、系统管理]（6项） vs 菜单管理非按钮项[会议管理、用户管理、权限管理、系统设置]（4项）；菜单管理列表缺少实际后台标准菜单：会议预定、菜单管理、会议历史、系统管理（菜单管理全部非按钮项=会议管理、用户管理、权限管理、系统设置）；注入 localStorage 伪造菜单后菜单管理列表仍显示伪造项（说明仍被本地缓存/mock 驱动）",
+      "evidence": {
+        "sidebarLabels": [
+          "用户管理",
+          "会议预定",
+          "权限管理",
+          "菜单管理",
+          "会议历史",
+          "系统管理"
+        ],
+        "mgmtItems": [
+          {
+            "name": "会议管理",
+            "type": "目录",
+            "status": "正常",
+            "path": "/meetings"
+          },
+          {
+            "name": "用户管理",
+            "type": "菜单",
+            "status": "正常",
+            "path": "/users"
+          },
+          {
+            "name": "权限管理",
+            "type": "菜单",
+            "status": "正常",
+            "path": "/permissions"
+          },
+          {
+            "name": "系统设置",
+            "type": "目录",
+            "status": "正常",
+            "path": "/settings"
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-AM-006",
+      "name": "菜单管理页：修改菜单排序对左侧导航顺序即时且持久生效（跨浏览器上下文一致）",
+      "pass": false,
+      "detail": "执行异常：菜单管理表格中未找到菜单「会议历史」",
+      "evidence": {
+        "target": "会议历史",
+        "beforeOrder": [
+          "用户管理",
+          "会议预定",
+          "权限管理",
+          "菜单管理",
+          "会议历史",
+          "系统管理"
+        ]
+      }
+    },
+    {
+      "id": "TC-AM-007",
+      "name": "菜单管理页：菜单停用/启用对左侧导航与状态筛选即时且持久生效",
+      "pass": false,
+      "detail": "执行异常：菜单管理表格中未找到菜单「会议历史」",
+      "evidence": {
+        "target": "会议历史"
+      }
+    },
+    {
+      "id": "TC-AM-008",
+      "name": "系统管理页：外观主题变更与左侧底部主题切换双向同步且刷新后保持一致",
+      "pass": false,
+      "detail": "点击外观主题「深色主题」后三方未同步（页面dark/卡片/左下按钮）：htmlDark=true, 卡片选中=dark, 左下aria=切换为深色主题(推导当前=light), localStorage=dark；点击左下「切换为深色主题」后外观主题卡片未同步选中深色（三方不一致）：htmlDark=true, 卡片选中=light, 左下aria=切换为浅色主题(推导当前=dark), localStorage=dark；用左下主题按钮切到深色并刷新页面后三方不一致（如卡片显示后端旧值、页面显示本地新值的分裂）：htmlDark=true, 卡片选中=light, 左下aria=切换为浅色主题(推导当前=dark), localStorage=dark",
+      "evidence": {}
+    }
+  ],
+  "certErrors": []
+}
