@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   resolveSpokenLang,
   shouldAutoStartUserSession,
+  shouldShowSessionControls,
   userSessionAutoStartState,
 } from '../userSessionAutoStart';
 
@@ -76,6 +77,22 @@ describe('resolveSpokenLang', () => {
   it('never returns an empty spoken language when any allowed language exists', () => {
     expect(resolveSpokenLang('   ', ['zh'])).toBe('zh');
     expect(resolveSpokenLang('', [])).toBe('');
+  });
+});
+
+describe('shouldShowSessionControls', () => {
+  it('shows controls when the user enabled speech and the service is not running', () => {
+    expect(shouldShowSessionControls(true, false)).toBe(true);
+  });
+
+  it('shows controls while the service is running, even if the switch was toggled off', () => {
+    // this is the TC-RTT-008 regression: a running session must always expose
+    // a clickable stop button.
+    expect(shouldShowSessionControls(false, true)).toBe(true);
+  });
+
+  it('hides controls when speech is off and nothing is running', () => {
+    expect(shouldShowSessionControls(false, false)).toBe(false);
   });
 });
 

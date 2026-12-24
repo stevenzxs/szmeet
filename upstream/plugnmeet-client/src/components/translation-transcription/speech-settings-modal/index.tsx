@@ -11,7 +11,11 @@ import SpeechInputSettings from './speechInputSettings';
 import SubtitleFontSizeSlider from './subtitleFontSizeSlider';
 import SubtitleLangSelector from './subtitleLangSelector';
 import { getUserTaskStatus, startOrStopUserSession } from '../helpers/apiConnections';
-import { resolveSpokenLang, userSessionAutoStartState } from '../helpers/userSessionAutoStart';
+import {
+  resolveSpokenLang,
+  shouldShowSessionControls,
+  userSessionAutoStartState,
+} from '../helpers/userSessionAutoStart';
 import { getMediaServerConnRoom } from '../../../helpers/livekit/utils';
 import { isHybridMode } from '../../../helpers/nativeBridge';
 import { updateSelectedSubtitleLang } from '../../../store/slices/speechServicesSlice';
@@ -72,6 +76,10 @@ const SpeechSettingsModal = ({
     }
     getUserTaskStatus().then((res) => {
       setIsServiceActive(!!res.isActive);
+      // keep the "enable transcription" switch in sync with the real running
+      // state, otherwise a running session shows as an OFF + disabled switch
+      // with no way to stop it.
+      setEnableSpeech(!!res.isActive);
       if (res.spokenLang) {
         setSelectedSpeechLang(res.spokenLang);
       } else {
@@ -184,13 +192,16 @@ const SpeechSettingsModal = ({
         )}
       </div>
 
-      {canShowSpeechSetting && enableSpeech && !readyToStart && !isServiceActive ? (
+      {canShowSpeechSetting &&
+      shouldShowSessionControls(enableSpeech, isServiceActive) &&
+      !readyToStart &&
+      !isServiceActive ? (
         <div className="text-xs text-red-500 dark:text-red-400 pt-4 -mx-4 px-4">
           {t('speech-services.mic-not-ready-warning')}
         </div>
       ) : null}
 
-      {canShowSpeechSetting && enableSpeech && (
+      {canShowSpeechSetting && shouldShowSessionControls(enableSpeech, isServiceActive) && (
         <div className="bottom-area pt-4 mt-4 text-Gray-950 border-t border-Gray-100 dark:border-Gray-800 flex justify-end gap-5 -mx-4 px-4">
           <button
             className="primary-button h-10 w-1/2 cursor-pointer focus-ring rounded-[15px] border border-[#0088CC] bg-Blue px-8 text-sm font-semibold text-white shadow-button-shadow transition-all duration-300 hover:bg-white hover:text-Gray-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none 3xl:text-base"
