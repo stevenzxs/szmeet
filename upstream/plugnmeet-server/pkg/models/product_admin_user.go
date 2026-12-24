@@ -18,6 +18,8 @@ var (
 	ErrLastActiveAdmin   = errors.New("cannot disable the last active admin")
 	ErrUserNotFound      = errors.New("user not found")
 	ErrInvalidUserInput  = errors.New("invalid user parameters")
+	ErrCannotDeleteSelf  = errors.New("cannot delete your own account")
+	ErrCannotDemoteSelf  = errors.New("cannot demote your own account")
 )
 
 type ProductAdminUserModel struct {
@@ -102,17 +104,58 @@ func (m *ProductAdminUserModel) CreateUser(ctx context.Context, username, email,
 	return user, plain, nil
 }
 
-func (m *ProductAdminUserModel) UpdateUser(ctx context.Context, actorID, targetID uint64, status, newPassword string) error {
+type ProductUserUpdateInput struct {
+	Status      string
+	NewPassword string
+	Email       string
+	Role        string
+}
+
+// UpdateUser applies an atomic partial update to a product user. All fields
+// are optional, but at least one must be provided; every provided value is
+// validated before anything is written, so a request containing one invalid
+// field never persists any of its other (valid) fields.
+func (m *ProductAdminUserModel) UpdateUser(ctx context.Context, actorID, targetID uint64, in ProductUserUpdateInput) (*dbmodels.ProductUser, error) {
+	status := strings.TrimSpace(in.Status)
+	role := strings.TrimSpace(in.Role)
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	password := in.NewPassword
+
+	if status == "" && role == "" && email == "" && password == "" {
+		return nil, ErrInvalidUserInput
+	}
 	if status != "" && status != dbmodels.UserStatusActive && status != dbmodels.UserStatusDisabled {
-		return ErrInvalidUserInput
+		return nil, ErrInvalidUserInput
 	}
-	if newPassword != "" && (len(newPassword) < 8 || len(newPassword) > 72) {
-		return ErrInvalidUserInput
+	if role != "" && role != dbmodels.RoleAdmin && role != dbmodels.RoleUser {
+		return nil, ErrInvalidUserInput
 	}
-	return m.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	if email != "" && !emailPattern.MatchString(email) {
+		return nil, ErrInvalidUserInput
+	}
+	if password != "" && (len(password) < 8 || len(password) > 72) {
+		return nil, ErrInvalidUserInput
+	}
+
+	var updated dbmodels.ProductUser
+	err := m.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var target dbmodels.ProductUser
-		if err := tx.First(&target, targetID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&target, targetID).Error; err != nil {
 			return ErrUserNotFound
+		}
+		if email != "" && email != target.Email {
+			var emailClash int64
+			if err := tx.Model(&dbmodels.ProductUser{}).
+				Where("LOWER(email) = ? AND id <> ?", email, targetID).
+				Count(&emailClash).Error; err != nil {
+				return err
+			}
+			if emailClash > 0 {
+				return ErrEmailTaken
+			}
+		}
+		if role == dbmodels.RoleUser && target.Role == dbmodels.RoleAdmin && targetID == actorID {
+			return ErrCannotDemoteSelf
 		}
 		updates := map[string]any{}
 		if status != "" && status != target.Status {
@@ -140,32 +183,75 @@ func (m *ProductAdminUserModel) UpdateUser(ctx context.Context, actorID, targetI
 			}
 			updates["status"] = status
 		}
-		if newPassword != "" {
-			hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcryptCost)
+		if role != "" && role != target.Role {
+			updates["role"] = role
+		}
+		if email != "" && email != target.Email {
+			updates["email"] = email
+		}
+		if password != "" {
+			hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 			if err != nil {
 				return err
 			}
 			updates["password_hash"] = string(hash)
 		}
-		if len(updates) == 0 {
-			return nil
+		if len(updates) > 0 {
+			if err := tx.Model(&dbmodels.ProductUser{}).Where("id = ?", targetID).Updates(updates).Error; err != nil {
+				return err
+			}
 		}
-		if err := tx.Model(&dbmodels.ProductUser{}).Where("id = ?", targetID).Updates(updates).Error; err != nil {
+		if err := tx.First(&updated, targetID).Error; err != nil {
 			return err
 		}
 		fields := logrus.Fields{
 			"audit_action": "admin_update_user",
 			"actor_id":     actorID,
 			"target_id":    targetID,
-			"target_name":  target.Username,
+			"target_name":  updated.Username,
 		}
 		if s, ok := updates["status"].(string); ok {
 			fields["new_status"] = s
+		}
+		if r, ok := updates["role"].(string); ok {
+			fields["new_role"] = r
+		}
+		if _, ok := updates["email"]; ok {
+			fields["email_changed"] = true
 		}
 		if _, ok := updates["password_hash"]; ok {
 			fields["password_reset"] = true
 		}
 		m.logger.WithFields(fields).Info("admin user audit")
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &updated, nil
+}
+
+// DeleteUser hard-deletes a product user row. The actor may never delete
+// their own account, and deleting a nonexistent user reports ErrUserNotFound
+// (the routes turn it into a 404, including for repeated deletions).
+func (m *ProductAdminUserModel) DeleteUser(ctx context.Context, actorID, targetID uint64) error {
+	return m.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var target dbmodels.ProductUser
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&target, targetID).Error; err != nil {
+			return ErrUserNotFound
+		}
+		if targetID == actorID {
+			return ErrCannotDeleteSelf
+		}
+		if err := tx.Where("id = ?", targetID).Delete(&dbmodels.ProductUser{}).Error; err != nil {
+			return err
+		}
+		m.logger.WithFields(logrus.Fields{
+			"audit_action": "admin_delete_user",
+			"actor_id":     actorID,
+			"target_id":    targetID,
+			"target_name":  target.Username,
+		}).Info("admin user audit")
 		return nil
 	})
 }

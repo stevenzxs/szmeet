@@ -80,8 +80,11 @@ func newProductControllerTestApp(t *testing.T) *productTestEnv {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}, &dbmodels.ScheduledMeeting{}); err != nil {
+	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}, &dbmodels.ScheduledMeeting{}, &dbmodels.AdminMenu{}); err != nil {
 		t.Fatalf("migrate: %v", err)
+	}
+	if err := models.SeedDefaultAdminMenus(context.Background(), gdb); err != nil {
+		t.Fatalf("seed admin menus: %v", err)
 	}
 	for _, ddl := range []string{
 		`CREATE TABLE ` + (&dbmodels.Recording{}).TableName() + ` (id INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT, room_id TEXT, file_path TEXT, published INTEGER DEFAULT 1, size TEXT, created DATETIME DEFAULT CURRENT_TIMESTAMP)`,
@@ -110,13 +113,15 @@ func newProductControllerTestApp(t *testing.T) *productTestEnv {
 	app := fiber.New()
 	adminModel := models.NewProductAdminUserModel(gdb, authModel, logger)
 	adminCtrl := NewProductAdminUserController(ProductAdminUserControllerArgs{AdminModel: adminModel})
+	menuModel := models.NewProductAdminMenuModel(gdb, logger)
+	menuCtrl := NewProductAdminMenuController(ProductAdminMenuControllerArgs{MenuModel: menuModel})
 	scheduleModel := models.NewProductScheduleModel(gdb, logger)
 	historyModel := models.NewProductHistoryModel(gdb, logger)
 	meetCtrl.SetScheduleAndHistory(scheduleModel, historyModel)
 	scheduleCtrl := NewProductScheduleController(ProductScheduleControllerArgs{ScheduleModel: scheduleModel})
 	recIssuer := &fakeRecordingIssuer{tokens: map[string]string{}}
 	adminMeetCtrl := newProductAdminMeetingController(gdb, scheduleModel, historyModel, recIssuer, rooms)
-	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl, scheduleCtrl, adminMeetCtrl)
+	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl, menuCtrl, scheduleCtrl, adminMeetCtrl)
 	return &productTestEnv{app: app, cfg: appCfg, rooms: rooms, db: gdb, recordings: recIssuer, adminMeetCtrl: adminMeetCtrl, scheduleModel: scheduleModel}
 }
 

@@ -145,6 +145,46 @@ apis:
     response_content_type: "application/protobuf"
     response_message: "plugnmeet.InsightsGetSupportedLanguagesRes"
 
+  - id: "ADMIN_USERS_UPDATE"
+    name: "管理员更新用户（状态/密码/邮箱/角色）"
+    method: "PATCH"
+    path: "/api/v1/admin/users/{id}"
+    auth_required: true
+    required_role: "admin"
+    module: "admin-users"
+
+  - id: "ADMIN_USERS_DELETE"
+    name: "管理员删除用户"
+    method: "DELETE"
+    path: "/api/v1/admin/users/{id}"
+    auth_required: true
+    required_role: "admin"
+    module: "admin-users"
+
+  - id: "ADMIN_MENUS_GET"
+    name: "获取后台菜单列表"
+    method: "GET"
+    path: "/api/v1/admin/menus"
+    auth_required: true
+    required_role: "admin"
+    module: "admin-menus"
+
+  - id: "ADMIN_MENUS_POST"
+    name: "新增后台菜单"
+    method: "POST"
+    path: "/api/v1/admin/menus"
+    auth_required: true
+    required_role: "admin"
+    module: "admin-menus"
+
+  - id: "ADMIN_MENUS_PATCH"
+    name: "更新后台菜单"
+    method: "PATCH"
+    path: "/api/v1/admin/menus/{id}"
+    auth_required: true
+    required_role: "admin"
+    module: "admin-menus"
+
 contracts:
   AUTH_LOGIN:
     request:
@@ -717,3 +757,290 @@ contracts:
           expected_decoded:
             status: true
             languages_count: 0
+
+
+  # ── 后台用户管理（/api/v1/admin/users）──
+  # 响应统一为 { "status": true/false, "msg"?: string, ... }。
+  ADMIN_USERS_UPDATE:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+        - name: "Content-Type"
+          value: "application/json"
+          required: true
+      body:
+        # 全部可选，但至少一个有效字段非空；任一字段非法则整单 400 且不写入任何字段。
+        status: "active | disabled"        # 现有语义：启用/停用
+        new_password: "string, 长度 8-72"   # 现有语义：重置密码
+        email: "合法邮箱（可选）"
+        role: "admin | user（可选）"
+    success_response:
+      status: 200
+      body_contains:
+        - '"status":true'
+        - '"user"'
+      body_not_contains:
+        - "password_hash"
+    error_responses:
+      - status: 400
+        condition: "非法 JSON / 空更新对象 / status、role、email、new_password 任一非法 / 自降级（admin 把自己 role 改为 user）/ 停用自己 / 停用最后一个活跃 admin"
+      - status: 404
+        condition: "目标用户不存在"
+      - status: 409
+        condition: "email 与其他用户已占用邮箱重复（不区分大小写）"
+      - status: 401
+        condition: "未携带 token"
+      - status: 403
+        condition: "非管理员 token"
+    persistence_check:
+      enabled: true
+      verify_fields:
+        - "email"
+        - "role"
+    test_cases:
+      - id: "TC-AM-USERS-001"
+        name: "更新用户邮箱+角色并回读持久化"
+        priority: "P0"
+        request:
+          method: "PATCH"
+          path: "/api/v1/admin/users/${TARGET_USER_ID}"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+          body:
+            email: "newmail@example.com"
+            role: "admin"
+        expected:
+          status: 200
+          body_contains:
+            - '"status":true'
+            - "newmail@example.com"
+      - id: "TC-AM-USERS-002"
+        name: "非法 role 整单拒绝且原数据不变"
+        priority: "P0"
+        request:
+          method: "PATCH"
+          path: "/api/v1/admin/users/${TARGET_USER_ID}"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+          body:
+            email: "should-not-land@example.com"
+            role: "superuser"
+        expected:
+          status: 400
+          body_contains:
+            - '"status":false'
+      - id: "TC-AM-USERS-003"
+        name: "重复邮箱返回 4xx 且不修改"
+        priority: "P0"
+        request:
+          method: "PATCH"
+          path: "/api/v1/admin/users/${TARGET_USER_ID}"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+          body:
+            email: "${OTHER_USER_EMAIL}"
+        expected:
+          status: 409
+
+  ADMIN_USERS_DELETE:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      body_contains:
+        - '"status":true'
+    error_responses:
+      - status: 404
+        condition: ":id 非数字 / 目标用户不存在 / 重复删除已删 id"
+      - status: 400
+        condition: "删除目标为当前操作者本人（防自删）"
+      - status: 401
+        condition: "未携带 token"
+      - status: 403
+        condition: "非管理员 token"
+    side_effects:
+      - "pnm_product_users 硬删除该行"
+      - "该用户密码登录失败"
+      - "该用户旧 JWT 因会话校验查库而失效"
+    test_cases:
+      - id: "TC-AM-USERS-004"
+        name: "删除不存在用户返回 404"
+        priority: "P0"
+        request:
+          method: "DELETE"
+          path: "/api/v1/admin/users/999999999"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+        expected:
+          status: 404
+          body_contains:
+            - '"status":false'
+      - id: "TC-AM-USERS-005"
+        name: "自删返回 400 且自身仍在"
+        priority: "P0"
+        request:
+          method: "DELETE"
+          path: "/api/v1/admin/users/${SELF_ID}"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+        expected:
+          status: 400
+          body_contains:
+            - '"status":false'
+
+  # ── 后台菜单持久化（/api/v1/admin/menus）──
+  # 菜单对象固定字段：id/key/name/path/type/sort/status/parent_id（snake_case）。
+  # type 枚举：'目录'|'菜单'|'按钮'；status 枚举：'正常'|'停用'（保持中文枚举）。
+  # 表 pnm_admin_menus 由服务启动 AutoMigrate 自动创建；表为空时幂等种子 6 条默认菜单。
+  ADMIN_MENUS_GET:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      body_contains:
+        - '"status":true'
+        - '"menus"'
+      # menus 含全部状态项（正常+停用），按 sort 升序（sort 相同按 id 稳定排序）。
+      # 单条示例：{"id":"menu-users","key":"users","name":"用户管理","path":"/admin/users","type":"菜单","sort":1,"status":"正常","parent_id":null}
+    error_responses:
+      - status: 401
+        condition: "未携带 token"
+      - status: 403
+        condition: "非管理员 token"
+    test_cases:
+      - id: "TC-AM-MENUS-001"
+        name: "首次启动自动建表并种子 6 条默认菜单"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/admin/menus"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - "menu-users"
+            - "用户管理"
+            - "menu-menus"
+            - "菜单管理"
+            - "menu-history"
+            - "会议历史"
+
+  ADMIN_MENUS_PATCH:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+        - name: "Content-Type"
+          value: "application/json"
+          required: true
+      body:
+        # 均可选，至少一个有效；key/id 不可通过 PATCH 更改（请求体传 key 直接忽略）。
+        name: "string, trim 后非空"
+        sort: "整数 >= 1（0/负数/非整数/字符串 → 400）"
+        status: "'正常' | '停用'（其他如 'disabled' → 400）"
+        path: "string, 非空"
+    success_response:
+      status: 200
+      body_contains:
+        - '"status":true'
+        - '"menu"'
+      # menu 为完整更新后对象；真实持久化，任何新请求/新会话 GET 都读到新值。
+    error_responses:
+      - status: 400
+        condition: "参数非法 / 空更新对象 / 对 key='menus'（菜单管理）设置 status='停用'（防锁死）"
+      - status: 404
+        condition: "目标 id 不存在"
+      - status: 401
+        condition: "未携带 token"
+      - status: 403
+        condition: "非管理员 token"
+    test_cases:
+      - id: "TC-AM-MENUS-002"
+        name: "停用「会议历史」并改 sort 持久生效"
+        priority: "P0"
+        request:
+          method: "PATCH"
+          path: "/api/v1/admin/menus/menu-history"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+          body:
+            status: "停用"
+            sort: 9
+        expected:
+          status: 200
+          body_contains:
+            - '"status":true'
+            - "停用"
+      - id: "TC-AM-MENUS-003"
+        name: "停用「菜单管理」被拒（防锁死）"
+        priority: "P0"
+        request:
+          method: "PATCH"
+          path: "/api/v1/admin/menus/menu-menus"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+          body:
+            status: "停用"
+        expected:
+          status: 400
+          body_contains:
+            - '"status":false'
+
+  ADMIN_MENUS_POST:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${ADMIN_TOKEN}"
+          required: true
+        - name: "Content-Type"
+          value: "application/json"
+          required: true
+      body:
+        name: "string, 必填, trim 后非空"
+        path: "string, 必填, 非空"
+        type: "'菜单'|'目录'|'按钮'，默认 '菜单'"
+        sort: "整数 >= 1，默认当前 maxSort+1"
+        status: "'正常'|'停用'，默认 '正常'"
+        parent_id: "可选（兼容 camelCase parentId），响应统一输出 parent_id"
+    success_response:
+      status: 200
+      body_contains:
+        - '"status":true'
+        - '"menu"'
+      # 后端分配唯一字符串 id（menu-+短ID）与 key（custom-...）。
+    error_responses:
+      - status: 400
+        condition: "name/path 缺失或空白 / type、status、sort 非法"
+      - status: 409
+        condition: "菜单重名"
+      - status: 401
+        condition: "未携带 token"
+      - status: 403
+        condition: "非管理员 token"
+    test_cases:
+      - id: "TC-AM-MENUS-004"
+        name: "新增菜单后 GET 可见"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/v1/admin/menus"
+          headers:
+            Authorization: "Bearer ${ADMIN_TOKEN}"
+          body:
+            name: "审计日志"
+            path: "/admin/audit"
+        expected:
+          status: 200
+          body_contains:
+            - '"status":true'
+            - '"id":"menu-'

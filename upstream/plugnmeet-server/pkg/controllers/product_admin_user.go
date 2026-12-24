@@ -89,19 +89,48 @@ func (ac *ProductAdminUserController) HandleUpdateUser(c fiber.Ctx) error {
 	var req struct {
 		Status      string `json:"status"`
 		NewPassword string `json:"new_password"`
+		Email       string `json:"email"`
+		Role        string `json:"role"`
 	}
 	if err := c.Bind().JSON(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "invalid request body"})
 	}
-	err = ac.AdminModel.UpdateUser(c.RequestCtx(), actor.ID, targetID, req.Status, req.NewPassword)
+	user, err := ac.AdminModel.UpdateUser(c.RequestCtx(), actor.ID, targetID, models.ProductUserUpdateInput{
+		Status:      req.Status,
+		NewPassword: req.NewPassword,
+		Email:       req.Email,
+		Role:        req.Role,
+	})
 	if err != nil {
 		switch {
 		case errors.Is(err, models.ErrUserNotFound):
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"status": false, "msg": err.Error()})
-		case errors.Is(err, models.ErrCannotDisableSelf), errors.Is(err, models.ErrLastActiveAdmin), errors.Is(err, models.ErrInvalidUserInput):
+		case errors.Is(err, models.ErrEmailTaken):
+			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"status": false, "msg": err.Error()})
+		case errors.Is(err, models.ErrCannotDisableSelf), errors.Is(err, models.ErrLastActiveAdmin),
+			errors.Is(err, models.ErrInvalidUserInput), errors.Is(err, models.ErrCannotDemoteSelf):
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": err.Error()})
 		default:
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to update user"})
+		}
+	}
+	return c.JSON(fiber.Map{"status": true, "user": toProductUserDTO(user)})
+}
+
+func (ac *ProductAdminUserController) HandleDeleteUser(c fiber.Ctx) error {
+	actor := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
+	targetID, err := strconv.ParseUint(c.Params("id"), 10, 64)
+	if err != nil || targetID == 0 {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"status": false, "msg": "user not found"})
+	}
+	if err := ac.AdminModel.DeleteUser(c.RequestCtx(), actor.ID, targetID); err != nil {
+		switch {
+		case errors.Is(err, models.ErrUserNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"status": false, "msg": err.Error()})
+		case errors.Is(err, models.ErrCannotDeleteSelf):
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": err.Error()})
+		default:
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to delete user"})
 		}
 	}
 	return c.JSON(fiber.Map{"status": true})

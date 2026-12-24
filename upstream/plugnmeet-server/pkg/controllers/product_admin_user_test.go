@@ -137,3 +137,192 @@ func TestDisabledUserJWTRejectedOnProtectedRoutes(t *testing.T) {
 		t.Fatalf("expected 401 for disabled user JWT on /meetings/quick, got %d", resp.StatusCode)
 	}
 }
+
+func memberIDOf(t *testing.T, app *fiber.App, adminTok, keyword string) string {
+	t.Helper()
+	_, listRes := doJSON(app, "GET", "/api/v1/admin/users?keyword="+keyword, adminTok, nil)
+	users := listRes["users"].([]any)
+	if len(users) == 0 {
+		t.Fatalf("no user found for keyword %q", keyword)
+	}
+	return fmt.Sprintf("%.0f", users[0].(map[string]any)["id"].(float64))
+}
+
+func TestProductAdminUserUpdateEmailAndRole(t *testing.T) {
+	app, adminTok, _ := newAdminTestApp(t)
+	memberID := memberIDOf(t, app, adminTok, "member1")
+
+	// Happy path: update email + promote role, response carries new values.
+	resp, upd := doJSON(app, "PATCH", "/api/v1/admin/users/"+memberID, adminTok, map[string]any{
+		"email": "member1.new@example.com", "role": "admin",
+	})
+	if resp.StatusCode != 200 || upd["status"] != true {
+		t.Fatalf("email+role update failed: %d %+v", resp.StatusCode, upd)
+	}
+	u := upd["user"].(map[string]any)
+	if u["email"] != "member1.new@example.com" || u["role"] != "admin" {
+		t.Fatalf("response user not updated: %+v", u)
+	}
+
+	// Persisted: re-read via keyword search returns the new values.
+	_, got := doJSON(app, "GET", "/api/v1/admin/users?keyword=member1", adminTok, nil)
+	gu := got["users"].([]any)[0].(map[string]any)
+	if gu["email"] != "member1.new@example.com" || gu["role"] != "admin" {
+		t.Fatalf("persisted user mismatch: %+v", gu)
+	}
+
+	// Demote back to normal user — role='user' must really be persisted
+	// (regression guard for struct-zero-value Updates swallowing it).
+	if resp, _ := doJSON(app, "PATCH", "/api/v1/admin/users/"+memberID, adminTok, map[string]any{"role": "user"}); resp.StatusCode != 200 {
+		t.Fatalf("demote failed: %d", resp.StatusCode)
+	}
+	_, got = doJSON(app, "GET", "/api/v1/admin/users?keyword=member1", adminTok, nil)
+	if gu = got["users"].([]any)[0].(map[string]any); gu["role"] != "user" {
+		t.Fatalf("demote not persisted: %+v", gu)
+	}
+}
+
+func TestProductAdminUserUpdateValidationAndAtomicity(t *testing.T) {
+	app, adminTok, _ := newAdminTestApp(t)
+	memberID := memberIDOf(t, app, adminTok, "member1")
+	origEmail := "member@example.com"
+
+	// Invalid role rejected, nothing changed.
+	if resp, body := doJSON(app, "PATCH", "/api/v1/admin/users/"+memberID, adminTok, map[string]any{"role": "superuser"}); resp.StatusCode != 400 || body["status"] != false {
+		t.Fatalf("invalid role should be 400/status:false, got %d %+v", resp.StatusCode, body)
+	}
+	// Invalid email rejected.
+	if resp, _ := doJSON(app, "PATCH", "/api/v1/admin/users/"+memberID, adminTok, map[string]any{"email": "not-an-email"}); resp.StatusCode != 400 {
+		t.Fatalf("invalid email should be 400, got %d", resp.StatusCode)
+	}
+	// Duplicate email (case-different) from another user rejected with 4xx.
+	if resp, _ := doJSON(app, "PATCH", "/api/v1/admin/users/"+memberID, adminTok, map[string]any{"email": "ROOT@example.com"}); resp.StatusCode < 400 || resp.StatusCode >= 500 {
+		t.Fatalf("duplicate email should be 4xx, got %d", resp.StatusCode)
+	}
+	// Atomicity: one invalid field among valid ones rejects the whole request.
+	if resp, _ := doJSON(app, "PATCH", "/api/v1/admin/users/"+memberID, adminTok, map[string]any{
+		"email": "member1.partial@example.com", "role": "superuser",
+	}); resp.StatusCode != 400 {
+		t.Fatalf("mixed valid/invalid should be 400, got %d", resp.StatusCode)
+	}
+	// Empty update object rejected.
+	if resp, _ := doJSON(app, "PATCH", "/api/v1/admin/users/"+memberID, adminTok, map[string]any{}); resp.StatusCode != 400 {
+		t.Fatalf("empty update should be 400, got %d", resp.StatusCode)
+	}
+	// Malformed JSON rejected.
+	if resp, _ := doJSONRaw(app, "PATCH", "/api/v1/admin/users/"+memberID, adminTok, `{"role":`); resp.StatusCode != 400 {
+		t.Fatalf("malformed JSON should be 400, got %d", resp.StatusCode)
+	}
+
+	// Nothing from the rejected attempts landed.
+	_, got := doJSON(app, "GET", "/api/v1/admin/users?keyword=member1", adminTok, nil)
+	gu := got["users"].([]any)[0].(map[string]any)
+	if gu["email"] != origEmail || gu["role"] != "user" {
+		t.Fatalf("rejected requests mutated the user: %+v", gu)
+	}
+
+	// Old semantics still work: status + new_password round trip.
+	if resp, _ := doJSON(app, "PATCH", "/api/v1/admin/users/"+memberID, adminTok, map[string]any{"new_password": "Changed789!xyz"}); resp.StatusCode != 200 {
+		t.Fatalf("password reset regressed: %d", resp.StatusCode)
+	}
+	if resp, _ := doJSON(app, "POST", "/api/v1/auth/login", "", map[string]any{"username": "member1", "password": "Changed789!xyz"}); resp.StatusCode != 200 {
+		t.Fatalf("login with new password failed: %d", resp.StatusCode)
+	}
+}
+
+func TestProductAdminUserSelfProtectionRules(t *testing.T) {
+	app, adminTok, _ := newAdminTestApp(t)
+	_, meRes := doJSON(app, "GET", "/api/v1/auth/me", adminTok, nil)
+	adminID := fmt.Sprintf("%.0f", meRes["user"].(map[string]any)["id"].(float64))
+
+	// Self-demote to 'user' must fail and keep role=admin.
+	if resp, body := doJSON(app, "PATCH", "/api/v1/admin/users/"+adminID, adminTok, map[string]any{"role": "user"}); resp.StatusCode != 400 || body["status"] != false {
+		t.Fatalf("self-demote should be 400, got %d %+v", resp.StatusCode, body)
+	}
+	_, got := doJSON(app, "GET", "/api/v1/admin/users?keyword=rootadmin", adminTok, nil)
+	if gu := got["users"].([]any)[0].(map[string]any); gu["role"] != "admin" {
+		t.Fatalf("self-demote changed role: %+v", gu)
+	}
+
+	// Self email change with a valid, unused email is allowed.
+	if resp, _ := doJSON(app, "PATCH", "/api/v1/admin/users/"+adminID, adminTok, map[string]any{"email": "rootadmin.new@example.com"}); resp.StatusCode != 200 {
+		t.Fatalf("self email change rejected: %d", resp.StatusCode)
+	}
+
+	// Self-disable still blocked.
+	if resp, _ := doJSON(app, "PATCH", "/api/v1/admin/users/"+adminID, adminTok, map[string]any{"status": "disabled"}); resp.StatusCode != 400 {
+		t.Fatalf("self-disable should be 400, got %d", resp.StatusCode)
+	}
+
+	// Unknown target id -> 404.
+	if resp, _ := doJSON(app, "PATCH", "/api/v1/admin/users/999999999", adminTok, map[string]any{"role": "user"}); resp.StatusCode != 404 {
+		t.Fatalf("unknown user should be 404, got %d", resp.StatusCode)
+	}
+}
+
+func TestProductAdminUserDelete(t *testing.T) {
+	app, adminTok, _ := newAdminTestApp(t)
+
+	// Create a disposable user directly (avoids the register flow) then delete it.
+	resp, createRes := doJSON(app, "POST", "/api/v1/admin/users", adminTok, map[string]any{
+		"username": "todelete1", "email": "todelete1@example.com", "password": "DeleteMe123!",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("create disposable user failed: %d %+v", resp.StatusCode, createRes)
+	}
+	targetID := fmt.Sprintf("%.0f", createRes["user"].(map[string]any)["id"].(float64))
+
+	// RBAC: anonymous gets 401/403 and the target survives.
+	if resp, _ := doJSONRaw(app, "DELETE", "/api/v1/admin/users/"+targetID, "", ""); resp.StatusCode == 200 || resp.StatusCode == 404 {
+		t.Fatalf("anonymous delete should be 401/403, got %d", resp.StatusCode)
+	}
+
+	// Nonexistent id -> 404 (also covers repeated deletion).
+	if resp, body := doJSON(app, "DELETE", "/api/v1/admin/users/999999999", adminTok, nil); resp.StatusCode != 404 || body["status"] != false {
+		t.Fatalf("delete nonexistent should be 404/status:false, got %d %+v", resp.StatusCode, body)
+	}
+	// Non-numeric id -> 404 per contract.
+	if resp, _ := doJSON(app, "DELETE", "/api/v1/admin/users/abc", adminTok, nil); resp.StatusCode != 404 {
+		t.Fatalf("delete non-numeric id should be 404, got %d", resp.StatusCode)
+	}
+
+	// Self-delete blocked, account survives.
+	_, meRes := doJSON(app, "GET", "/api/v1/auth/me", adminTok, nil)
+	adminID := fmt.Sprintf("%.0f", meRes["user"].(map[string]any)["id"].(float64))
+	if resp, body := doJSON(app, "DELETE", "/api/v1/admin/users/"+adminID, adminTok, nil); resp.StatusCode != 400 || body["status"] != false {
+		t.Fatalf("self-delete should be 400, got %d %+v", resp.StatusCode, body)
+	}
+	if resp, _ := doJSON(app, "GET", "/api/v1/auth/me", adminTok, nil); resp.StatusCode != 200 {
+		t.Fatalf("admin account must survive self-delete attempt: %d", resp.StatusCode)
+	}
+
+	// Happy path: admin deletes the disposable user.
+	if resp, body := doJSON(app, "DELETE", "/api/v1/admin/users/"+targetID, adminTok, nil); resp.StatusCode != 200 || body["status"] != true {
+		t.Fatalf("delete failed: %d %+v", resp.StatusCode, body)
+	}
+	// Repeated delete of the same id -> 404.
+	if resp, _ := doJSON(app, "DELETE", "/api/v1/admin/users/"+targetID, adminTok, nil); resp.StatusCode != 404 {
+		t.Fatalf("repeated delete should be 404, got %d", resp.StatusCode)
+	}
+
+	// Gone from the list.
+	_, listRes := doJSON(app, "GET", "/api/v1/admin/users?keyword=todelete1", adminTok, nil)
+	if listRes["total"].(float64) != 0 {
+		t.Fatalf("deleted user still listed: %+v", listRes)
+	}
+	// Password login now fails.
+	if resp, body := doJSON(app, "POST", "/api/v1/auth/login", "", map[string]any{"username": "todelete1", "password": "DeleteMe123!"}); resp.StatusCode == 200 && body["status"] == true && body["token"] != nil {
+		t.Fatalf("deleted user could still login: %d %+v", resp.StatusCode, body)
+	}
+}
+
+func TestProductAdminUserDeleteForbiddenForNormalUser(t *testing.T) {
+	app, adminTok, userTok := newAdminTestApp(t)
+	memberID := memberIDOf(t, app, adminTok, "member1")
+	if resp, _ := doJSON(app, "DELETE", "/api/v1/admin/users/"+memberID, userTok, nil); resp.StatusCode != 403 {
+		t.Fatalf("normal user delete should be 403, got %d", resp.StatusCode)
+	}
+	if resp, _ := doJSON(app, "GET", "/api/v1/admin/users?keyword=member1", adminTok, nil); resp.StatusCode != 200 {
+		t.Fatalf("list after forbidden delete failed: %d", resp.StatusCode)
+	}
+}
