@@ -20,7 +20,7 @@ import {
   reactionsButtonClass,
   reactionsPanelClass,
   reactionsScopeClass,
-  reactionsTooltipClass,
+  reactionsTooltipEnabled,
   type ReactionsSurface,
 } from './reactionSurface';
 
@@ -92,6 +92,7 @@ const ReactionsIcon = ({ surface }: { surface?: ReactionsSurface }) => {
   const tooltipText = isActiveRaisehand
     ? t('footer.icons.lower-hand')
     : t('footer.icons.raise-hand');
+  const tooltipEnabled = reactionsTooltipEnabled(surface);
 
   // classic raise-hand button: alone at all widths when reactions are
   // unavailable, or shown at md+ next to the reactions popover otherwise
@@ -113,13 +114,13 @@ const ReactionsIcon = ({ surface }: { surface?: ReactionsSurface }) => {
         className={clsx(
           'footer-icon-bg h-full w-full flex items-center justify-center rounded-[12px] 3xl:rounded-[15px] border border-Gray-300 dark:border-Gray-700 shadow transition-all duration-300 hover:bg-gray-100 dark:hover:bg-Gray-700 text-Gray-950 dark:text-white',
           {
-            'has-tooltip': showTooltip,
+            'has-tooltip': showTooltip && tooltipEnabled,
             'bg-gray-100 dark:bg-Gray-700': isActiveRaisehand,
             'bg-white dark:bg-Gray-800': !isActiveRaisehand,
           },
         )}
       >
-        <span className={reactionsTooltipClass(surface)}>{tooltipText}</span>
+        {tooltipEnabled && <span className="tooltip">{tooltipText}</span>}
         <HandsIconSVG classes={'h-[18px] 3xl:h-[22px] w-auto'} />
       </div>
     </button>
@@ -132,7 +133,7 @@ const ReactionsIcon = ({ surface }: { surface?: ReactionsSurface }) => {
   const innerDivClasses = clsx(
     'footer-icon-bg h-full w-full flex items-center justify-center rounded-[12px] 3xl:rounded-[15px] border shadow transition-all duration-300 hover:bg-gray-100 dark:hover:bg-Gray-700 text-Gray-950 dark:text-white bg-white dark:bg-Gray-800 border-Gray-300 dark:border-Gray-700',
     {
-      'has-tooltip': showTooltip,
+      'has-tooltip': showTooltip && tooltipEnabled,
       // raised-hand tint only in the mobile combined control; at md+ the
       // standalone raise-hand button is the sole active indicator
       'max-md:bg-gray-100 max-md:dark:bg-Gray-700': isActiveRaisehand,
@@ -160,9 +161,7 @@ const ReactionsIcon = ({ surface }: { surface?: ReactionsSurface }) => {
                   'bg-gray-100 dark:bg-Gray-700': open,
                 })}
               >
-                <span className={reactionsTooltipClass(surface)}>
-                  {t('footer.icons.reactions')}
-                </span>
+                {tooltipEnabled && <span className="tooltip">{t('footer.icons.reactions')}</span>}
                 <ReactionsIconSVG classes={'h-[18px] 3xl:h-[22px] w-auto'} />
               </div>
             </PopoverButton>
