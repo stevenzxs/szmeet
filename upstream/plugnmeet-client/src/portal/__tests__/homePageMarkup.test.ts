@@ -6,19 +6,20 @@ const portalRail = readFileSync(new URL('../components/PortalRail.tsx', import.m
 const tooltipUi = readFileSync(new URL('../../components/ui/tooltip.tsx', import.meta.url), 'utf8');
 
 describe('Portal home design contract (meeting-suite-20261219)', () => {
-  it('renders a 72px icon-only rail with right-side tooltips for each menu', () => {
+  it('renders a 72px icon-only rail with no middle nav group (UI-20261224-03)', () => {
     expect(portalRail).toContain('w-[72px]');
-    expect(portalRail).toContain("label: '会议'");
-    expect(portalRail).toContain("label: '历史'");
-    expect(portalRail).toContain("label: '纪要'");
-    expect(portalRail).toContain('<TooltipContent side="right">{item.label}</TooltipContent>');
+    expect(portalRail).not.toContain('RAIL_ITEMS');
+    expect(portalRail).not.toContain("label: '会议'");
+    expect(portalRail).not.toContain("label: '历史'");
+    expect(portalRail).not.toContain("label: '纪要'");
+    expect(portalRail).not.toContain('<TooltipContent side="right">{item.label}</TooltipContent>');
     expect(tooltipUi).toContain('z-[99999]');
   });
 
-  it('keeps horizontal theme toggle and confirmed logout at the rail bottom', () => {
-    expect(portalRail).toContain('<ThemeToggle');
+  it('keeps an icon-only theme toggle and confirmed logout at the rail bottom', () => {
+    expect(portalRail).toContain('<ThemeToggle iconOnly');
     expect(portalRail).toContain('aria-label="退出登录"');
-    expect(portalRail).toContain('登出');
+    expect(portalRail).not.toContain('<span>登出</span>');
     expect(portalRail).toContain('确认退出');
     expect(portalRail).toContain('logoutToLogin(false)');
   });

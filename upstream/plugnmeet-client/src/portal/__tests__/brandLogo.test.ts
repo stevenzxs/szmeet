@@ -31,8 +31,5 @@ describe('portal Brand logo source contract', () => {
     expect(html).toContain('aria-label="会聚会议首页"');
     expect(html).toContain('src="./assets/imgs/main-logo-light.png?v=12345"');
     expect(html).not.toMatch(/>\s*会\s*<\/a>/);
-    expect(html).toContain('会议');
-    expect(html).toContain('历史');
-    expect(html).toContain('纪要');
   });
 });
