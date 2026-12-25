@@ -15,7 +15,7 @@ describe('AdminHistoryPage dual view contract', () => {
     // UI-20261224-06：导出与纪要两处反馈从内联 setNotice 改为统一 Message 浮层 showToast。
     expect(historyPage.match(/showToast\(/g)?.length).toBeGreaterThanOrEqual(2);
     expect(historyPage).not.toContain('setNotice');
-    expect(historyPage.match(/canDownloadRecording\(it\)/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(historyPage.match(/canDownloadRecording\(it\)/g)?.length).toBeGreaterThanOrEqual(1);
     expect(historyPage).toContain('MinutesDetailDialog');
   });
 

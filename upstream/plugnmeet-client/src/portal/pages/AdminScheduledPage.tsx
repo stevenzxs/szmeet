@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Copy, Dots, Plus, Trash, Video } from '@ricons/tabler';
 import { apiRequest, PortalUser } from '../api';
 import AdminViewToggle from '../components/AdminViewToggle';
@@ -46,6 +46,8 @@ function formatRoomId(roomId: string): string {
 
 const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
   const [meetings, setMeetings] = useState<ScheduledMeeting[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -62,33 +64,30 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
     setLoading(true);
     setError('');
     try {
-      const res = await apiRequest<{ meetings: ScheduledMeeting[] }>(
-        '/api/v1/admin/meetings/scheduled',
+      // 筛选与分页都在后端 SQL 层生效：keyword/status 计入 total，当前页只返回 ≤10 条。
+      const params = new URLSearchParams({ page: String(page), page_size: '10' });
+      if (applied.keyword.trim()) params.set('keyword', applied.keyword.trim());
+      if (applied.status !== 'all') params.set('status', applied.status);
+      const res = await apiRequest<{ meetings?: ScheduledMeeting[]; total?: number }>(
+        `/api/v1/admin/meetings/scheduled?${params.toString()}`,
         { auth: true },
       );
-      setMeetings(res.meetings || []);
+      const list = res.meetings || [];
+      setMeetings(list);
+      setTotal(res.total ?? list.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载会议预定失败');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, applied]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const filtered = useMemo(() => {
-    const kw = applied.keyword.trim().toLowerCase();
-    return meetings.filter((m) => {
-      const matchKw = !kw || m.title.toLowerCase().includes(kw) || m.room_id.includes(kw);
-      const matchStatus =
-        applied.status === 'all' ||
-        (applied.status === 'upcoming' && m.status !== 'ended' && m.status !== 'cancelled') ||
-        (applied.status === 'ended' && (m.status === 'ended' || m.status === 'cancelled'));
-      return matchKw && matchStatus;
-    });
-  }, [meetings, applied]);
+  // 后端已按 keyword/status 过滤并分页，前端直接渲染当前页数据。
+  const filtered = meetings;
 
   const enter = async (m: ScheduledMeeting) => {
     try {
@@ -124,7 +123,9 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
       });
       setDeleteTarget(null);
       showToast('会议预定已取消');
-      void load();
+      // 当前页删空且非第 1 页时回退一页，否则原地刷新。
+      if (page > 1 && meetings.length === 1) setPage(page - 1);
+      else void load();
     } catch (err) {
       setError(err instanceof Error ? err.message : '删除预定失败');
       setDeleteTarget(null);
@@ -159,10 +160,14 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
     <div className="flex flex-col gap-[18px]">
       <AdminFilterBar
         searchLabel="搜索会议预定"
-        onSearch={() => setApplied({ keyword, status: statusFilter })}
+        onSearch={() => {
+          setPage(1);
+          setApplied({ keyword, status: statusFilter });
+        }}
         onReset={() => {
           setKeyword('');
           setStatusFilter('all');
+          setPage(1);
           setApplied({ keyword: '', status: 'all' });
         }}
       >
@@ -212,7 +217,7 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
           </Button>
         }
         toolbar={<AdminViewToggle value={view} onChange={setView} label="会议预定显示方式" />}
-        footer={<AdminPagination total={filtered.length} page={1} pageSize={10} />}
+        footer={<AdminPagination total={total} page={page} pageSize={10} onPageChange={setPage} />}
       >
         {loading ? (
           <p className="py-10 text-center text-xs text-suite-muted dark:text-suite-muted-dark">

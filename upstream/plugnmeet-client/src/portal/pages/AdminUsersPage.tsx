@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Ban, Check, Loader, Pencil, Plus, Trash } from '@ricons/tabler';
 import { apiRequest, PortalUser } from '../api';
 import CreateUserDialog from '../components/CreateUserDialog';
@@ -99,6 +99,8 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
     try {
       const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
       if (applied.keyword.trim()) params.set('keyword', applied.keyword.trim());
+      // 邮箱筛选由后端 SQL LIKE 全量匹配并计入 total，避免只对当前页二次过滤导致跨页搜不到。
+      if (applied.email.trim()) params.set('email', applied.email.trim());
       if (applied.status !== 'all') params.set('status', applied.status);
       if (applied.role !== 'all') params.set('role', applied.role);
       const res = await apiRequest<UserListResponse>(`/api/v1/admin/users?${params.toString()}`, {
@@ -117,11 +119,8 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
     void loadUsers();
   }, [loadUsers]);
 
-  const filteredUsers = useMemo(() => {
-    const em = applied.email.trim().toLowerCase();
-    if (!em) return users;
-    return users.filter((u) => u.email.toLowerCase().includes(em));
-  }, [users, applied.email]);
+  // 邮箱筛选已下放到后端，前端直接渲染后端返回的当前页用户。
+  const filteredUsers = users;
 
   const applyFilters = () => {
     setPage(1);

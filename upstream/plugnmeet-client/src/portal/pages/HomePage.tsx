@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bolt, Check, Copy, Hash, Plus, Refresh, Trash } from '@ricons/tabler';
+import { Bolt, Check, Copy, Download, FileText, Hash, Plus, Refresh, Trash } from '@ricons/tabler';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import {
@@ -17,8 +17,14 @@ import JoinMeetingDialog from '../components/JoinMeetingDialog';
 import MinutesDetailDialog from '../components/MinutesDetailDialog';
 import PortalRail from '../components/PortalRail';
 import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleMeetingDialog';
+import AdminPagination from '../components/admin/AdminPagination';
 import { showToast } from '../toast';
-import { buildMeetingLink, formatFullDateTime, formatMeetingTime } from '../scheduleUtils';
+import {
+  buildMeetingLink,
+  canDownloadOwnRecording,
+  formatFullDateTime,
+  formatMeetingTime,
+} from '../scheduleUtils';
 import { getHomeTab } from '../route';
 import { ErrorBanner } from '../ui';
 
@@ -30,7 +36,20 @@ interface HistoryMeeting {
   status: string;
   has_recording: boolean;
   has_summary: boolean;
+  /** 当前请求用户是否为该会议创建者/房主（后端逐条返回）。 */
+  is_owner?: boolean;
 }
+
+interface MeetingsListResponse<T> {
+  meetings?: T[];
+  total?: number;
+  page?: number;
+  page_size?: number;
+}
+
+const PAGE_SIZE = 10;
+const SCHEDULED_LIST_URL = '/api/v1/meetings/scheduled';
+const HISTORY_LIST_URL = '/api/v1/meetings/history';
 
 const statusLabel: Record<string, string> = {
   scheduled: '即将开始',
@@ -58,6 +77,10 @@ const HomePage: React.FC = () => {
   const [tab, setTab] = useState<'scheduled' | 'history'>(() => getHomeTab(window.location.hash));
   const [scheduled, setScheduled] = useState<ScheduledMeeting[]>([]);
   const [history, setHistory] = useState<HistoryMeeting[]>([]);
+  const [schedPage, setSchedPage] = useState(1);
+  const [histPage, setHistPage] = useState(1);
+  const [schedTotal, setSchedTotal] = useState(0);
+  const [histTotal, setHistTotal] = useState(0);
   const [roomId, setRoomId] = useState('');
   const [showSchedule, setShowSchedule] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
@@ -66,19 +89,34 @@ const HomePage: React.FC = () => {
   const [error, setError] = useState('');
   const [loadingQuick, setLoadingQuick] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [downloadingRoom, setDownloadingRoom] = useState<string | null>(null);
 
   const loadLists = useCallback(async () => {
     try {
+      // 一次刷新同时请求预定与历史两个接口（MT 回归保护）；两个 tab 各自走后端分页。
       const [s, h] = await Promise.all([
-        apiRequest<{ meetings: ScheduledMeeting[] }>('/api/v1/meetings/scheduled', { auth: true }),
-        apiRequest<{ meetings: HistoryMeeting[] }>('/api/v1/meetings/history', { auth: true }),
+        apiRequest<MeetingsListResponse<ScheduledMeeting>>(
+          `${SCHEDULED_LIST_URL}?page=${schedPage}&page_size=${PAGE_SIZE}`,
+          { auth: true },
+        ),
+        apiRequest<MeetingsListResponse<HistoryMeeting>>(
+          `${HISTORY_LIST_URL}?page=${histPage}&page_size=${PAGE_SIZE}`,
+          { auth: true },
+        ),
       ]);
-      setScheduled(s.meetings || []);
-      setHistory(h.meetings || []);
+      const sList = s.meetings || [];
+      const hList = h.meetings || [];
+      setScheduled(sList);
+      setHistory(hList);
+      setSchedTotal(typeof s.total === 'number' ? s.total : sList.length);
+      setHistTotal(typeof h.total === 'number' ? h.total : hList.length);
+      // 后端越界页码夹紧：响应 page 与请求页不一致时同步回状态，避免停留在空页。
+      if (typeof s.page === 'number' && s.page !== schedPage) setSchedPage(s.page);
+      if (typeof h.page === 'number' && h.page !== histPage) setHistPage(h.page);
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载会议列表失败');
     }
-  }, []);
+  }, [schedPage, histPage]);
 
   useEffect(() => {
     apiRequest<{ user: PortalUser }>('/api/v1/auth/me', { auth: true })
@@ -119,7 +157,7 @@ const HomePage: React.FC = () => {
     const onHash = () => {
       setTab(getHomeTab(window.location.hash));
       if (window.location.hash.includes('view=minutes')) {
-        showToast('在“会议历史”中选择已结束会议，点击“查看纪要”可查看概览与生成状态');
+        showToast('在“会议历史”中选择已结束会议，点击“查看会议纪要”图标可查看概览与生成状态');
       }
     };
     window.addEventListener('hashchange', onHash);
@@ -165,6 +203,22 @@ const HomePage: React.FC = () => {
     showToast(`会议号 ${roomIdToCopy} 的邀请链接已复制`);
   };
 
+  const downloadRecording = async (targetRoomId: string) => {
+    setError('');
+    setDownloadingRoom(targetRoomId);
+    try {
+      const res = await apiRequest<{ download_url: string }>(
+        `/api/v1/meetings/${targetRoomId}/recording-download`,
+        { auth: true },
+      );
+      if (res.download_url) window.open(res.download_url, '_blank', 'noopener');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '获取录制下载链接失败');
+    } finally {
+      setDownloadingRoom(null);
+    }
+  };
+
   const cancelMeeting = async () => {
     if (!confirmCancel) return;
     try {
@@ -194,11 +248,11 @@ const HomePage: React.FC = () => {
   ];
 
   return (
-    <div className="flex min-h-dvh flex-col bg-suite-bg dark:bg-suite-bg-dark md:flex-row">
-      <PortalRail className="min-h-dvh max-md:hidden" />
+    <div className="flex min-h-dvh flex-col bg-suite-bg dark:bg-suite-bg-dark md:h-dvh md:overflow-hidden md:flex-row">
+      <PortalRail className="h-dvh max-md:hidden" />
 
-      <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
-        <section className="order-2 min-w-0 flex-1 p-6 lg:p-16">
+      <div className="flex min-w-0 flex-1 flex-col min-h-0 md:h-dvh lg:flex-row">
+        <section className="order-2 min-w-0 flex-1 min-h-0 md:overflow-y-auto p-6 lg:p-16">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-suite-border pb-5 dark:border-suite-border-dark">
             <div className="flex items-baseline gap-3">
               <h2 className="text-[26px] leading-tight font-bold text-suite-text dark:text-suite-text-dark">
@@ -321,6 +375,12 @@ const HomePage: React.FC = () => {
                   </div>
                 ))
               )}
+              <AdminPagination
+                total={schedTotal}
+                page={schedPage}
+                pageSize={PAGE_SIZE}
+                onPageChange={setSchedPage}
+              />
             </div>
           ) : (
             <div className="mt-6 flex flex-col gap-4">
@@ -348,18 +408,50 @@ const HomePage: React.FC = () => {
                       <span className="text-xs text-suite-muted dark:text-suite-muted-dark">
                         {statusLabel[h.status] ?? h.status}
                       </span>
-                      <Button variant="soft" onClick={() => setMinutesTarget(h)}>
-                        查看纪要
-                      </Button>
+                      {canDownloadOwnRecording(h) && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label="下载会议录像"
+                              disabled={downloadingRoom === h.room_id}
+                              onClick={() => void downloadRecording(h.room_id)}
+                            >
+                              <Download width={15} height={15} aria-hidden="true" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>下载会议录像</TooltipContent>
+                        </Tooltip>
+                      )}
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="查看会议纪要"
+                            onClick={() => setMinutesTarget(h)}
+                          >
+                            <FileText width={15} height={15} aria-hidden="true" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>查看会议纪要</TooltipContent>
+                      </Tooltip>
                     </div>
                   </div>
                 ))
               )}
+              <AdminPagination
+                total={histTotal}
+                page={histPage}
+                pageSize={PAGE_SIZE}
+                onPageChange={setHistPage}
+              />
             </div>
           )}
         </section>
 
-        <section className="order-1 max-lg:w-full shrink-0 border-b border-suite-border bg-suite-surface p-6 dark:border-suite-border-dark dark:bg-suite-surface-dark lg:w-[448px] lg:border-b-0 lg:border-r lg:p-10">
+        <section className="order-1 max-lg:w-full lg:h-dvh lg:overflow-y-auto shrink-0 border-b border-suite-border bg-suite-surface p-6 dark:border-suite-border-dark dark:bg-suite-surface-dark lg:w-[448px] lg:border-b-0 lg:border-r lg:p-10">
           <div className="flex flex-col gap-2">
             <h1 className="text-[26px] leading-tight font-bold text-suite-text dark:text-suite-text-dark">
               我的会议

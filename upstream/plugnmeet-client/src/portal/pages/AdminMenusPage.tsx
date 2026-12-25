@@ -77,6 +77,7 @@ const AdminMenusPage: React.FC = () => {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const { view, setView } = useAdminViewPreference('menus');
+  const [page, setPage] = useState(1);
 
   const sorted = useMemo(() => sortMenus(menus), [menus]);
 
@@ -88,6 +89,10 @@ const AdminMenusPage: React.FC = () => {
         (applied.status === 'all' || it.status === applied.status),
     );
   }, [sorted, applied]);
+
+  // 菜单为全量前端数据，按当前页切片渲染；每页 10 条，≤10 条时分页组件整体不渲染。
+  const pageSize = 10;
+  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   const openCreate = (parent?: AdminMenuDto) => {
     const maxSort = sorted.reduce((acc, it) => Math.max(acc, it.sort), 0);
@@ -142,10 +147,14 @@ const AdminMenusPage: React.FC = () => {
     <div className="flex flex-col gap-[18px]">
       <AdminFilterBar
         searchLabel="搜索菜单"
-        onSearch={() => setApplied({ keyword, status })}
+        onSearch={() => {
+          setPage(1);
+          setApplied({ keyword, status });
+        }}
         onReset={() => {
           setKeyword('');
           setStatus('all');
+          setPage(1);
           setApplied({ keyword: '', status: 'all' });
         }}
       >
@@ -182,7 +191,9 @@ const AdminMenusPage: React.FC = () => {
           </Button>
         }
         toolbar={<AdminViewToggle value={view} onChange={setView} label="菜单列表显示方式" />}
-        footer={<AdminPagination total={filtered.length} page={1} pageSize={10} />}
+        footer={
+          <AdminPagination total={filtered.length} page={page} pageSize={10} onPageChange={setPage} />
+        }
       >
         {view === 'table' ? (
           <Table>
@@ -217,7 +228,7 @@ const AdminMenusPage: React.FC = () => {
                   </TableCell>
                 </TableRow>
               ) : (
-                filtered.map((it) => (
+                paged.map((it) => (
                   <TableRow key={it.id}>
                     <TableCell className="font-medium">
                       {it.parent_id ? <span className="mr-1.5 text-suite-muted">└</span> : null}
@@ -253,7 +264,7 @@ const AdminMenusPage: React.FC = () => {
           </Table>
         ) : (
           <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((it) => (
+            {paged.map((it) => (
               <article
                 key={it.id}
                 className="flex flex-col gap-2.5 rounded-[10px] border border-suite-border p-4 dark:border-suite-border-dark"

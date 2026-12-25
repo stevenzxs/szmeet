@@ -37,10 +37,38 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(homePage).toContain('点击快捷操作区“预定会议”创建一场会议');
   });
 
-  it('opens the minutes detail dialog from history cards', () => {
-    expect(homePage).toContain('查看纪要');
+  it('opens the minutes detail dialog from a 查看会议纪要 icon button on history cards (PM-frontend)', () => {
+    // 原「查看纪要」文字按钮已改为纯图标按钮：aria-label 与 tooltip 均为「查看会议纪要」。
+    expect(homePage).toContain('aria-label="查看会议纪要"');
+    expect(homePage).toContain('<TooltipContent>查看会议纪要</TooltipContent>');
+    expect(homePage).toContain('aria-label="下载会议录像"');
+    expect(homePage).toContain('<TooltipContent>下载会议录像</TooltipContent>');
+    expect(homePage).toContain('recording-download');
+    expect(homePage).toContain('canDownloadOwnRecording');
     expect(homePage).toContain('MinutesDetailDialog');
     expect(homePage).toContain('setMinutesTarget(h)');
+    // 不再有可见文字「查看纪要」/「下载」类文字按钮。
+    expect(homePage).not.toContain('查看纪要</Button>');
+    expect(homePage).not.toContain('下载会议录像</Button>');
+  });
+
+  it('pins the rail and 我的会议 section while the right list scrolls on desktop (PM-frontend)', () => {
+    // 外层桌面端视口高且禁止页面级滚动；右侧列表 section 自己成为滚动容器。
+    expect(homePage).toContain('md:h-dvh md:overflow-hidden');
+    expect(homePage).toContain('<PortalRail className="h-dvh max-md:hidden"');
+    // 两个 section 的文档顺序与 order 类前缀保持不变（黑盒定位器依赖）。
+    expect(homePage).toContain('<section className="order-2 min-w-0 flex-1 min-h-0 md:overflow-y-auto');
+    expect(homePage).toContain('<section className="order-1 max-lg:w-full lg:h-dvh');
+  });
+
+  it('pages both home lists through the backend with a 10-item threshold (PM-frontend)', () => {
+    expect(homePage).toContain('page_size=${PAGE_SIZE}');
+    expect(homePage).toContain('total={schedTotal}');
+    expect(homePage).toContain('page={schedPage}');
+    expect(homePage).toContain('total={histTotal}');
+    expect(homePage).toContain('page={histPage}');
+    expect(homePage).toContain('onPageChange={setSchedPage}');
+    expect(homePage).toContain('onPageChange={setHistPage}');
   });
 
   it('places a refresh icon button left of the 预定会议 tab (UI-20261224-06)', () => {
@@ -85,7 +113,7 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(homePage).toContain('showToast');
     expect(homePage).toContain('会议号 ${roomIdToCopy} 的邀请链接已复制');
     expect(homePage).toContain('会议“${m.title}”预定成功，会议号 ${m.room_id}');
-    expect(homePage).toContain('在“会议历史”中选择已结束会议，点击“查看纪要”可查看概览与生成状态');
+    expect(homePage).toContain('在“会议历史”中选择已结束会议，点击“查看会议纪要”图标可查看概览与生成状态');
   });
 
   it('keeps the 预定会议 tab before the quick action in document order (UI-20261224-06)', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildMeetingLink,
+  canDownloadOwnRecording,
   canDownloadRecording,
   combineLocalDateTime,
   formatFullDateTime,
@@ -37,5 +38,13 @@ describe('scheduleUtils', () => {
     expect(canDownloadRecording({ has_recording: true, status: 'ended' })).toBe(true);
     expect(canDownloadRecording({ has_recording: false, status: 'ended' })).toBe(false);
     expect(canDownloadRecording({ has_recording: true, status: 'cancelled' })).toBe(false);
+  });
+
+  it('allows own-recording download only when recorded and the requester is the owner (PM-frontend)', () => {
+    expect(canDownloadOwnRecording({ has_recording: true, is_owner: true })).toBe(true);
+    expect(canDownloadOwnRecording({ has_recording: true, is_owner: false })).toBe(false);
+    expect(canDownloadOwnRecording({ has_recording: false, is_owner: true })).toBe(false);
+    expect(canDownloadOwnRecording({ has_recording: true })).toBe(false);
+    expect(canDownloadOwnRecording({})).toBe(false);
   });
 });
