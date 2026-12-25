@@ -1,0 +1,73 @@
+# Local dev recorder for the plugnmeet-dev compose stack.
+# Rendered by scripts/render-dev-config.mjs into deploy/dev/.rendered/recorder.yaml
+# and mounted read-only into the recorder container at /app/config.yaml.
+recorder:
+  id: dev_recorder_01
+  # "both": record and post-process (finalize MP4) in the same container.
+  mode: "both"
+  max_limit: 3
+  # Debug output to container stdout for troubleshooting.
+  debug: true
+  # Local dev: skip the second transcoding pass so recordings finalize fast.
+  # The raw ffmpeg output (libx264 + copied audio in MP4) is kept as the final file.
+  post_mp4_convert: false
+  width: 1280
+  height: 720
+  copy_to_path:
+    # Same named volume (recording-files) the plugnmeet-api container mounts at
+    # /app/recording_files. The recorder reports paths relative to main_path and
+    # the server joins them back under recorder_info.recording_files_path, so
+    # main_path must stay aligned with that server setting.
+    main_path: "/app/recording_files"
+    sub_path: "dev_recorder_01"
+
+log_settings:
+  # stdout keeps logs observable via `docker logs`; the file copy is a
+  # container-local fallback that avoids host-directory permission issues.
+  log_file: "/tmp/logs/recorder.log"
+  log_output: "stdout"
+  log_level: "debug"
+
+# ffmpeg n9.x (bundled in the base image) rejects -thread_queue_size on the
+# x11grab input that used to be silently accepted, so the recording pre_input
+# differs from config_sample.yaml. The other sections mirror the upstream
+# defaults.
+ffmpeg_settings:
+  recording:
+    pre_input: "-loglevel error -framerate 30 -draw_mouse 0 -threads 1"
+    post_input: "-c:v libx264 -pix_fmt yuv420p -bf 0 -x264-params keyint=120:scenecut=0 -preset ultrafast -crf 23 -c:a copy -movflags frag_keyframe+empty_moov+default_base_moof -flush_packets 1 -tune zerolatency -y"
+  post_recording:
+    pre_input: "-loglevel error"
+    post_input: "-c:v libx264 -profile:v high -level:v 4.1 -pix_fmt yuv420p -preset medium -crf 20 -movflags faststart -y -c:a aac -b:a 128k -af highpass=f=80,lowpass=f=8000,afftdn"
+  rtmp:
+    pre_input: "-loglevel error -thread_queue_size 512 -framerate 30 -draw_mouse 0 -threads 1"
+    post_input: "-c:v libx264 -profile:v baseline -pix_fmt yuv420p -bf 0 -x264-params keyint=60:scenecut=0:nal-hrd=cbr -b:v 2500k -maxrate 2500k -bufsize 2500k -video_size 1920x1080 -c:a aac -b:a 128k -ar 44100 -preset ultrafast -tune zerolatency -flush_packets 1 -f flv"
+  whip:
+    pre_input: "-loglevel error -thread_queue_size 512 -framerate 30 -draw_mouse 0 -threads 1"
+    post_input: "-c:v libx264 -profile:v baseline -pix_fmt yuv420p -bf 0 -x264-params keyint=60:scenecut=0:nal-hrd=cbr -b:v 2500k -maxrate 2500k -bufsize 2500k -video_size 1920x1080 -c:a libopus -ar 48000 -b:a 128k -preset ultrafast -tune zerolatency -flush_packets 1 -f whip"
+
+# Chrome inside the container cannot complete TLS to the public domain resolved
+# to the host LAN IP (Docker Desktop NAT loopback issue), so map the public
+# domain to the caddy compose service: both the client page and the LiveKit
+# /rtc WebSocket then connect container-to-container with the valid LAN TLS
+# certificate served by Caddy.
+chrome_settings:
+  flags:
+    - name: "host-resolver-rules"
+      value: "MAP ${DEV_PUBLIC_DOMAIN} caddy"
+
+plugNmeet_info:
+  # The recorder's Go HTTP client (notify callbacks) resolves this domain through
+  # the caddy network alias on the compose network, so no extra_hosts is needed.
+  host: "https://${DEV_PUBLIC_DOMAIN}"
+  api_key: "${PNM_API_KEY}"
+  api_secret: "${PNM_API_SECRET}"
+
+nats_info:
+  nats_urls:
+    - "nats://nats:4222"
+  num_replicas: 1
+  recorder:
+    recorder_channel: "recorderChannel"
+    recorder_info_kv: "pnm-recorderInfo"
+    transcoding_jobs_subject: "pnm-RecorderTranscoderJobs"

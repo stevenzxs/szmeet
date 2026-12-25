@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -8,6 +11,8 @@ import {
   parseEnv,
   renderTemplate,
 } from './render-dev-config.mjs';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const mockInterfaces = {
   Loopback: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
@@ -56,4 +61,42 @@ test('buildClientConfigJs rewrites serverUrl to origin-aware HTTPS fallback with
   assert.match(out, /location\.origin : 'https:\/\/lan-meet\.whclaw\.top'/);
   assert.match(out, /enableSimulcast: true/);
   assert.throws(() => buildClientConfigJs('window.x = 1;', 'x'), /serverUrl/);
+});
+
+test('recorder.yaml template uses placeholders and renders a working local dev recorder config', async () => {
+  const template = await readFile(path.join(repoRoot, 'deploy/dev/config/recorder.yaml'), 'utf8');
+
+  for (const placeholder of ['${PNM_API_KEY}', '${PNM_API_SECRET}', '${DEV_PUBLIC_DOMAIN}']) {
+    assert.ok(template.includes(placeholder), `recorder.yaml template must reference ${placeholder}`);
+  }
+  assert.doesNotMatch(template, /local-dev-plugnmeet-secret-change-me/, 'recorder.yaml must not hardcode the dev secret');
+
+  const vars = buildRenderVars(
+    {
+      PNM_API_KEY: 'plugnmeet',
+      PNM_API_SECRET: 's3cret-for-test',
+      DEV_PUBLIC_DOMAIN: 'lan-meet.whclaw.top',
+      LAN_IP: '192.168.100.21',
+    },
+    mockInterfaces,
+  );
+  const rendered = renderTemplate(template, vars);
+
+  assert.doesNotMatch(rendered, /\$\{/, 'rendered recorder.yaml must not contain leftover placeholders');
+  assert.match(rendered, /id:\s*dev_recorder_01/);
+  assert.match(rendered, /post_mp4_convert:\s*false/);
+  assert.match(rendered, /main_path:\s*"\/app\/recording_files"/);
+  assert.match(rendered, /sub_path:\s*"dev_recorder_01"/);
+  assert.match(rendered, /nats:\/\/nats:4222/);
+  assert.match(rendered, /recorder_channel:\s*"recorderChannel"/);
+  assert.match(rendered, /recorder_info_kv:\s*"pnm-recorderInfo"/);
+  assert.match(rendered, /host:\s*"https:\/\/lan-meet\.whclaw\.top"/);
+  assert.match(rendered, /api_key:\s*"plugnmeet"/);
+  assert.match(rendered, /api_secret:\s*"s3cret-for-test"/);
+  // Chrome must resolve the public domain to the caddy compose service (valid LAN TLS cert,
+  // container-to-container) instead of the host LAN IP where the TLS handshake fails.
+  assert.match(rendered, /name:\s*"host-resolver-rules"/);
+  assert.match(rendered, /value:\s*"MAP lan-meet\.whclaw\.top caddy"/);
+  // the bundled ffmpeg (n9.x) rejects -thread_queue_size on the x11grab input
+  assert.match(rendered, /pre_input:\s*"-loglevel error -framerate 30 -draw_mouse 0 -threads 1"/);
 });

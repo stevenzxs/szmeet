@@ -117,6 +117,40 @@ services:
       plugnmeet-api:
         condition: service_started
 
+  recorder:
+    build:
+      # repo-root context so the dev overlay can add recorder-entrypoint.sh;
+      # the Dockerfile mirrors upstream/plugnmeet-recorder/docker-build/Dockerfile
+      # plus the dev-only iptables entrypoint (see deploy/dev/recorder.Dockerfile)
+      context: ../..
+      dockerfile: deploy/dev/recorder.Dockerfile
+    restart: on-failure
+    # Chrome + Xvfb need more than the default 64MB of /dev/shm to stay stable.
+    shm_size: 2gb
+    # Needed for the container-local DNAT rules that make the advertised
+    # LiveKit TCP candidate reachable (Docker Desktop cannot hairpin media to
+    # the host LAN IP; only this container's netns is affected).
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      # LAN_IP comes from deploy/dev/.env (same value LiveKit advertises as rtc.node_ip)
+      DEV_LAN_IP: ${LAN_IP:-}
+    volumes:
+      - .rendered/recorder.yaml:/app/config.yaml:ro
+      # Same named volume the plugnmeet-api container mounts at
+      # /app/recording_files, so finished recordings are downloadable
+      # through the server's recording APIs.
+      - recording-files:/app/recording_files
+    command: ["--config", "/app/config.yaml"]
+    depends_on:
+      nats:
+        condition: service_healthy
+      plugnmeet-api:
+        condition: service_started
+      livekit:
+        condition: service_started
+
 volumes:
   server-log:
   server-upload:
