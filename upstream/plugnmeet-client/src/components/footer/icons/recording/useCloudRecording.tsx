@@ -21,36 +21,36 @@ const useCloudRecording = (): IUseCloudRecordingReturn => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
 
-  const { currentRoom, isCloud, e2eeFeatures } = useMemo(() => {
+  const { currentRoom, e2eeFeatures } = useMemo(() => {
     const session = store.getState().session;
     return {
       currentRoom: session.currentRoom,
-      isCloud: session.isCloud,
       e2eeFeatures: session.currentRoom.metadata?.roomFeatures?.endToEndEncryptionFeatures,
     };
   }, []);
 
   const startRecording = useCallback(
     async (variant?: CloudRecordingVariants, botOptions?: RecorderBotOptions) => {
+      const isMediaOnly = variant === CloudRecordingVariants.MEDIA_ONLY_CLOUD_RECORDING;
+
+      if (isMediaOnly && e2eeFeatures?.isEnabled) {
+        dispatch(
+          addUserNotification({
+            message: t('notifications.media-only-recording-not-support-e2ee'),
+            typeOption: 'info',
+          }),
+        );
+        return;
+      }
+
       const body = create(RecordingReqSchema, {
         task: RecordingTasks.START_RECORDING,
         sid: currentRoom.sid,
-        recordingVariant: CloudRecordingVariants.FULL_SCREEN_CLOUD_RECORDING,
+        recordingVariant: isMediaOnly
+          ? CloudRecordingVariants.MEDIA_ONLY_CLOUD_RECORDING
+          : CloudRecordingVariants.FULL_SCREEN_CLOUD_RECORDING,
         recorderBotOptions: botOptions,
       });
-
-      if (isCloud && variant && variant === CloudRecordingVariants.MEDIA_ONLY_CLOUD_RECORDING) {
-        if (e2eeFeatures?.isEnabled) {
-          dispatch(
-            addUserNotification({
-              message: t('notifications.media-only-recording-not-support-e2ee'),
-              typeOption: 'info',
-            }),
-          );
-          return;
-        }
-        body.recordingVariant = CloudRecordingVariants.MEDIA_ONLY_CLOUD_RECORDING;
-      }
 
       if (e2eeFeatures?.enabledSelfInsertEncryptionKey) {
         dispatch(
@@ -106,7 +106,7 @@ const useCloudRecording = (): IUseCloudRecordingReturn => {
         }),
       );
     },
-    [currentRoom, isCloud, e2eeFeatures, dispatch, t],
+    [currentRoom, e2eeFeatures, dispatch, t],
   );
 
   const stopRecording = useCallback(async () => {
