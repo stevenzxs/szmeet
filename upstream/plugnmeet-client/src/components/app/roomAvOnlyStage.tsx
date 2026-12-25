@@ -24,9 +24,10 @@ const RoomAvOnlyStage = () => {
 
   return (
     <div
+      id="main-area"
       data-room-av-only="true"
       className="room-av-only-stage relative h-full w-full overflow-hidden bg-black"
-      >
+    >
       {hasVideoSubscribers ? <VideosComponent isVertical={false} /> : null}
       <AudioElements />
     </div>
