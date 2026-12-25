@@ -79,6 +79,14 @@ test:
       enabled: false
       description: "会议室顶栏 REC Tooltip/聊天输入居中/白板与投票工具栏文案（用户反馈自动收录；由 test bot 通过 docs/test/verify-meeting-room-ui.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
+    mu:
+      enabled: false
+      description: "REC 无 Tooltip/投票创建按钮不遮/更多图标居中/导出中文化（用户反馈自动收录；由 test bot 通过 docs/test/verify-room-misc-fixes.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
+    rc:
+      enabled: false
+      description: "录制弹窗文案/屏幕录制更名/云录制可用性/房间视音流录制（用户反馈自动收录；由 test bot 通过 docs/test/verify-recording-features.mjs 执行，纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
 
 notification:
   enabled: false

@@ -1,0 +1,96 @@
+{
+  "generatedAt": "2026-12-25T07:18:44.426Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 4,
+  "passed": 4,
+  "failed": 0,
+  "results": [
+    {
+      "id": "TC-RC-001",
+      "name": "录制弹窗无「云记录」「本地录音·此装置」多余文字，「屏幕录制」更名与选项描述准确，含房间视音流选项",
+      "pass": true,
+      "detail": "弹窗无多余分组文字与旧名，选项准确：[\"云录制：全屏\",\"房间视音流录制\",\"屏幕录制\"]",
+      "evidence": {
+        "options": [
+          {
+            "id": "full-screen",
+            "value": "0",
+            "label": "云录制：全屏",
+            "blockText": "云录制：全屏 录制会议房间的完整视图与活动（含参会者画面和所有人的发言音频），集中保存到服务器云端。"
+          },
+          {
+            "id": "media-only",
+            "value": "1",
+            "label": "房间视音流录制",
+            "blockText": "房间视音流录制 只录制会议房间内参会者的视频与所有人的音频发言，不录制你的电脑桌面。"
+          },
+          {
+            "id": "local",
+            "value": "local",
+            "label": "屏幕录制",
+            "blockText": "屏幕录制 录制你选择的电脑屏幕或窗口内容并直接保存到你的设备（会录入整个共享屏幕）。为了获得最佳效果，请使用 Google Chrome 浏览器。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-RC-002",
+      "name": "「屏幕录制」选项走屏幕捕获 getDisplayMedia 并保存到本地流程可启停（名称与行为一致）",
+      "pass": true,
+      "detail": "「屏幕录制」确实走 getDisplayMedia 屏幕捕获可正常启停（已 mock 避免真实桌面弹窗与下载）",
+      "evidence": {
+        "labels": [
+          "云录制：全屏",
+          "房间视音流录制",
+          "屏幕录制"
+        ]
+      }
+    },
+    {
+      "id": "TC-RC-003",
+      "name": "「云录制：全屏」真实可用：不再报无录制设备、能开录停止并产出含音视频轨的录制文件",
+      "pass": true,
+      "detail": "云录制端到端可用：开录→录制约 10s→停止收尾→产出文件 f8ecde26-e128-4a2d-a497-3290bec4f1dc-1798183053556.mp4(4189234B)，ffprobe=[\"video\",\"audio\"]，音轨 mean_volume=-53.4dB（非静音）",
+      "evidence": {
+        "stopped": true,
+        "sizes": [
+          {
+            "f": "/app/recording_files/dev_recorder_01/384175367/f8ecde26-e128-4a2d-a497-3290bec4f1dc-1798183053556.mp4",
+            "size": 4189234
+          }
+        ],
+        "codecs": [
+          "video",
+          "audio"
+        ],
+        "meanVolDb": -53.4,
+        "frameFile": "TC-RC-003-recorded-frame.png"
+      }
+    },
+    {
+      "id": "TC-RC-004",
+      "name": "「房间视音流」录制能力闭环：纯视音布局不渲染界面工具栏，多人房间音视频录制成功产出文件",
+      "pass": true,
+      "detail": "房间视音流录制闭环通过：纯视音布局（无工具栏）生效，多人房间视音录制成功产出文件 d87b0f05-c1ee-41a2-8ba9-dc94ade2d8f4-1798183109874.mp4(2124827B)，流=[\"video\",\"audio\"]，音轨 mean_volume=-51.9dB（非静音）",
+      "evidence": {
+        "layoutInfo": {
+          "hasMarker": true,
+          "footerVisible": false,
+          "chatVisible": false
+        },
+        "sizes": [
+          {
+            "f": "/app/recording_files/dev_recorder_01/523026314/d87b0f05-c1ee-41a2-8ba9-dc94ade2d8f4-1798183109874.mp4",
+            "size": 2124827
+          }
+        ],
+        "codecs": [
+          "video",
+          "audio"
+        ],
+        "meanVolDb": -51.9,
+        "frameFile": "TC-RC-004-recorded-frame.png"
+      }
+    }
+  ]
+}

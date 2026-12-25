@@ -53,7 +53,7 @@ for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy']) dele
 
 const CASE_IDS = ['TC-MR-001', 'TC-MR-002', 'TC-MR-003'];
 const CASE_NAMES = {
-  'TC-MR-001': '顶栏 REC 录制按钮 Tooltip 向下弹出、完整可见于视口内且不被遮挡',
+  'TC-MR-001': '顶栏 REC 按钮不显示多余文字 Tooltip（被 2026-12-25 新反馈取代，原向下方案废止）',
   'TC-MR-002': '聊天输入框 placeholder/输入文字首次显示与重开时垂直居中不偏移',
   'TC-MR-003': '底部工具栏显示「白板」「投票」（无「电子屏」「轮询」）且按钮交互正常',
 };
@@ -268,7 +268,7 @@ async function main() {
   const suffix = Date.now().toString(36).slice(-6);
 
   // ------------------------------------------------------------------
-  // TC-MR-001 REC 按钮 Tooltip 向下弹出完整可见
+  // TC-MR-001 顶栏 REC 按钮不显示文字 Tooltip（owner 2026-12-25 新需求取代原向下弹出方案）
   // ------------------------------------------------------------------
   if (shouldRun('TC-MR-001')) {
     let room = null;
@@ -280,53 +280,33 @@ async function main() {
       if (btnCount === 0) {
         record('TC-MR-001', false, '顶栏未找到 REC 录制按钮（#main-header button.recorder-icon）');
       } else {
-        await recBtn.scrollIntoViewIfNeeded().catch(() => {});
+        const btnStillWorks = await recBtn.isEnabled();
         await recBtn.hover();
-        await page.waitForTimeout(350);
+        await page.waitForTimeout(450);
         const info = await page.evaluate(() => {
           const btn = document.querySelector('#main-header button.recorder-icon');
-          const tip = btn.querySelector('.tooltip');
-          if (!tip) return { hasTip: false };
-          const br = btn.getBoundingClientRect();
-          const tr = tip.getBoundingClientRect();
-          const cs = getComputedStyle(tip);
-          const hitX = Math.min(Math.max(1, tr.left + tr.width / 2), window.innerWidth - 1);
-          const hitY = Math.min(Math.max(1, tr.top + tr.height / 2), window.innerHeight - 1);
-          const hit = document.elementFromPoint(hitX, hitY);
-          const inViewport = tr.top >= 0 && tr.left >= 0 && tr.right <= window.innerWidth && tr.bottom <= window.innerHeight;
-          const belowButton = tr.top >= br.bottom - 2;
-          return {
-            hasTip: true,
-            visibility: cs.visibility,
-            display: cs.display,
-            tipText: (tip.textContent || '').trim(),
-            tipRect: { top: Number(tr.top.toFixed(1)), bottom: Number(tr.bottom.toFixed(1)), left: Number(tr.left.toFixed(1)), width: Number(tr.width.toFixed(1)), height: Number(tr.height.toFixed(1)) },
-            btnRect: { top: Number(br.top.toFixed(1)), bottom: Number(br.bottom.toFixed(1)) },
-            inViewport,
-            belowButton,
-            centerHitIsTip: hit ? tip === hit || tip.contains(hit) : false,
-            vw: window.innerWidth,
-            vh: window.innerHeight,
-          };
+          const tip = btn ? btn.querySelector('.tooltip') : null;
+          const tipVisible = tip ? (() => {
+            const cs = getComputedStyle(tip);
+            return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0;
+          })() : false;
+          const visibleTooltips = Array.from(document.querySelectorAll('.tooltip, [role="tooltip"]'))
+            .filter((el) => {
+              const cs = getComputedStyle(el);
+              return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0 && el.getClientRects().length > 0;
+            })
+            .map((el) => (el.textContent || '').trim())
+            .filter(Boolean);
+          return { btnTipExists: Boolean(tip), btnTipVisible: tipVisible, visibleTooltips };
         });
-        const fails = [];
-        if (!info.hasTip) fails.push('按钮内无 .tooltip 元素');
-        else {
-          if (info.visibility === 'hidden' || info.display === 'none' || info.tipRect.height <= 0) fails.push(`hover 后提示不可见（visibility=${info.visibility}）`);
-          if (!info.tipText) fails.push('提示文本为空');
-          if (!info.inViewport) fails.push(`提示框超出视口被顶边/边界遮挡（tipRect=${JSON.stringify(info.tipRect)}，视口高=${info.vh}）`);
-          if (!info.belowButton) fails.push(`提示未在按钮下方弹出（提示 top=${info.tipRect.top}，按钮 bottom=${info.btnRect.bottom}，提示向上弹出）`);
-          if (!info.centerHitIsTip) fails.push('提示中心点命中检测未命中提示自身（可能被遮挡或不在视口内）');
-        }
-        await page.screenshot({ path: path.join(outDir, 'TC-MR-001-rec-tooltip-hover.png') }).catch(() => {});
+        await page.screenshot({ path: path.join(outDir, 'TC-MR-001-rec-hover.png') }).catch(() => {});
         await page.mouse.move(10, 500);
-        await page.waitForTimeout(300);
-        const hiddenAfterLeave = await page.evaluate(() => {
-          const tip = document.querySelector('#main-header button.recorder-icon .tooltip');
-          return tip ? getComputedStyle(tip).visibility === 'hidden' : true;
-        });
-        if (!hiddenAfterLeave) fails.push('鼠标移开后 REC 提示未隐藏');
-        record('TC-MR-001', fails.length === 0, fails.length ? fails.join('；') : `REC 提示在按钮下方弹出且完整可见：tipRect=${JSON.stringify(info.tipRect)}（按钮 bottom=${info.btnRect.bottom}），文字="${info.tipText}"，移开鼠标即隐藏`, { info, hiddenAfterLeave });
+        await page.waitForTimeout(200);
+        const recTips = info.visibleTooltips.filter((t) => t.includes('录制'));
+        const fails = [];
+        if (!btnStillWorks) fails.push('REC 按钮不可用');
+        if (info.btnTipVisible || recTips.length) fails.push(`hover 后仍显示录制 Tooltip 气泡：btnTipVisible=${info.btnTipVisible}, visibleTooltips=${JSON.stringify(info.visibleTooltips)}`);
+        record('TC-MR-001', fails.length === 0, fails.length ? fails.join('；') : 'hover 顶栏 REC 按钮无「开始录制/停止录制」文字 Tooltip 气泡，按钮本身可用（与 TC-MU-001 同标准）', { info, btnStillWorks });
       }
     } catch (e) {
       record('TC-MR-001', false, `执行异常：${redact(e.message)}`);

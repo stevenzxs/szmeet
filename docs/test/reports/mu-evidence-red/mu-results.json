@@ -1,0 +1,113 @@
+{
+  "generatedAt": "2026-12-25T03:20:30.357Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 4,
+  "passed": 0,
+  "failed": 4,
+  "results": [
+    {
+      "id": "TC-MU-001",
+      "name": "顶栏 REC 录制按钮不显示多余文字 Tooltip（hover 无气泡弹出）",
+      "pass": false,
+      "detail": "hover 后 REC 按钮内 .tooltip 仍然可见（应移除多余文字提示）；hover 后页面仍出现录制文字 tooltip 气泡：[\"开始录制\"]",
+      "evidence": {
+        "hoverInfo": {
+          "btnTipExists": true,
+          "btnTipVisible": true,
+          "visibleTooltips": [
+            "开始录制"
+          ]
+        },
+        "btnStillWorks": true
+      }
+    },
+    {
+      "id": "TC-MU-002",
+      "name": "右侧投票面板「创建新投票」按钮完整可见不被底部遮住且可点击打开创建弹窗",
+      "pass": false,
+      "detail": "按钮底部超出主内容可视区域被裁切（按钮 bottom=841 > 主内容区 bottom=792）；按钮底部被底部工具栏覆盖（按钮 bottom=841 > 工具栏 top=792）；按钮中心点未命中按钮自身（被 \"DIV.footer-inner flex w-full max-w-full items-center j\" 遮挡）",
+      "evidence": {
+        "geom": {
+          "found": true,
+          "btnRect": {
+            "top": 801,
+            "bottom": 841,
+            "height": 40
+          },
+          "wrapRect": {
+            "top": 784,
+            "bottom": 857
+          },
+          "mainAreaBottom": 792,
+          "footerTop": 792,
+          "innerHeight": 900,
+          "hitIsButton": false,
+          "hitInfo": "DIV.footer-inner flex w-full max-w-full items-center j"
+        }
+      }
+    },
+    {
+      "id": "TC-MU-003",
+      "name": "底部工具栏「更多选择」上方三点省略号图标水平居中（不右偏）",
+      "pass": false,
+      "detail": "三点图标相对「更多选择」文字水平未居中（图标中心 X=1160.5，文字中心 X=1144.5，偏差=16px，要求 |偏差| ≤ 2px）",
+      "evidence": {
+        "align": {
+          "found": true,
+          "iconCenterX": 1160.5,
+          "labelCenterX": 1144.5,
+          "deltaX": 16,
+          "iconRect": {
+            "left": 1151.5,
+            "width": 18
+          },
+          "labelRect": {
+            "left": 1120.5,
+            "width": 48
+          },
+          "menuRootLeft": 1146.5
+        }
+      }
+    },
+    {
+      "id": "TC-MU-004",
+      "name": "头部菜单「Export Session Data」与「Export Live Session Data」对话框内容完整中文化",
+      "pass": false,
+      "detail": "头部菜单该项未中文化（实测文本=\"Export Session Data\"，期望含「导出」的中文文案如「导出会议数据」）；对话框内容未体现中文「导出」标题/含义；对话框内仍有 58 处英文单词残留（示例：Export, Live, Session, Data, Export, snapshot, data, available, live, session, right, This）；对话框按钮仍含英文：[\"Export\"]",
+      "evidence": {
+        "menuInfo": {
+          "items": [
+            "设置",
+            "键盘快捷键",
+            "Export Session Data",
+            "离开会议"
+          ]
+        },
+        "exportItemText": "Export Session Data",
+        "dlgInfo": {
+          "found": true,
+          "visibleText": "Export Live Session Data Export a snapshot of data available to you in the live session right now. This is not a historical session archive or a full analytics report. Public chat messages (TXT) No public chat messages are available to export. Current participants (CSV) Participants in the current roster: 1. Columns: name, user ID, role, joined at, online. Poll results (TXT) Polls in this session with their question, options, status and current vote counts, captured when you export. Respondent names are never included. Export 取消",
+          "buttons": [
+            "Export",
+            "取消"
+          ],
+          "englishWordCount": 58,
+          "englishSample": [
+            "Export",
+            "Live",
+            "Session",
+            "Data",
+            "Export",
+            "snapshot",
+            "data",
+            "available",
+            "live",
+            "session",
+            "right",
+            "This"
+          ]
+        }
+      }
+    }
+  ]
+}

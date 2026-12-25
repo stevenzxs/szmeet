@@ -1170,29 +1170,27 @@
 
 ---
 
-### TC-MR-001: 顶栏 REC 录制按钮 Tooltip 向下弹出、完整可见于视口内且不被遮挡
+### TC-MR-001: 顶栏 REC 按钮不显示多余文字 Tooltip（原向下弹出预期已被新需求取代）
 
 | 字段 | 内容 |
 |------|------|
 | 优先级 | P0 |
-| 前置条件 | 本地 `deploy/dev` 健康运行最新前后端；脚本通过本地签名 API 自建 `mr-` 前缀测试房间并以「仅收听」方式进入（1440×900 桌面视口、原生 Chromium 不跳 TLS 校验），不点击开始录制 |
+| 前置条件 | 本地测试房间已入房；顶栏 REC 按钮可见（桌面 1440×900 视口） |
 
 **请求**:
 - 方法: SCRIPT
 - 命令: node docs/test/verify-meeting-room-ui.mjs --case TC-MR-001
-- 核对页面位置: 顶部 Header 内的 REC 按钮（`#main-header button.recorder-icon`，`aria-label` 为「开始录制」/「停止录制」）hover 后出现的 `.tooltip` 提示框几何矩形、可见性、视口范围与命中检测
+- 核对页面位置: 顶部 Header 内 REC 按钮（`#main-header button.recorder-icon`）hover 后的 `.tooltip` 可见性与页面可见 Tooltip 文本
+
+> **需求变更说明**：本条最初（`UI-20261225-01`）验收「REC tooltip 向下弹出完整可见」且当时已通过；2026-12-25 owner 后续明确反馈「REC 按钮 tooltip(开始录制) 多余」，设计台账 `UI-20261225-02` 与代码 PR #31 明确「去 Tooltip 取代向下弹出方案」。故本条预期同步更新为最新需求（与 `TC-MU-001` 一致），原「向下弹出」预期废止不再作为回归依据。
 
 **预期**:
 - 退出码: 0
 - 输出包含: "[PASS] TC-MR-001"
-- hover REC 按钮后提示框可见（非 hidden/display:none）且提示文本非空（录制相关文案）
-- 提示框**完整位于视口内**（`top >= 0`、`bottom <= innerHeight`、`left >= 0`、`right <= innerWidth`），不再向上飞出视口顶边被遮住
-- 提示框在按钮**下方**弹出（`tipRect.top >= btnRect.bottom - 2`），不覆盖 REC 按钮自身
-- 提示框中心点 `elementFromPoint` 命中提示自身（不被其他元素遮挡）；鼠标移开后提示恢复隐藏
-- 测试结束通过签名接口结束测试房，不产生录制文件、不调用百炼 ASR
+- hover 顶栏 REC 按钮后**不弹出**「开始录制」/「停止录制」文字 Tooltip 气泡（无可见录制文字 tooltip）；REC 按钮本身保持可用、不触发录制
+- 测试房在 finally 中结束清理
 
-**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；修复前 3/3 红色复现证据见 mr-evidence-red）
-
+**状态**: ✅ 通过（按 owner 最新「无 Tooltip」预期重跑通过，2026-12-25 本地部署实测）
 ---
 
 ### TC-MR-002: 聊天输入框 placeholder/输入文字首次显示与重开时垂直居中不偏移
@@ -1244,5 +1242,209 @@
 
 ---
 
-<!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI/RTT/PB/AM/MT/MR -->
+## 十二、会议室杂项交互与导出中文化黑盒回归模块 (MU，用户明确反馈问题自动收录)
+
+> **职责与来源说明**：
+> - 本模块（`TC-MU-*`）由 2026-12-25 用户明确反馈的 4 个会议室内问题自动收录而来（① REC 按钮 tooltip「开始录制」多余；② 投票面板「创建新投票」按钮底部被遮住；③「更多选择」上方三点图标右偏改为居中；④ `Export Session Data` 菜单与 `Export Live Session Data` 对话框翻译成中文）。
+> - 执行方式（在仓库根目录）：全量 `node docs/test/verify-room-misc-fixes.mjs`；单条 `node docs/test/verify-room-misc-fixes.mjs --case TC-MU-00X`；证据默认输出到已 gitignore 的 `artifacts/test-reports/mu-latest/`（可用 `--out-dir` 指定）。纯 REST 自动回归器跳过本模块（`config.yaml` 中 `mu.enabled: false`）。
+> - 安全与边界：只针对本地入口（默认 `https://lan-meet.whclaw.top`，可用 `PNM_WEB_URL` 覆盖本地地址）；原生 Chromium 不跳 TLS 校验；测试房自建并在每条用例 `finally` 通过签名接口结束；不点录制、不发消息、不提交创建投票、不下载导出文件（只核对文案并取消关闭）；不使用外部 token，日志/JSON 严格脱敏。
+
+---
+
+### TC-MU-001: 顶栏 REC 录制按钮不显示多余文字 Tooltip（hover 无气泡弹出）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 健康运行；脚本自建 `mu-` 测试房并「仅收听」入房（1440×900 桌面视口） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-room-misc-fixes.mjs --case TC-MU-001
+- 核对页面位置: 顶部 Header 内 REC 按钮（`#main-header button.recorder-icon`）hover 后的 `.tooltip` 可见性与页面所有可见 `.tooltip`/`[role="tooltip"]` 文本
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MU-001"
+- 鼠标悬浮在顶栏 REC 按钮上停留 450ms 后，**不显示**「开始录制」/「停止录制」等录制文字 Tooltip 气泡（按钮内 `.tooltip` 不可见且页面所有可见 tooltip 中无录制提示文案）
+- 去除视觉 Tooltip 不影响 REC 按钮本身存在与可点击可用状态（`aria-label` 无障碍标签可保留），不创建录制任务
+- 测试房在 finally 中签名结束清理
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；修复前 4/4 红色复现证据见 mu-evidence-red）
+
+---
+
+### TC-MU-002: 右侧投票面板「创建新投票」按钮完整可见不被底部遮住且可点击打开创建弹窗
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地管理员临时测试房已入房；点击底部工具栏「投票」（`button[data-toolbar-key="polls"]`）打开右侧投票面板 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-room-misc-fixes.mjs --case TC-MU-002
+- 核对页面位置: 右侧投票面板内文本为「创建新投票」的按钮（`.button-wrap` 内）的矩形几何、主内容区可视底边（`.plugNmeet-app-main-area` bottom）、底部工具栏顶边（`#main-footer` top）与中心点命中测试
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MU-002"
+- 「创建新投票」按钮完整落在视口和主内容可视区域内：`btnRect.bottom <= 主内容区可视 bottom + 1` 且 `btnRect.bottom <= 底部工具栏 top + 1` 且 `btnRect.bottom <= innerHeight`（不再被底部工具栏遮住或超出裁剪边界）
+- 按钮中心点 `elementFromPoint` **命中按钮本身或其子元素**（不被底部工具栏/其它浮层遮挡）
+- 点击该按钮能正常弹出「创建投票」表单对话框；测试点「取消/关闭」关闭弹窗，**不提交创建投票数据**
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；修复前 4/4 红色复现证据见 mu-evidence-red）
+
+---
+
+### TC-MU-003: 底部工具栏「更多选择」上方三点省略号图标水平居中（不右偏）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地测试房已入房；底部工具栏最右侧「更多选择」（`[data-toolbar-key="more"]`）可见 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-room-misc-fixes.mjs --case TC-MU-003
+- 核对页面位置: `[data-toolbar-key="more"]` 工具项内三点 SVG 图标的水平中心 X 与下方「更多选择」文字 label 的中心 X
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MU-003"
+- 三点省略号图标在「更多选择」正上方水平居中：`abs(图标中心 X - 文字中心 X) <= 2px`（不再右偏十余像素）
+- 按钮点击/菜单功能不受居中调整影响（不改动其它设备菜单小三角定位）
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；修复前 4/4 红色复现证据见 mu-evidence-red）
+
+---
+
+### TC-MU-004: 头部菜单「Export Session Data」与「Export Live Session Data」对话框内容完整中文化
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地测试房已入房（中文界面 locale=zh-CN）；点击顶栏最右侧菜单按钮（`button[aria-label="菜单"]`）打开头部菜单 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-room-misc-fixes.mjs --case TC-MU-004
+- 核对页面位置: 头部菜单项列表、点击导出菜单项后打开的导出对话框（含 radio 选项组与底部两个按钮的 Modal 容器）可见文本、按钮文本与英文单词正则 `[A-Za-z]{4,}` 检测
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MU-004"
+- 头部菜单原 `Export Session Data` 项显示为中文（含「导出」且不含 `Export` 字样，约定文案为「导出会议数据」）
+- 点击后正常弹出导出对话框（标题中文含「导出」，约定文案「导出实时会议数据」）；对话框全部可见文本（标题、描述、三个导出选项标题与说明、提示语）中**连续 ≥4 个英文字母的英文单词数为 0**（允许 `TXT`/`CSV` 三个字母格式缩写）
+- 对话框底部按钮为中文（`导出`、`取消`），不含英文按钮文本；点击「取消」正常关闭对话框且不下载任何文件
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；修复前 4/4 红色复现证据见 mu-evidence-red）
+
+---
+
+## 十三、录制功能文案与录制模式黑盒验收模块 (RC，用户明确反馈问题自动收录)
+
+> **职责与来源说明**：
+> - 本模块（`TC-RC-*`）由 2026-12-25 用户明确报告的录制功能问题自动收录而来（① 弹窗「云记录」「本地录音 ·此装置」描述文字不准确删除；② 「录制到您的计算机」实际录桌面更名为「屏幕录制」；③ 云录制功能不可用；④ 缺少只录会议房间视音流（多人视频流、多人音频流、其他人发言）的能力）。
+> - 执行方式（在仓库根目录）：全量 `node docs/test/verify-recording-features.mjs`；单条 `node docs/test/verify-recording-features.mjs --case TC-RC-00X`；证据默认输出到已 gitignore 的 `artifacts/test-reports/rc-latest/`（可用 `--out-dir` 指定）。纯 REST 自动回归器跳过本模块（`config.yaml` 中 `rc.enabled: false`）。
+> - 安全与清理：仅访问本地入口（默认 `https://lan-meet.whclaw.top`）；原生 Chromium 不跳 TLS 校验；测试房自建并签名结束；测试录制文件与 `pnm_recordings` 测试行按测试房精确清理；「屏幕录制」用例 mock `getDisplayMedia` 不弹选屏框不落本地文件；不调用百炼；日志/JSON 不输出 token/密钥。
+
+---
+
+### TC-RC-001: 录制弹窗无「云记录」「本地录音·此装置」多余文字，「屏幕录制」更名与选项描述准确，含房间视音流选项
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 健康运行；自建测试房入房并点击顶栏 REC 按钮打开录制方式弹窗（只打开查看不点录制） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-recording-features.mjs --case TC-RC-001
+- 核对页面位置: 录制方式弹窗（含 `name="recording-type"` 的 radio 选项列表）可见文本、各选项 label 与对应 helpText 描述块
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RC-001"
+- 弹窗内不再出现分组标题文字「云记录」「本地录音」「此装置」（不再传多余 `sectionLabel`）
+- 原「录制到您的计算机」更名为精确文本 **`屏幕录制`**，不再出现「录制到您的计算机」；其描述说明录制电脑屏幕且保存到设备
+- 保留「云录制：全屏」云录制选项；新增自托管可见的 **`房间视音流`** 选项（label 为「房间视音流录制」），其描述明确说明只录会议房间视频和多人音频/语音发言、不录制电脑桌面
+- 测试后点关闭弹窗（不开始录制），测试房结束清理
+
+**状态**: ✅ 通过（2026-12-25 三方 PR #33~#37 合入并完成本地 deploy/dev 部署后实测通过；弹窗选项实测为 ["云录制：全屏","房间视音流录制","屏幕录制"]，无多余分组标题与旧名；修复前 4/4 红色复现证据见 rc-evidence-red/rc-results.json，绿色证据见 rc-evidence-green/rc-results.json）
+
+---
+
+### TC-RC-002: 「屏幕录制」选项走屏幕捕获 getDisplayMedia 并保存到本地流程可启停（名称与行为一致）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 脚本用 `addInitScript` 将 `navigator.mediaDevices.getDisplayMedia` 替换为返回 canvas 流的桩（统计调用次数、不弹系统选屏框、不录真实桌面），并拦截下载链接 click 不落本地文件 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-recording-features.mjs --case TC-RC-002
+- 核对页面位置: 录制弹窗中「屏幕录制」radio 选项、弹窗「开始录制」提交按钮与顶栏 REC 录制状态按钮
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RC-002"
+- 选中「屏幕录制」并点「开始录制」后，`getDisplayMedia` 被真实调用（次数 ≥ 1，证明更名后的选项确实对应屏幕捕获功能）
+- 录制开始后顶栏进入「停止录制」录制中状态；点击顶栏 REC 停止后正常恢复非录制态
+- 全程不弹系统选屏窗口、不下载本地文件、测试房结束清理
+
+**状态**: ✅ 通过（2026-12-25 本地 deploy/dev 部署后实测通过；「屏幕录制」真实调用 getDisplayMedia 并可正常启停与恢复按钮状态，测试已 mock 选屏不弹窗不下载；绿色证据见 rc-evidence-green/rc-results.json）
+
+---
+
+### TC-RC-003: 「云录制：全屏」真实可用：不再报无录制设备、能开录停止并产出含音视频轨的录制文件
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地部署包含可用 `plugnmeet-recorder` 服务；自建测试房主持人以 fake 音视频进房，在 API 容器记录开录前 marker 文件 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-recording-features.mjs --case TC-RC-003
+- 核对页面位置: 录制弹窗「云录制：全屏」选项、开始/停止录制按钮、数据库 `pnm_room_info.is_recording`、共享录制卷 `/app/recording_files` 本次新增文件与 `ffprobe` 流信息
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RC-003"
+- 选择「云录制：全屏」点开始录制后，**不出现**「没有可用的录制设备」/`no-recorder-available` 错误，60 秒内数据库 `is_recording = 1`（真正进入录制态）
+- 持续录制 10 秒后点击停止，`is_recording` 在 120 秒内恢复为 0 且正常收尾落盘
+- 共享录制目录中出现本次新增且大小 > 20KB 的 `.mp4` 文件；若可执行 `ffprobe` 检查则必须同时包含 `video` 与 `audio` 流
+- 测试结束（含失败 finally）强制结束测试房并清理本次测试录制 DB 行与新增测试录制文件，不遗留 `is_recording=1` 或录制 bot 占用
+
+**状态**: ✅ 通过（2026-12-25 本地 deploy/dev 含 plNmeet-recorder 部署后实测通过：云录制端到端开录→录制→停止落盘成功，MP4 约 4.19MB，ffprobe 含 video+audio 流，音轨 mean_volume=-53.4dB 非静音，抽帧确认录制会议视图；绿色证据见 rc-evidence-green/）
+
+---
+
+### TC-RC-004: 「房间视音流」录制能力闭环：纯视音布局不渲染界面工具栏，多人房间音视频录制成功产出文件
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 自建测试房有主持人与**第二名非主持人参与者**（均带浏览器 fake 音视频进房，使房间存在多人视频流与多人音频流）；第三页面带 `room_av_only=1` 验证布局 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-recording-features.mjs --case TC-RC-004
+- 核对页面位置: 带 `?room_av_only=1` 打开的页面布局（`[data-room-av-only]`、`#main-footer`、`#message-textarea`）、录制弹窗「房间视音流」选项与端到端录制产物
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-RC-004"
+- 带 `room_av_only=1` 参数打开房间时渲染纯视音录制布局容器（`[data-room-av-only]` 存在），**不渲染**底部工具栏 `#main-footer` 和聊天输入框（纯房间视音频画面，不录界面工具栏）；不带参数的正常页面工具栏仍正常显示（不误伤正常用户）
+- 录制弹窗中存在「房间视音流录制」选项；主用户选择该项点开始后正常进入录制态（`is_recording=1`，无无设备报错）
+- 多人（含非主持人参与者）在房间中进行视音频流时持续录制约 10 秒，停止后正常结束并产出非空录制文件（`ffprobe` 可查时含音视频轨）
+- 测试结束（含失败 finally）关闭全部测试页面并结束测试房、清理本次测试录制数据
+
+**状态**: ✅ 通过（2026-12-25 本地 deploy/dev 部署后实测通过：room_av_only=1 纯视音布局带 data-room-av-only 且无底部工具栏/聊天框；主持人+其他参会者两人在房内真实录「房间视音流录制」产出 MP4 约 2.12MB、含 video+audio 流且音轨 mean_volume=-51.9dB 非静音，录制产物抽帧确认只有参会者视频网格无界面工具栏；绿色证据见 rc-evidence-green/）
+
+---
+
+<!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI/RTT/PB/AM/MT/MR/MU/RC -->
 

@@ -1,0 +1,64 @@
+{
+  "generatedAt": "2026-12-25T05:08:34.026Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 4,
+  "passed": 0,
+  "failed": 4,
+  "results": [
+    {
+      "id": "TC-RC-001",
+      "name": "录制弹窗无「云记录」「本地录音·此装置」多余文字，「屏幕录制」更名与选项描述准确，含房间视音流选项",
+      "pass": false,
+      "detail": "弹窗仍包含应删除文字「云记录」；弹窗仍包含应删除文字「本地录音」；弹窗仍包含应删除文字「此装置」；仍存在未更名选项「录制到您的计算机」；未找到更名为「屏幕录制」的选项（当前选项=[\"云录制：全屏\",\"录制到您的计算机\"]）；缺少只录会议视音流的「房间视音流录制」选项",
+      "evidence": {
+        "options": [
+          {
+            "id": "full-screen",
+            "value": "0",
+            "label": "云录制：全屏",
+            "blockText": "云录制：全屏 将完整的会议视图录制，包括所有屏幕内容和活动，集中在一个云端录制中。"
+          },
+          {
+            "id": "local",
+            "value": "local",
+            "label": "录制到您的计算机",
+            "blockText": "录制到您的计算机 录制内容会直接保存到你的设备。为了获得最佳效果，请使用Google Chrome浏览器。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-RC-002",
+      "name": "「屏幕录制」选项走屏幕捕获 getDisplayMedia 并保存到本地流程可启停（名称与行为一致）",
+      "pass": false,
+      "detail": "找不到「屏幕录制」选项（当前选项=[\"云录制：全屏\",\"录制到您的计算机\"]）",
+      "evidence": {
+        "labels": [
+          "云录制：全屏",
+          "录制到您的计算机"
+        ]
+      }
+    },
+    {
+      "id": "TC-RC-003",
+      "name": "「云录制：全屏」真实可用：不再报无录制设备、能开录停止并产出含音视频轨的录制文件",
+      "pass": false,
+      "detail": "云录制开始失败：页面提示「没有可用的录制设备」（本地无可用录制服务）",
+      "evidence": {}
+    },
+    {
+      "id": "TC-RC-004",
+      "name": "「房间视音流」录制能力闭环：纯视音布局不渲染界面工具栏，多人房间音视频录制成功产出文件",
+      "pass": false,
+      "detail": "带 room_av_only=1 进房后未渲染纯视音录制布局标记 data-room-av-only；录制弹窗无「房间视音流」录制选项",
+      "evidence": {
+        "layoutInfo": {
+          "hasMarker": false,
+          "footerVisible": false,
+          "chatVisible": false
+        },
+        "avOptionExists": false
+      }
+    }
+  ]
+}

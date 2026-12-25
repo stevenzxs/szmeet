@@ -1,0 +1,25 @@
+{
+  "report_md": "docs/test/reports/rest-executor-20261225-1528.md",
+  "total_http": 19,
+  "passed": 4,
+  "unverified_auth_missing": 15,
+  "failed_non_auth": 0,
+  "unverified_ids": [
+    "TC-AUTH-001",
+    "TC-SETTINGS-001",
+    "TC-NOTES-001",
+    "TC-NOTES-002",
+    "TC-NOTES-003",
+    "TC-MEETING-001",
+    "TC-SETTINGS-002",
+    "TC-SETTINGS-003",
+    "TC-SETTINGS-004",
+    "TC-NOTES-004",
+    "TC-MEETING-002",
+    "TC-MEETING-003",
+    "TC-ADMIN-001",
+    "TC-SETTINGS-005",
+    "TC-SETTINGS-006"
+  ],
+  "failed_items": []
+}
