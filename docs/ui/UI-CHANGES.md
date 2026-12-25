@@ -11,12 +11,48 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
+| UI-20261225-01 | 2026-12-25 | **待实现** | 会议室 3 项：① 顶栏 REC Tooltip 由向上（实测 `top=-36px` 被视口顶边遮）改为**向下弹出**（箭头朝上、完整在视口内）；② 底部工具栏文案「电子屏→白板」「轮询→投票」（zh-CN 词条 `productRoom.toolbar.whiteboard`/`.polls` 只改值）；③ 聊天输入 placeholder 与单行文字**垂直居中**（偏差 ≤2px，多行行距 1.2–1.9×font-size） | `docs/ui/meeting-suite-20261219.fig`（38→40 张画板：新增 `20 会议室交互修正规格` light/dark；修改 `03/04/05/06` 底部工具栏文案 16 处文本 + 16 处图层名） | 设计 PR https://github.com/stevenzxs/szmeet/pull/27 |
 | UI-20261224-06 | 2026-12-24 | **已实现**（实现 PR #25，merge `324f4c0`） | 会议套件 3 组反馈：`#/manager` 会议预定「进入会议」新开窗口；全部操作反馈提示统一 Message 轻提示浮层（页面零抖动）；`#/home`「预定会议」tab 左侧新增刷新按钮（预定/历史双列表同时刷新） | `docs/ui/meeting-suite-20261219.fig`（36→38 张画板：新增 `19 Message 轻提示浮层` light/dark，修改 `02 会议首页` 2 张） | 设计 PR https://github.com/stevenzxs/szmeet/pull/24；实现 PR https://github.com/stevenzxs/szmeet/pull/25 |
 | UI-20261224-05 | 2026-12-24 | **已实现**（实现 PR #20，merge `78b16d0`） | `#/manager` 管理后台 4 组能力：用户编辑（邮箱/角色）+删除确认、搜索/重置加载态不闪烁、菜单管理与实际导航一致且排序/停用生效、外观主题与左下切换双向同步 | `docs/ui/meeting-suite-20261219.fig`（30→36 张画板：新增 `16/17/18` 状态画板 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/18；实现 PR https://github.com/stevenzxs/szmeet/pull/20 |
 | UI-20261224-04 | 2026-12-24 | **已实现**（实现 PR #15，merge `3c348b6`） | 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格 | `docs/ui/meeting-suite-20261219.fig`（本次 `.fig` 图层无改动，规格以本条明细 + `-design.md` + `-interactions.md` 为准） | 设计 PR https://github.com/stevenzxs/szmeet/pull/14；实现 PR https://github.com/stevenzxs/szmeet/pull/15 |
 | UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
 | UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
 | UI-20261224-01 | 2026-12-24 | **已撤销（优化目标误选，勿实现）** | ~~admin-suite 品牌~~（已撤销；正确目标见 `UI-20261224-02`） | ~~`docs/ui/admin-suite-20261224-zhsz.fig`~~（本批已从仓库移除） | https://github.com/stevenzxs/szmeet/pull/3 |
+
+---
+
+## UI-20261225-01 · 会议室 3 项：REC Tooltip 向下弹出 / 底部工具栏「白板·投票」/ 聊天输入垂直居中（2026-12-25）
+
+- 状态：**待实现**
+- 提出/制作：UI bot（test-bot 派单；主人在会议室页面 `http://localhost/?access_token=…` 黑盒实测 3 个问题并明确要求「会议设计稿和 frontend-bot 代码和 backend-bot 代码同步变更」；经 test-bot 实测 3 项均为前端样式/i18n 问题，backend-bot 并行做后端契约核验、无需改逻辑；frontend-bot 的前端实现由 test-bot 在本设计台账合入后统一派单）
+- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`44ac77e057a9c0e730f48b46071f45749aab4888f110c92e8fe7f044026970d6`，基线 `c612115d…`（即 `-06` 落盘版）；画板 38 → **40** 张：新增 `20 会议室交互修正规格 · light/dark`，修改 `03 多人会议室 / 04 聊天 / 05 参会者 / 06 会议纪要` 共 8 张底部工具栏文案「电子屏→白板」「轮询→投票」（各 8 处文本节点，图层名同步改 `控制 白板/控制 投票`））
+- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「会议室交互修正规格（2026-12-25，UI-20261225-01）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则新增顶栏 Tooltip 向下/工具栏文案/输入居中 3 条；2.3 增 REC 行、改白板/投票行；2.4 消息输入框行补居中契约；新增 2.20 元素表）
+- 素材：无新增；品牌 Logo 图标 `docs/ui/zhsz.png` **不在本次改动范围、保持不变**。
+- 设计 PR：https://github.com/stevenzxs/szmeet/pull/27
+
+### 变更明细（改前 → 改后 → 验收标准）
+
+| # | 位置 / 范围 | 元素 | 改前 | 改后 | 验收标准 |
+|---|---|---|---|---|---|
+| 1 | 会议室顶栏（Header）REC 录制按钮 Tooltip（代码 `components/header/index.tsx` 复用 `<RecordingIcon />`，按钮矩形实测 `top=15.5, bottom=47.5, h=32`） | REC 按钮 Tooltip 弹出方向与几何 | 复用全局 `.tooltip`（`position:absolute; bottom:52px; width:150px; height≈31.5px`）**向上弹出**；hover 后提示框实测矩形 `top=-36px, bottom=-4.5px`——**整框在视口顶边（y=0）以上被完全遮住**（`::before` 箭头在 `bottom:-6px` 朝下） | **改为按钮下方弹出（side=bottom）**：`tipRect.top = btnRect.bottom + 8`（几何底线 `tipRect.top ≥ btnRect.bottom − 2`）；水平相对按钮居中（150px 宽提示框在顶栏右下区不越右边界，靠屏幕右缘时做边界收敛防超出 `innerWidth`）；小三角箭头改到提示框**顶部**（`top:-6px`）**朝上**指向按钮（向下弹出时必须翻转箭头，不得沿用朝下箭头）；`z-index` 高于下方视频/内容元素；hover 显示、移开隐藏；文案「开始录制」/「停止录制」不变 | hover REC 后：提示框整体位于按钮**下方**且**完整在视口内**（`top≥0`、`bottom≤innerHeight`、`left≥0`、`right≤innerWidth`，实测不再出现 `top<0`）；箭头位于提示框顶部且朝上；中心点命中提示框自身；移开后正常隐藏；「开始录制 / 停止录制」文案随录制态正确。**实现隔离**：不要粗暴全局改 `.tooltip`（底部控制栏按钮仍向上），用顶栏专用修饰类（如 `.tooltip-bottom` 或 `#main-header` 作用域覆盖 `top/bottom` 与 `::before` 方向）或 REC 专用向下定位类；同处顶栏的其它图标（如表情）若复用 `bottom:52px` 向上样式可一并按本规范改向下（REC 为本次必测项） |
+| 2 | 聊天面板消息输入框（代码 `components/chat/text-box/index.tsx` `<textarea id="message-textarea" rows={1}>`，外层 `min-h-[46px] items-center`，左右同排表情/文件图标与发送按钮） | placeholder 与单行输入文字垂直居中 + 多行行距保护 | placeholder「输入消息，@ 可提及成员」首次/初始显示时文本行盒紧贴文本框顶部（行盒偏移 = 0），比输入外框中心与发送按钮中心**偏上 6.5px**（输入单行真实文字触发 `useAutosizeTextArea` 重设高度后居中恢复；首次立即、150ms、550ms、重开立即 4 个 placeholder 样本全部 `-6.5px`） | placeholder 与单行输入文字的**文本行盒中心** = 输入外框中心 = 两侧图标/发送按钮中心，垂直偏差 **≤ 2px**；推荐用单行高度/纵向 padding 配合容器 `items-center`，或在高度自适应后由容器 `items-center` 让文本块整体居中；**多行行距保护**：≥2 行时由 `useAutosizeTextArea` 正常撑高、容器自适应保持对齐，`line-height` 保持 **1.2×–1.9×font-size**（12px 字号即 15–23px），**严禁把 line-height 拉成 28px 硬凑单行居中**（会撑坏多行行距） | 首次打开立即、重开立即、输入单行后立即测量：文本行盒中心 vs 输入外框中心偏差 **≤ 2px**（消除 `-6.5px`）；输入多行（≥2 行）后行距在 15–23px 区间、输入框正常撑高、文本块整体仍居中；placeholder 文案「输入消息，@ 可提及成员」**保持不变** |
+| 3 | 底部工具栏按钮文案（`src/assets/locales/zh-CN/translation.json` `productRoom.toolbar`） | 两个中文词条值 | `whiteboard: "电子屏"`（`data-toolbar-key="whiteboard"`，底部唯一白板按钮）；`polls: "轮询"`（`data-toolbar-key="polls"`） | `whiteboard: "白板"`；`polls: "投票"`——**只改这两个 zh-CN 词条的值** | 底部工具栏显示「白板」「投票」，不再出现「电子屏」「轮询」；内部 key、`data-toolbar-key`（`whiteboard`/`polls`）、按钮图标、点击打开白板/投票面板的功能完全不变；词条文件其它位置（`show-whiteboard: "显示白板"`、`polls-tab: "投票"`、`enable-polls: "启用投票"`）本就统一，改后全局叫法一致；en / zh-TW 等其它语言不动；全仓测试/脚本无「电子屏」「轮询」硬编码 |
+
+### 实测背景（test-bot 黑盒证据，供实现侧核实根因）
+
+- 问题 1：REC 按钮内 `<span class="tooltip">开始录制</span>` 走全局 `styles/common.css` `.tooltip`（`bottom:52px` 向上），hover 后 `visibility:visible` 时矩形 `top=-36px, bottom=-4.5px, left=1177, width=150, height=31.5`，整框被屏幕顶边遮住。
+- 问题 2：textarea `h-7 max-h-28 text-xs` 无 padding、`line-height` 计算值 16px、行盒高 15px 贴顶；**输入 `@` 后 DOM 零新增节点——`@` 提及弹层功能尚未实现**（源码仅 placeholder 文案），属功能空缺而非本次排版修复范围（见下方「不在范围内」）。
+- 问题 3：词条文件其它位置本来就写「白板」「投票」，仅 `toolbar.whiteboard`/`toolbar.polls` 两处旧值不一致。
+
+### 明确不在本次改动范围内（避免误改）
+
+- 品牌 Logo 图标（`docs/ui/zhsz.png`）、品牌名「云会议」、会议室页面 `<title>`：不变。
+- **`@` 提及成员弹层新功能**：尚未实现，不在本次范围；placeholder 文案保留「输入消息，@ 可提及成员」，设计中也不绘制该弹层；如未来实现，单独立项。
+- 录制实际启停逻辑、录制中弹窗/指示器功能：不改（仅 Tooltip 弹出方向）。
+- 投票/白板业务逻辑与面板功能：不改（仅按钮文案）。
+- 其它语言词条（en、zh-TW 等）：不动。
+- 底部控制栏其它按钮（静音/视频/共享屏幕/邀请/成员/聊天/布局/会议纪要/结束会议）：文案与功能均不变。
+- `docs/test/**` 测试资产与产品代码、Docker 运行环境：UI 侧均不触碰（test-bot 统一执行构建部署与黑盒验收）。
 
 ---
 
