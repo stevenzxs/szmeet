@@ -20,6 +20,72 @@ interface IRecordingModalProps {
   onCloseModal(selected: SelectedRecordingType, botOptions?: RecorderBotOptions): void;
 }
 
+interface IBuildRecordingRadioOptionsParams {
+  recordingFeatures:
+    | {
+        isAllowCloud?: boolean;
+        isAllowLocal?: boolean;
+      }
+    | undefined;
+  e2eeFeatures:
+    | {
+        isEnabled?: boolean;
+        enabledSelfInsertEncryptionKey?: boolean;
+      }
+    | undefined;
+  t: (key: string) => string;
+}
+
+/**
+ * Builds the flat list of recording options for the recording dialog.
+ * Deliberately no `sectionLabel` on any option: the dialog renders as one
+ * flat list (云录制：全屏 / 房间视音流录制 / 屏幕录制) without group headings.
+ * The media-only (房间视音流) option is available on every deployment as
+ * long as cloud recording is allowed — not only on cloud-hosted rooms.
+ */
+export const buildRecordingRadioOptions = ({
+  recordingFeatures,
+  e2eeFeatures,
+  t,
+}: IBuildRecordingRadioOptionsParams): IRadioOption[] => {
+  const options: IRadioOption[] = [];
+  if (recordingFeatures?.isAllowCloud) {
+    options.push({
+      id: 'full-screen',
+      value: CloudRecordingVariants.FULL_SCREEN_CLOUD_RECORDING,
+      label: t('footer.icons.cloud-recording'),
+      disabled: !!e2eeFeatures?.enabledSelfInsertEncryptionKey,
+      description: e2eeFeatures?.enabledSelfInsertEncryptionKey
+        ? t('notifications.cloud-recording-not-supported-self-key')
+        : undefined,
+      helpText: !e2eeFeatures?.enabledSelfInsertEncryptionKey
+        ? t('footer.icons.cloud-recording-des')
+        : undefined,
+    });
+    options.push({
+      id: 'media-only',
+      value: CloudRecordingVariants.MEDIA_ONLY_CLOUD_RECORDING,
+      label: t('footer.icons.cloud-media-only-recording'),
+      disabled: !!e2eeFeatures?.isEnabled,
+      description: e2eeFeatures?.isEnabled
+        ? t('notifications.media-only-recording-not-support-e2ee')
+        : undefined,
+      helpText: !e2eeFeatures?.isEnabled
+        ? t('footer.icons.cloud-media-only-recording-des')
+        : undefined,
+    });
+  }
+  if (recordingFeatures?.isAllowLocal) {
+    options.push({
+      id: 'local',
+      value: RecordingType.RECORDING_TYPE_LOCAL,
+      label: t('footer.icons.local-recording'),
+      helpText: t('footer.icons.local-recording-des'),
+    });
+  }
+  return options;
+};
+
 const RecordingModal = ({ showModal, onCloseModal }: IRecordingModalProps) => {
   const recordingFeatures = useAppSelector(
     (state) => state.session.currentRoom.metadata?.roomFeatures?.recordingFeatures,
@@ -33,7 +99,6 @@ const RecordingModal = ({ showModal, onCloseModal }: IRecordingModalProps) => {
     recordingFeatures?.recorderBotOptions?.durationAfterLastMessage ?? 300,
   );
   const { t } = useTranslation();
-  const isCloud = store.getState().session.isCloud;
   const e2eeFeatures =
     store.getState().session.currentRoom?.metadata?.roomFeatures?.endToEndEncryptionFeatures;
 
@@ -57,50 +122,15 @@ const RecordingModal = ({ showModal, onCloseModal }: IRecordingModalProps) => {
     });
   };
 
-  const radioOptions = useMemo(() => {
-    const options: IRadioOption[] = [];
-    if (recordingFeatures?.isAllowCloud) {
-      const cloudSection = t('footer.icons.cloud-recording-group');
-      options.push({
-        id: 'full-screen',
-        value: CloudRecordingVariants.FULL_SCREEN_CLOUD_RECORDING,
-        label: t('footer.icons.cloud-recording'),
-        sectionLabel: cloudSection,
-        disabled: !!e2eeFeatures?.enabledSelfInsertEncryptionKey,
-        description: e2eeFeatures?.enabledSelfInsertEncryptionKey
-          ? t('notifications.cloud-recording-not-supported-self-key')
-          : undefined,
-        helpText: !e2eeFeatures?.enabledSelfInsertEncryptionKey
-          ? t('footer.icons.cloud-recording-des')
-          : undefined,
-      });
-      if (isCloud) {
-        options.push({
-          id: 'media-only',
-          value: CloudRecordingVariants.MEDIA_ONLY_CLOUD_RECORDING,
-          label: t('footer.icons.cloud-media-only-recording'),
-          sectionLabel: cloudSection,
-          disabled: !!e2eeFeatures?.isEnabled,
-          description: e2eeFeatures?.isEnabled
-            ? t('notifications.media-only-recording-not-support-e2ee')
-            : undefined,
-          helpText: !e2eeFeatures?.isEnabled
-            ? t('footer.icons.cloud-media-only-recording-des')
-            : undefined,
-        });
-      }
-    }
-    if (recordingFeatures?.isAllowLocal) {
-      options.push({
-        id: 'local',
-        value: RecordingType.RECORDING_TYPE_LOCAL,
-        label: t('footer.icons.local-recording'),
-        sectionLabel: t('footer.icons.local-recording-group'),
-        helpText: t('footer.icons.local-recording-des'),
-      });
-    }
-    return options;
-  }, [recordingFeatures, isCloud, e2eeFeatures, t]);
+  const radioOptions = useMemo(
+    () =>
+      buildRecordingRadioOptions({
+        recordingFeatures,
+        e2eeFeatures,
+        t,
+      }),
+    [recordingFeatures, e2eeFeatures, t],
+  );
 
   const handleRadioChange = (value: any) => {
     if (value === RecordingType.RECORDING_TYPE_LOCAL) {

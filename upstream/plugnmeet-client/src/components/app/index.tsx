@@ -24,6 +24,7 @@ import { isUserRecorder } from '../../helpers/utils';
 import { startNatsConn } from '../../helpers/nats';
 import { InfoToOpenConn, roomConnectionStatus, verifyToken } from './helper';
 import { setActiveSidePanel } from '../../store/slices/bottomIconsActivitySlice';
+import RoomAvOnlyStage, { isRoomAvOnlyMode } from './roomAvOnlyStage';
 
 const App = () => {
   const dispatch = useAppDispatch();
@@ -143,6 +144,12 @@ const App = () => {
 
     if (!isAppReady) {
       return <Landing setIsAppReady={setIsAppReady} roomConnectionStatus={roomConnectionStatus} />;
+    }
+
+    // Recorder bot joining with room_av_only=1: render a pure participant
+    // audio/video stage without any meeting chrome (footer, chat, panels).
+    if (isRoomAvOnlyMode(window.location.search)) {
+      return <RoomAvOnlyStage />;
     }
 
     return (
