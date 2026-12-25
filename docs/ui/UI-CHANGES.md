@@ -11,6 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
+| UI-20261225-02 | 2026-12-25 | **待实现** | 会议室 4 项：① 顶栏 REC 去除文字 Tooltip（hover 无气泡，**取代 -01 的向下弹出方案**）；② 投票面板三段式 flex 布局防遮（「创建新投票」完整可见，`bottom ≤ 主内容区底边/工具栏顶边 +1`）；③ 「更多选择」三点图标水平居中（偏差 ≤2px，不得动 `[&_.menu]` 全局规则）；④ Export 中文化（菜单「导出会议数据」+ zh-CN `export-hub` 完整 47 key） | `docs/ui/meeting-suite-20261219.fig`（40→42 张画板：新增 `21 会议室交互与导出中文化规格` light/dark；修改 `20` 板卡片① 与副标题） | 设计 PR https://github.com/stevenzxs/szmeet/pull/30 |
 | UI-20261225-01 | 2026-12-25 | **已实现**（实现 PR #28，merge `cb20733`） | 会议室 3 项：① 顶栏 REC Tooltip 由向上（实测 `top=-36px` 被视口顶边遮）改为**向下弹出**（箭头朝上、完整在视口内）；② 底部工具栏文案「电子屏→白板」「轮询→投票」（zh-CN 词条 `productRoom.toolbar.whiteboard`/`.polls` 只改值）；③ 聊天输入 placeholder 与单行文字**垂直居中**（偏差 ≤2px，多行行距 1.2–1.9×font-size） | `docs/ui/meeting-suite-20261219.fig`（38→40 张画板：新增 `20 会议室交互修正规格` light/dark；修改 `03/04/05/06` 底部工具栏文案 16 处文本 + 16 处图层名） | 设计 PR https://github.com/stevenzxs/szmeet/pull/27；实现 PR https://github.com/stevenzxs/szmeet/pull/28 |
 | UI-20261224-06 | 2026-12-24 | **已实现**（实现 PR #25，merge `324f4c0`） | 会议套件 3 组反馈：`#/manager` 会议预定「进入会议」新开窗口；全部操作反馈提示统一 Message 轻提示浮层（页面零抖动）；`#/home`「预定会议」tab 左侧新增刷新按钮（预定/历史双列表同时刷新） | `docs/ui/meeting-suite-20261219.fig`（36→38 张画板：新增 `19 Message 轻提示浮层` light/dark，修改 `02 会议首页` 2 张） | 设计 PR https://github.com/stevenzxs/szmeet/pull/24；实现 PR https://github.com/stevenzxs/szmeet/pull/25 |
 | UI-20261224-05 | 2026-12-24 | **已实现**（实现 PR #20，merge `78b16d0`） | `#/manager` 管理后台 4 组能力：用户编辑（邮箱/角色）+删除确认、搜索/重置加载态不闪烁、菜单管理与实际导航一致且排序/停用生效、外观主题与左下切换双向同步 | `docs/ui/meeting-suite-20261219.fig`（30→36 张画板：新增 `16/17/18` 状态画板 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/18；实现 PR https://github.com/stevenzxs/szmeet/pull/20 |
@@ -18,6 +19,86 @@
 | UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
 | UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
 | UI-20261224-01 | 2026-12-24 | **已撤销（优化目标误选，勿实现）** | ~~admin-suite 品牌~~（已撤销；正确目标见 `UI-20261224-02`） | ~~`docs/ui/admin-suite-20261224-zhsz.fig`~~（本批已从仓库移除） | https://github.com/stevenzxs/szmeet/pull/3 |
+
+---
+
+## UI-20261225-02 · 会议室 4 项：REC 无 Tooltip / 投票面板防遮 / 更多选择三点居中 / Export 中文化（2026-12-25）
+
+- 状态：**待实现**
+- 提出/制作：UI bot（test-bot 派单并附 4/4 FAIL 红盒实测证据与精确几何基线；主人在 Home Chat 点名 4 个问题并要求「会议设计稿和 frontend-bot 代码和 backend-bot 代码同步变更」；经 test-bot 核验 4 项均为前端 CSS / i18n / 词条缺失，backend-bot 并行做投票后端接口与导出词条核验、无后端逻辑改动；frontend-bot 实现由 test-bot 在本台账合入后统一派单）
+- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`a8a4eae687c8f89021a26081ed718ad092956966d7d1374a4503eedcadd660dc`，基线 `44ac77e0…`（即 `-01` 落盘版）；画板 40 → **42** 张：新增 `21 会议室交互与导出中文化规格 · light/dark`，修改 `20 会议室交互修正规格` light/dark 各 1 卡（① 改「移除文字气泡」+ 删 Tooltip 示意层，副标题①加 `-02` 注记））
+- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「会议室交互与导出中文化规格（2026-12-25，UI-20261225-02）」章节，并回写 `-01` 章节 Tooltip 规则被取代说明）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则顶栏 Tooltip 条加 REC 例外；2.20 ① 行改无 Tooltip；新增 2.21 元素表；维护约定 40→42 张）
+- 素材：无新增。
+- 设计 PR：https://github.com/stevenzxs/szmeet/pull/30
+- **取代说明**：本条 ① **取代 `UI-20261225-01` 的「REC Tooltip 向下弹出」**（`-01` 保持「已实现」历史记录，现行规格以本条为准；`RecordingIcon` 的 `tooltipPlacement` 接口可保留，顶栏处改为不显示 tooltip）。
+
+### 变更明细（改前 → 改后 → 验收标准）
+
+| 位置/范围 | 元素 | 改前 | 改后 | 验收标准 |
+|---|---|---|---|---|
+| 会议室顶栏 `header/index.tsx` + `RecordingIcon` | REC 按钮文字 Tooltip | hover REC 弹出「开始录制」文字气泡（`-01` 改为向下弹出后用户仍指出多余；按钮图标自带 ●REC 字样，气泡重复） | 顶栏处不渲染可视文字 Tooltip（`RecordingIcon` 保留 `showTooltip`/`hideTooltip` 接口，顶栏关闭 tooltip 渲染或移除 `has-tooltip`）；按钮可点击功能与 `aria-label` 保留 | hover / 聚焦 REC 450ms 后页面无可见 `.tooltip`；按钮录制功能正常；底栏麦克风/摄像头等其它按钮 Tooltip 不在范围、保持现状 |
+| `components/polls/index.tsx` 右侧投票面板 | 「创建新投票」按钮被底部遮住 | 外层 `h-full` 但内层 `.inner-wrapper` 为普通块级、无 `flex flex-col` 高度约束与 `min-h-0`；实测按钮 `top=801, bottom=841, height=40`，主内容区 `.plugNmeet-app-main-area` 底边（`overflow:hidden`）与底部工具栏 `#main-footer` 顶边均为 `y=792`，按钮整体被裁/压在工具栏下，`elementFromPoint` 命中 `DIV.footer-inner` | 标准 flex 纵向三段式（撑满 `h-full`）：顶部标题栏 `shrink-0`；投票列表 `flex-1 min-h-0 overflow-y-auto`（可滚动、不挤压底部）；底部 `.button-wrap` `shrink-0` 固定于面板可视区底端（位于主内容区底边与工具栏顶边之上） | `btnRect.bottom ≤ 主内容区 bottom + 1` 且 `≤ footerTop + 1` 且 `≤ innerHeight`；按钮中心 `elementFromPoint` 命中按钮自身；点击正常弹出创建投票表单，底部「取消」文本不变 |
+| `components/footer/icons/menus.tsx` + `toolbarButton.tsx`（more 项） | 「更多选择」三点图标右偏 | 三点 SVG 图标中心 X=1160.5、文字中心 X=1144.5，右偏 +16px；根因：`toolbarButton.tsx` children 分支的 `[&_.menu]:!pointer-events-auto [&_.menu]:!absolute [&_.menu]:-top-1.5 [&_.menu]:-right-3.5` 误伤根节点 class 含 `menu` 的 `MenusIcon`（`footer-main-menu`） | 三点图标与「更多选择」文字同一中心 X；**只修 more 项**：`MenusIcon` 根节点去掉 `menu` class（保留 `footer-main-menu`），或在 `ToolbarButton`/more 作用域内覆盖 `.footer-main-menu` 为 `position:relative; top:auto; right:auto`；**不得删除 `[&_.menu]` 全局规则**（麦克风/摄像头设备小菜单依赖其定位） | `|图标中心X − 文字中心X| ≤ 2px`；改后麦克风、摄像头、更多三处图标居中均正常（本轮黑盒强制卡 `more` 项 ≤2px） |
+| `zh-CN/translation.json` `header.menus` | Export 菜单项 | 缺 `"export"` 键，菜单显示 `Export Session Data` | 增补 `"export": "导出会议数据"`（`components/header/menus.tsx` 菜单顺序位置不变，仅文本变） | 菜单项文本含「导出」且不含 `Export` |
+| `zh-CN/translation.json` 顶层 `"export-hub"` 块（47 key） | 导出对话框与导出文件文案 | 整块缺失（en 有 47 key），对话框（`components/export-hub/index.tsx`，自定义 Modal）标题/描述/3 个 radio 标题与 help/底部按钮全回退英文（实测英文单词 ≥4 字母共 58 处，按钮 `["Export","取消"]`）；`components/export-hub/helpers/` 生成 txt/csv 的标题表头同调 `export-hub.*` | 按下方「47 key 精确文案表」完整补齐（**一个不少**，避免导出文件夹英文；插值变量 `{{total}}`/`{{timestamp}}` 等原样；`TXT`/`CSV` 三字母格式缩写保留）；补齐后导出 txt/csv 内容一并中文化（en 单测 `helpers/__tests__/i18nTestUtils.ts` 用独立 English 实例，不受影响） | 对话框标题含「导出」；对话框全部可见文本中**连续 ≥4 个英文字母单词数 = 0**（TXT/CSV 不命中）；底部两个按钮为 `导出` 和 `取消`（`cancel` 已有「取消」）；点「取消」正常关闭、不下载文件 |
+
+#### export-hub 47 key 精确文案表（zh-CN，插值原样）
+
+```json
+{
+  "title": "导出实时会议数据",
+  "description": "导出当前实时会议中您可用的数据快照。这不是历史会议存档或完整的统计分析报告。",
+  "export-button": "导出",
+  "chat-title": "公共聊天消息（TXT 文本）",
+  "chat-help": "当前客户端可用的消息：{{total}} 条。仅导出用户发送的消息；私聊、系统消息和已删除消息不包含在内，导出内容可能不是完整房间历史。",
+  "chat-e2ee-warning": "本次会议已启用端到端加密：导出的文件将包含明文内容。",
+  "chat-empty": "暂无可导出的公共聊天消息。",
+  "participants-title": "当前参会成员（CSV 表格）",
+  "participants-help": "当前成员名单：{{total}} 人。包含列：姓名、用户 ID、角色、加入时间、在线状态。",
+  "participants-empty": "暂无可导出的参会成员。",
+  "polls-title": "投票结果（TXT 文本）",
+  "polls-help": "包含本次会议的投票问题、选项、状态和当前票数，以导出时数据为准。不会包含投票人姓名。",
+  "polls-empty": "暂无可导出的投票数据。",
+  "export-failed": "导出未能完成，请稍后重试。",
+  "exported-at": "导出时间：{{timestamp}}",
+  "chat-export-title": "会议公共聊天记录导出",
+  "chat-export-note": "仅包含当前客户端可用的消息；私聊、系统消息和已删除消息不包含在内。",
+  "chat-export-empty": "（无公共聊天消息）",
+  "chat-export-empty-message": "（空消息）",
+  "chat-export-unknown-sender": "未知成员",
+  "chat-export-unknown-time": "未知时间",
+  "participants-csv-name": "姓名",
+  "participants-csv-role": "角色",
+  "participants-csv-joined-at": "加入时间",
+  "participants-csv-online": "在线状态",
+  "participants-csv-user-id": "用户 ID",
+  "participants-role-admin": "管理员",
+  "participants-role-presenter": "主持人",
+  "participants-role-participant": "参会者",
+  "participants-online-yes": "是",
+  "participants-online-no": "否",
+  "polls-export-title": "会议投票结果导出",
+  "polls-export-note": "导出时客户端可用投票数据的快照；不包含投票人姓名。",
+  "polls-export-none": "（无投票）",
+  "poll-heading": "投票 {{number}} [{{tags}}]",
+  "poll-status-open": "进行中",
+  "poll-status-closed": "已结束",
+  "poll-type-multiple": "多选题",
+  "poll-type-single": "单选题",
+  "poll-tag-quiz": "测验题",
+  "poll-tag-anonymous": "匿名投票",
+  "poll-question": "问题：{{question}}",
+  "poll-option-unavailable": "不适用",
+  "poll-correct-answer": "（正确答案）",
+  "poll-total-responses": "作答人数：{{count}}",
+  "poll-total-votes": "总票数：{{votes}}（共 {{count}} 人作答）",
+  "poll-results-unavailable": "此投票的票数数据暂不可用。"
+}
+```
+
+#### 不在本次改动范围内
+
+- Logo / 品牌文案 / 会议室 `<title>` 不变；`@` 提及成员弹层新功能不在范围；投票业务规则与权限逻辑不改；导出文件名格式（如 `public-chat-...txt`）不改，只要求界面与导出内容文案词条中文化；英文 `en` 与其它语言词条不动；底栏麦克风/摄像头等其它按钮 Tooltip 保持现状。
 
 ---
 
