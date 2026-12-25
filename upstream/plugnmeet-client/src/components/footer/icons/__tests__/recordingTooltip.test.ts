@@ -12,6 +12,13 @@ import RecordingIcon from '../recording';
  * (default 'top' keeps every other usage unchanged); the header passes
  * 'bottom' and common.css scopes the downward geometry to #main-header so
  * the footer tooltips keep popping upward.
+ *
+ * UI-20261225-02 (TC-MU-001): the header REC button no longer renders any
+ * visible text tooltip at all. RecordingIcon gains an optional `hideTooltip`
+ * prop (default false keeps every other usage unchanged); the header passes
+ * `hideTooltip` instead of `tooltipPlacement="bottom"` — no `has-tooltip`
+ * class and no `.tooltip` span in the DOM, while `aria-label` and the click
+ * logic stay intact.
  */
 
 const mockEnv = {
@@ -76,8 +83,10 @@ vi.mock('../recording/recordingModal', () => ({
   default: () => null,
 }));
 
-const renderRecording = (props?: { tooltipPlacement?: 'top' | 'bottom' }): string =>
-  renderToStaticMarkup(React.createElement(RecordingIcon, props));
+const renderRecording = (props?: {
+  tooltipPlacement?: 'top' | 'bottom';
+  hideTooltip?: boolean;
+}): string => renderToStaticMarkup(React.createElement(RecordingIcon, props));
 
 const commonCss = readFileSync(join(import.meta.dirname, '../../../../styles/common.css'), 'utf8');
 
@@ -124,12 +133,39 @@ describe('RecordingIcon tooltip placement (UI-20261225-01)', () => {
     expect(renderRecording({ tooltipPlacement: 'bottom' })).toBe('');
   });
 
-  it('header mounts RecordingIcon with tooltipPlacement="bottom"', () => {
+  it('hides the tooltip entirely when hideTooltip is set (UI-20261225-02)', () => {
+    const html = renderRecording({ hideTooltip: true });
+
+    // No hover trigger class and no tooltip node at all in the DOM.
+    expect(html).not.toContain('has-tooltip');
+    expect(html).not.toContain('tooltip');
+    // The button keeps its accessible name and stays functional.
+    expect(html).toContain('aria-label="footer.icons.start-recording"');
+    expect(html).toContain('<button');
+  });
+
+  it('hideTooltip wins over tooltipPlacement for the header usage', () => {
+    const html = renderRecording({ tooltipPlacement: 'bottom', hideTooltip: true });
+
+    expect(html).not.toContain('has-tooltip');
+    expect(html).not.toContain('tooltip');
+    expect(html).toContain('aria-label="footer.icons.start-recording"');
+  });
+
+  it('keeps the default tooltip for footer usage when hideTooltip is not set', () => {
+    const html = renderRecording();
+
+    expect(html).toContain('has-tooltip');
+    expect(html).toContain('<span class="tooltip">footer.icons.start-recording</span>');
+  });
+
+  it('header mounts RecordingIcon with hideTooltip (UI-20261225-02)', () => {
     const headerSource = readFileSync(
       new URL('../../../header/index.tsx', import.meta.url),
       'utf8',
     );
-    expect(headerSource).toContain('<RecordingIcon tooltipPlacement="bottom" />');
+    expect(headerSource).toContain('<RecordingIcon hideTooltip />');
+    expect(headerSource).not.toContain('<RecordingIcon tooltipPlacement="bottom" />');
   });
 
   it('common.css scopes downward tooltip geometry to #main-header only', () => {

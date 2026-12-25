@@ -49,7 +49,7 @@ const MenusIcon = ({ isAdmin }: MenusIconProps) => {
 
   return (
     <>
-      <div className="menu relative z-10 footer-main-menu">
+      <div className="relative z-10 footer-main-menu">
         <Menu>
           {({ open }) => (
             <div>
