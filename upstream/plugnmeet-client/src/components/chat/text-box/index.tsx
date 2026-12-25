@@ -58,7 +58,7 @@ const TextBoxArea = () => {
   const { draft: editDraft, target: editTarget } = useAppSelector(selectEditDraftWithTarget);
 
   const [message, setMessage] = useState<string>('');
-  useAutosizeTextArea(textAreaRef.current, message);
+  useAutosizeTextArea(textAreaRef, message);
   const [isSendingMsg, setIsSendingMsg] = useState(false);
 
   // Prefill editor when entering edit mode; clear when leaving it.
@@ -313,7 +313,7 @@ const TextBoxArea = () => {
           dir="auto"
           name="message-textarea"
           id="message-textarea"
-          className="h-7 max-h-28 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-xs text-suite-text outline-hidden placeholder:text-suite-muted dark:text-suite-text-dark dark:placeholder:text-suite-muted-dark"
+          className="h-5 min-h-[20px] max-h-28 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-xs leading-5 text-suite-text outline-hidden placeholder:text-suite-muted dark:text-suite-text-dark dark:placeholder:text-suite-muted-dark"
           value={message}
           onChange={handleChange}
           disabled={isMsgSendingLocked}
