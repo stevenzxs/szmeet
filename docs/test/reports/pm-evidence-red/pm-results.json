@@ -1,0 +1,153 @@
+{
+  "generatedAt": "2026-12-25T08:25:18.459Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 8,
+  "passed": 0,
+  "failed": 8,
+  "results": [
+    {
+      "id": "TC-PM-001",
+      "name": "#/home 左侧退出图标栏与「我的会议」区域固定不随右侧滚动",
+      "pass": false,
+      "detail": "左侧退出登录图标栏（主导航）跟随滚动位移 -802.0px（应 ≤2px）；退出登录图标按钮跟随滚动位移 -802.0px（应 ≤2px）；「我的会议」所在区域跟随滚动位移 -802.0px（应 ≤2px）",
+      "evidence": {
+        "before": {
+          "railY": 0,
+          "logoutY": 1641.5,
+          "myY": 0,
+          "winScroll": 0
+        },
+        "afterBox": {
+          "railY": -802,
+          "logoutY": 839.5,
+          "myY": -802
+        },
+        "afterScroll": {
+          "winScroll": 802,
+          "innerScrolled": 802
+        },
+        "delta": {
+          "dRail": -802,
+          "dLogout": -802,
+          "dMy": -802
+        }
+      }
+    },
+    {
+      "id": "TC-PM-002",
+      "name": "#/home「预定会议」10 条内不出分页栏、超过 10 条分页且走后端分页",
+      "pass": false,
+      "detail": "12 条（>10）预定时未显示分页栏；12 条预定时第 1 页显示卡片数=12（应=10）；分页栏中找不到可见的「下一页」按钮（aria-label=\"下一页\"）",
+      "evidence": {
+        "at10Pag": 0,
+        "at10Cards": 10,
+        "at12Pag": 0,
+        "p1Count": 12,
+        "p2Count": 0,
+        "afterDelPag": 0,
+        "afterDelVisibleCount": 9
+      }
+    },
+    {
+      "id": "TC-PM-003",
+      "name": "#/home「会议历史」10 条阈值分页与后端 scheduled/history 分页契约",
+      "pass": false,
+      "detail": "scheduled page=1&page_size=10 返回条数=11（应=10）；scheduled page=1 total=undefined（应=11）；scheduled page=2 返回条数=11（应=1）；scheduled 第 1 页与第 2 页 room_id 重复；scheduled 不带分页参数兼容性异常（返回条数=11, total=undefined，预期全量 11 且 total=11）；history page=1&page_size=10 返回条数=12（应=10）；history total=undefined（应=12）；history page=2 返回条数=12（应=2）；history 第 1 页与第 2 页 room_id 重复；history 不带分页参数兼容性异常（条数=12, total=undefined）；历史列表 12 条（>10）时 UI 未显示分页栏；历史第 1 页显示卡片数=12（应=10）；历史分页栏「下一页」不可点击",
+      "evidence": {
+        "hp12": 0,
+        "hv1": 12,
+        "hv2": 0,
+        "hp9": 0,
+        "hv9": 9,
+        "s1Count": 11,
+        "h1Count": 12
+      }
+    },
+    {
+      "id": "TC-PM-004",
+      "name": "超过预定结束时间自动结束会议（有人在会也结束），未到期不误结束",
+      "pass": false,
+      "detail": "超过预定结束时间后等待 45s，房间仍未自动结束（is_running 仍为 1）；自动结束后预定状态未变为 ended（当前 status='active'）；已超时自动结束的会议仍出现在预定会议列表中；会议历史中该会议状态非 ended（status='active'）",
+      "evidence": {
+        "endedAtSeconds": -1,
+        "schedStatus": "active",
+        "hostStillIn": true,
+        "guestStillIn": true,
+        "inSched": true,
+        "historyStatus": "active"
+      }
+    },
+    {
+      "id": "TC-PM-005",
+      "name": "历史「下载会议录像」图标按钮闭环（本人预定/快速会议有录制可下、越权拒绝）",
+      "pass": false,
+      "detail": "预定录制会议历史字段不正确（has_recording=true, is_owner=undefined）；本人快速会议结束后未出现在会议历史列表中（无法下载快速会议录像）；本人房主请求「预定」录制下载接口 /api/v1/meetings/758073176/recording-download 未返回 200+download_url（实际 HTTP 401）；非本人用户 B 请求「预定」录制下载接口未被拒绝（HTTP 401，预期 403 或 404）；本人房主请求「快速会议」录制下载接口 /api/v1/meetings/115737481/recording-download 未返回 200+download_url（实际 HTTP 401）；非本人用户 B 请求「快速会议」录制下载接口未被拒绝（HTTP 401，预期 403 或 404）；「预定」历史卡片缺少 tooltip 为「下载会议录像」的图标按钮；UI 会议历史中找不到「快速会议」录制会议卡片（标题 PM快速录制_pxrq5）",
+      "evidence": {
+        "recDetails": {
+          "scheduled": {
+            "ok": true,
+            "published": 1,
+            "maxSize": 2634612,
+            "error": ""
+          },
+          "quick": {
+            "ok": true,
+            "published": 1,
+            "maxSize": 2180609,
+            "error": ""
+          }
+        },
+        "itemSFields": {
+          "has_recording": true
+        },
+        "itemQFields": null,
+        "uiCheck": {}
+      }
+    },
+    {
+      "id": "TC-PM-006",
+      "name": "历史「查看纪要」改为图标按钮且 tooltip 为「查看会议纪要」并可打开详情",
+      "pass": false,
+      "detail": "历史卡片仍存在含「查看纪要」文字的文字按钮（按钮文本=[\"查看纪要\"]）；找不到 tooltip 为「查看会议纪要」的图标按钮（当前按钮文本=[\"查看纪要\"]）",
+      "evidence": {
+        "btnTexts": [
+          "查看纪要"
+        ]
+      }
+    },
+    {
+      "id": "TC-PM-007",
+      "name": "/#/manager 用户管理分页与邮箱跨页查询、重置联动修复",
+      "pass": false,
+      "detail": "搜索不在第 1 页的用户（pm7u_pxrq5_00）邮箱时显示 0 行（应=1 行精确匹配，证明 email 走后端全量筛选而非只筛当前页）；筛选后仅剩 1 条结果仍显示分页按钮控件（控件数=6）",
+      "evidence": {
+        "rows1": 10,
+        "targetMatchedEmail": "pm7u_pxrq5_00@<domain>",
+        "rowsAfterReset": 10,
+        "curAfterReset2": "1"
+      }
+    },
+    {
+      "id": "TC-PM-008",
+      "name": "/#/manager 预定/历史/权限/菜单各分页页的分页与搜索联动修复",
+      "pass": false,
+      "detail": "后台会议预定第 1 页渲染了 55 行（>10，疑似全量渲染未按页切片）；后台会议预定分页「下一页」不存在或处于 disabled（写死 page=1 无回调）；后台会议预定按标题关键词筛选（命中 14 条）后第 1 页显示 14 行（应=10）；后台会议预定筛选后仅 1 条（≤10）仍显示分页控件（3 个）；后台会议历史第 1 页渲染 81 行（>10，未按页切片）；后台会议历史最多只能翻到第 1 页（应可翻到第 6 页）；后台会议历史第 6 页按钮未出现在 DOM 中（页码窗口写死只渲染 1..5）；后台会议历史当前页 aria-current=\"page\"='1'（应=6）；后台会议历史第 6 页渲染 81 行（应 ≤10）；后台会议历史第 6 页首行与第 1 页相同（未真实切换数据）；后台「权限管理」当前数据行数=3 ≤10 仍显示分页控件（3 个）；后台「权限管理」无匹配搜索后行数=0、分页控件=3（应均为 0）；后台「菜单管理」当前数据行数=6 ≤10 仍显示分页控件（3 个）；后台「菜单管理」无匹配搜索后行数=0、分页控件=3（应均为 0）",
+      "evidence": {
+        "sRows1": 55,
+        "sFilteredRows": 14,
+        "sOneRows": 1,
+        "sPagOne": 3,
+        "hRows1": 81,
+        "reachedPage": 1,
+        "p6BtnExists": false,
+        "curAt6": "1",
+        "hRows6": 81
+      }
+    }
+  ],
+  "cleanup": {
+    "errors": [],
+    "leftoverTestUsers": 0,
+    "leftoverRunningTestRooms": 0
+  }
+}

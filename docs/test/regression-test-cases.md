@@ -1448,3 +1448,206 @@
 
 <!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI/RTT/PB/AM/MT/MR/MU/RC -->
 
+## 十四、门户首页与管理后台分页/布局/自动结束/历史操作黑盒验收模块 (PM，用户明确反馈问题自动收录)
+> **职责与来源说明**：
+> - 本模块（`TC-PM-*`）由 2026-12-25 用户明确报告的两组测试问题自动收录（主人同时指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」）：
+>   - `https://lan-meet.whclaw.top/#/home`：① 左侧退出登录图标栏和「我的会议」区域不随右侧预定/历史区域滚动；② 预定会议与会议历史默认 10 条内不出分页栏、超过 10 条才分页且后端接口增加分页；③ 超过预定会议结束时间无论是否有参会人仍在会议中都自动结束；④ 会议历史有云录制且属本人预定或本人快速会议时提供下载云录制图标按钮（tooltip「下载会议录像」）；⑤ 「查看纪要」变更为图标按钮（tooltip「查看会议纪要」）。
+>   - `https://lan-meet.whclaw.top/#/manager`：所有页面的分页查询功能有问题（实测病灶：`AdminScheduledPage`/`AdminHistoryPage`/`AdminMenusPage`/`AdminPermissionsPage` 传死 `page={1}` 且无 `onPageChange`、表格未按页切片全量渲染、`AdminPagination` 页码写死只渲染 1..5；`AdminUsersPage` 邮箱筛选未传后端只在当前页本地二次过滤）。
+> - 执行方式（仓库根目录）：全量 `node docs/test/verify-portal-pagination-recording.mjs`；单条 `node docs/test/verify-portal-pagination-recording.mjs --case TC-PM-00X`；`--out-dir` 指定证据目录（默认 gitignored `artifacts/test-reports/pm-latest`）。纯 REST 执行器跳过本模块（`config.yaml` 中 `pm.enabled: false`）。
+> - 安全与清理：仅访问本地入口；临时测试账号用户名 `pmu_*`、测试用户前缀 `pm7u_*` 与测试预定/历史 `room_id` 均登记白名单在 `finally` 精确删除；测试录制文件与 `.mp4.json` sidecar 一并清理；不修改产品源码、绝不动 `admin`/`zhonglei` 的会议与预定数据；不输出 token/密码/密钥。
+
+---
+
+### TC-PM-001: #/home 桌面端左侧退出登录图标栏与「我的会议」区域固定不随右侧预定/历史列表滚动
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P1 |
+| 前置条件 | 本地 `deploy/dev`（含 recorder）健康运行；测试账号有 14 条预定会议使右侧列表超过一屏高度；桌面视口 1440×900 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-pagination-recording.mjs --case TC-PM-001
+- 操作步骤: 在右侧列表区域执行窗口滚动、容器滚动与鼠标滚轮滚动，对比滚动前后左侧 nav[aria-label="主导航"]、button[aria-label="退出登录"]、含 h1「我的会议」section 的屏幕 Y 坐标
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PM-001"
+- 右侧列表区域确实发生了纵向滚动（窗口或右侧滚动容器 scrollTop > 0）
+- 滚动前后左侧退出登录图标栏（主导航 nav）Y 坐标偏移绝对值 ≤ 2px
+- 滚动前后退出登录按钮仍在视口内可见，Y 坐标偏移绝对值 ≤ 2px
+- 滚动前后「我的会议」所在区域（h1「我的会议」所在 section）Y 坐标偏移绝对值 ≤ 2px
+
+**状态**: ✅ 通过（2026-12-25 三方 PR #39/#40/#41 合入并完成本地 deploy/dev 部署后实测通过：滚动右侧后左侧退出图标栏与「我的会议」区域屏幕坐标位移为 0px（目检截图确认左栏完整固定）；修复前 8/8 红色复现证据见 pm-evidence-red/pm-results.json，绿色证据见 pm-evidence-green/）
+
+---
+
+### TC-PM-002: #/home「预定会议」列表 10 条内不出分页栏、超过 10 条才分页且走后端分页
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev`（含 recorder）健康运行；新建干净测试账号（初始预定 0 条），分别构造 0、10、12 条预定数据，再删到 9 条 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-pagination-recording.mjs --case TC-PM-002
+- 操作步骤: 打开 #/home 预定会议 tab，点击刷新与分页「下一页」按钮，监听 /api/v1/meetings/scheduled 网络请求并统计页面实际显示的会议卡片
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PM-002"
+- 0 条和 10 条（total ≤ 10）时不出现分页控件（无可见的「下一页」或页码按钮），10 条全部正常显示
+- 12 条（total > 10）时显示分页控件，当前第 1 页只渲染 10 张卡片，点击下一页后只渲染剩余 2 张且与第 1 页不重叠
+- 翻页时前端向 /api/v1/meetings/scheduled 发送带 page=2 参数的后端分页请求（而非纯前端全量假分页）
+- 分页栏当前页标识正确（aria-current="page" 对应页码）；在第 2 页将数据删到总数 9 条（≤10）后点击刷新，分页栏自动消失且剩余 9 条全部显示
+- 测试后全部测试预定行与测试账号精确删除
+
+**状态**: ✅ 通过（2026-12-25 三方 PR #39/#40/#41 合入并完成本地 deploy/dev 部署后实测通过：0/10 条无分页栏、12 条显示分页栏且每页 10 条、翻页发 page=2 后端请求、删到 9 条自动收起分页栏显示全部 9 条；修复前 8/8 红色复现证据见 pm-evidence-red/pm-results.json，绿色证据见 pm-evidence-green/）
+
+---
+
+### TC-PM-003: #/home「会议历史」10 条阈值分页与后端 scheduled/history 分页接口契约
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev`（含 recorder）健康运行；新建干净测试账号，构造 11 条预定与 12 条已结束历史记录 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-pagination-recording.mjs --case TC-PM-003
+- 操作步骤: 用带登录态请求访问 /api/v1/meetings/scheduled 与 /api/v1/meetings/history（带/不带 page、page_size），并在 #/home「会议历史」tab 检查分页栏与翻页
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PM-003"
+- GET /api/v1/meetings/scheduled?page=1&page_size=10 返回 meetings 长度 10、total=11、page=1；page=2&page_size=10 返回长度 1 且与第 1 页 room_id 不重叠；不传分页参数时保持向后兼容返回全量 meetings 且带准确 total
+- GET /api/v1/meetings/history?page=1&page_size=10 返回 meetings 长度 10、total=12、page=1；page=2&page_size=10 返回长度 2 且不重叠；不传分页参数时返回全量 meetings 且带准确 total
+- 响应保留 status=true 与 meetings 数组键，接口保留 Cache-Control: no-store（不因分页回归 MT 防缓存）
+- 历史列表 total=12 时显示分页栏且当前页只显示 10 条，翻页到第 2 页显示剩余 2 条且不重叠；删除 3 条剩 9 条后刷新，分页栏消失
+
+**状态**: ✅ 通过（2026-12-25 三方 PR #39/#40/#41 合入并完成本地 deploy/dev 部署后实测通过：后端 scheduled/history SQL 真分页（total/page/page_size、兼容全量、no-store）与历史列表 10 条阈值 UI 分页全部通过；修复前 8/8 红色复现证据见 pm-evidence-red/pm-results.json，绿色证据见 pm-evidence-green/）
+
+---
+
+### TC-PM-004: 超过预定会议结束时间自动结束（会中有人也结束），未到期不误结束
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev`（含 recorder）健康运行；测试账号预定 start_time+5min（时长 duration_minutes=5），主持人与另一名参会者两人真实进房并保持在线 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-pagination-recording.mjs --case TC-PM-004
+- 操作步骤: 先观察未到期时房间状态，再通过修改本测试预定行的 start_time 模拟已超过预定结束时间（start_time 改为 UTC 当前-10 分钟），等待服务端定时任务自动处理（不手动调 endRoom）
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PM-004"
+- 未超过预定结束时间时（15s 观察期），房间保持 is_running=1 不提前结束
+- 模拟超过预定结束时间后 45s 内，房间自动结束：pnm_room_info.is_running 变为 0
+- 房间内仍在会的 2 名参会者被服务端强制结束会议（页面退出会议室/工具栏消失），无需手动点击离开
+- pnm_scheduled_meetings.status 变为 ended，该会议从 /api/v1/meetings/scheduled 列表移除并出现在 /api/v1/meetings/history 中且状态为 ended
+
+**状态**: ✅ 通过（2026-12-25 三方 PR #39/#40/#41 合入并完成本地 deploy/dev 部署后实测通过：未到期 15s 观察未误结束；模拟超过预定结束时间后约 4s 自动结束房间，会中 2 人全部退出，状态 ended 并转入历史；修复前 8/8 红色复现证据见 pm-evidence-red/pm-results.json，绿色证据见 pm-evidence-green/）
+
+---
+
+### TC-PM-005: 会议历史「下载云录制」图标按钮（tooltip「下载会议录像」）：本人预定与快速会议有云录制可下载、越权拒绝
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev`（含 recorder）健康运行；普通角色测试用户 A 分别开一场预定会议和一场快速会议，各真实进行一次云录制并正常停止结束；另有一个无录制历史项和越权用户 B |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-pagination-recording.mjs --case TC-PM-005
+- 操作步骤: 在 #/home「会议历史」检查两类会议卡片上的下载图标按钮与 hover tooltip、点击下载按钮链路，并用接口直调验证属主下载与越权下载
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PM-005"
+- 本人预定的有录制会议和本人快速会议的有录制会议均出现在 GET /api/v1/meetings/history 中（含 has_recording=true 与布尔型 is_owner=true）
+- 两类历史卡片操作区均有图标按钮（非文字平铺按钮、内部含 svg 图标），hover 后 tooltip 文本精确为「下载会议录像」（且 aria-label 为「下载会议录像」）
+- 点击该图标按钮能真实触发下载链路，最终录制下载 URL 在 Web 域名（https://lan-meet.whclaw.top）下请求返回 HTTP 200 且文件内容非空（>20KB）
+- 后端普通用户可用接口 GET /api/v1/meetings/:roomId/recording-download：本人房主请求返回 200 与有效 download_url；非本人用户 B 请求同一下载接口返回 403 或 404（拒绝越权，绝不返回 200 download_url）
+- 无云录制的历史卡片不显示「下载会议录像」图标按钮；所有测试录制文件/DB 行/测试房/测试账号清理为 0
+
+**状态**: ✅ 通过（2026-12-25 三方 PR #39/#40/#41 合入并完成本地 deploy/dev 部署后实测通过：本人预定与快速会议均有录制入历史且带「下载会议录像」图标按钮（真实 Web 域名下载 200 非空 MP4）；非本人 403 拒绝；无录制不显示下载按钮；修复前 8/8 红色复现证据见 pm-evidence-red/pm-results.json，绿色证据见 pm-evidence-green/）
+
+---
+
+### TC-PM-006: 会议历史「查看纪要」改为图标按钮且 tooltip 为「查看会议纪要」，点击可打开纪要详情
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P1 |
+| 前置条件 | 本地 `deploy/dev`（含 recorder）健康运行；测试账号有一条已结束会议历史记录 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-pagination-recording.mjs --case TC-PM-006
+- 操作步骤: 打开 #/home「会议历史」tab，检查历史卡片中的「查看纪要」按钮形态、hover 提示与点击行为
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PM-006"
+- 历史卡片内不再存在可见文本含「查看纪要」的文字按钮
+- 存在纯图标按钮（按钮可见 innerText 为空或不含「查看」「纪要」文字，且内部包含 svg 图标），其 aria-label 为「查看会议纪要」，hover 后 tooltip 文本精确为「查看会议纪要」
+- 点击该图标按钮正常打开会议纪要详情弹窗（role=dialog / aria-label="会议纪要详情" 可见且包含该会议标题），点击「关闭」可关闭弹窗
+
+**状态**: ✅ 通过（2026-12-25 三方 PR #39/#40/#41 合入并完成本地 deploy/dev 部署后实测通过：「查看纪要」文字按钮已变为纯图标按钮，tooltip 精确为「查看会议纪要」，点击正常打开并关闭纪要详情弹窗；修复前 8/8 红色复现证据见 pm-evidence-red/pm-results.json，绿色证据见 pm-evidence-green/）
+
+---
+
+### TC-PM-007: /#/manager 用户管理分页与多条件查询（翻页生效、邮箱筛选走全量后端查询、页码重置）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev`（含 recorder）健康运行；用临时管理员账号在后台通过 POST /api/v1/admin/users 新建 23 个测试用户（带统一前缀与独立邮箱） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-pagination-recording.mjs --case TC-PM-007
+- 操作步骤: 打开 https://lan-meet.whclaw.top/#/manager 用户管理页，点击下一页/页码、输入第 23 个用户邮箱搜索、重置筛选
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PM-007"
+- 表格当前页只渲染后端当前页数据（≤10 行），点击「下一页」/页码后发送带 page=2 的 /api/v1/admin/users 请求、当前页 aria-current="page" 为 2、表格数据与第 1 页不同
+- 停留在不含目标用户的第 1 页时，在邮箱框输入第 23 个测试用户邮箱并点「搜索」，后端按 email 筛选并返回 1 条匹配结果（不能只在前端当前页 10 条里二次过滤），筛选后 total 与结果一致
+- 筛选结果总数 ≤10 时不显示分页按钮控件；点击「重置」清空筛选后回到第 1 页并恢复每页 10 条
+- 测试结束后 23 个测试用户与测试管理员精确删除
+
+**状态**: ✅ 通过（2026-12-25 三方 PR #39/#40/#41 合入并完成本地 deploy/dev 部署后实测通过：后台用户管理翻页发 page=2 请求、非当前页邮箱全量搜索命中 1 行、重置回第 1 页、筛选 ≤10 条无分页栏；修复前 8/8 红色复现证据见 pm-evidence-red/pm-results.json，绿色证据见 pm-evidence-green/）
+
+---
+
+### TC-PM-008: /#/manager 会议预定/会议历史/权限/菜单各分页页的分页与搜索联动修复
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev`（含 recorder）健康运行；临时管理员账号；后台会议预定有 14 条测试预定数据、会议历史构造 55+ 条历史数据（覆盖 6 页以上） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-portal-pagination-recording.mjs --case TC-PM-008
+- 操作步骤: 在 #/manager 切换 会议预定（#/admin/scheduled）、会议历史（#/admin/history）、权限管理（#/admin/permissions）、菜单管理（#/admin/menus）分页检查
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-PM-008"
+- AdminPagination 分页按钮全部可用（不写死 page=1、不传空 onPageChange），页码窗口随当前页移动（当前第 6 页时 DOM 中存在第 6 页页码按钮且 aria-current="page"=6）
+- 会议预定页：14 条数据时当前页表格只渲染 ≤10 行（不是全量渲染），点第 2 页显示剩余行且 aria-current="page"=2；关键词搜索后只显示匹配项且页码重置回 1；筛选结果 ≤10 条时分页按钮栏不出现
+- 会议历史页：总条数 >50 时每页表格只渲染 ≤10 行，可连续翻页到第 6 页且第 6 页数据与第 1 页不重叠
+- 权限管理、菜单管理页：total ≤ pageSize 时不渲染分页页码/下一页按钮，搜索/筛选结果正确且无报错
+- 所有测试预定/历史行与测试管理员精确清理为 0
+
+**状态**: ✅ 通过（2026-12-25 三方 PR #39/#40/#41 合入并完成本地 deploy/dev 部署后实测通过：后台预定/历史/权限/菜单全部按页切片 ≤10 行、页码窗口可翻至第 6 页且 aria-current=6、搜索重置与 ≤10 收起分页全部正常；修复前 8/8 红色复现证据见 pm-evidence-red/pm-results.json，绿色证据见 pm-evidence-green/）
+
+---

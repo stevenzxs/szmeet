@@ -87,6 +87,10 @@ test:
       enabled: false
       description: "录制弹窗文案/屏幕录制更名/云录制可用性/房间视音流录制（用户反馈自动收录；由 test bot 通过 docs/test/verify-recording-features.mjs 执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
+    pm:
+      enabled: false
+      description: "首页固定侧栏/10条阈值分页与后端分页/超时自动结束/历史录制下载与纪要图标按钮/后台各页分页查询（用户反馈自动收录；由 test bot 通过 docs/test/verify-portal-pagination-recording.mjs 执行，纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
 
 notification:
   enabled: false
