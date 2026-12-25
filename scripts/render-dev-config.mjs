@@ -60,6 +60,18 @@ export function buildRenderVars(env, interfaces = os.networkInterfaces()) {
 }
 
 /**
+ * Recorder containers need the resolved LAN IP even when deploy/dev/.env leaves
+ * LAN_IP empty: docker compose interpolates ${LAN_IP:-} straight from the raw
+ * .env file, so an empty value would inject DEV_LAN_IP="" and override any
+ * env_file entry. Rendering an explicit env file from the already-resolved
+ * vars guarantees the container always agrees with livekit rtc.node_ip.
+ */
+export function buildRecorderEnv(vars) {
+  if (!vars.LAN_IP) throw new Error('Missing required render var: LAN_IP');
+  return `DEV_LAN_IP=${vars.LAN_IP}\n`;
+}
+
+/**
  * Production vite builds do not overwrite dist/assets/config.js, so render-dev-config keeps
  * the browser runtime serverUrl aligned with DEV_PUBLIC_DOMAIN on every dev:render / dev:up.
  */
@@ -91,6 +103,7 @@ if (isMain) {
     const tpl = await readFile(path.join(devDir, 'config', name), 'utf8');
     await writeFile(path.join(outDir, name), renderTemplate(tpl, vars));
   }
+  await writeFile(path.join(outDir, 'recorder.env'), buildRecorderEnv(vars));
 
   const clientConfigDir = path.join(rootDir, 'upstream/plugnmeet-client/dist/assets');
   const clientSamplePath = path.join(rootDir, 'upstream/plugnmeet-client/src/assets/config_sample.js');
@@ -99,6 +112,6 @@ if (isMain) {
   await writeFile(path.join(clientConfigDir, 'config.js'), buildClientConfigJs(sampleJs, vars.DEV_PUBLIC_DOMAIN));
 
   console.log(
-    `Rendered deploy/dev/.rendered/{plugnmeet.yaml,livekit.yaml,nats-server.conf,recorder.yaml} and client config.js (domain=${vars.DEV_PUBLIC_DOMAIN}, LAN_IP=${vars.LAN_IP})`,
+    `Rendered deploy/dev/.rendered/{plugnmeet.yaml,livekit.yaml,nats-server.conf,recorder.yaml,recorder.env} and client config.js (domain=${vars.DEV_PUBLIC_DOMAIN}, LAN_IP=${vars.LAN_IP})`,
   );
 }

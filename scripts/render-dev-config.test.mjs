@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_PUBLIC_DOMAIN,
   buildClientConfigJs,
+  buildRecorderEnv,
   buildRenderVars,
   detectLanIpv4,
   parseEnv,
@@ -41,6 +42,26 @@ test('buildRenderVars respects explicit LAN_IP and DEV_PUBLIC_DOMAIN overrides',
   const vars = buildRenderVars({ DEV_PUBLIC_DOMAIN: 'meet.example.internal', LAN_IP: '10.20.30.40' }, mockInterfaces);
   assert.equal(vars.DEV_PUBLIC_DOMAIN, 'meet.example.internal');
   assert.equal(vars.LAN_IP, '10.20.30.40');
+});
+
+test('buildRecorderEnv emits the resolved DEV_LAN_IP and agrees with livekit rtc.node_ip even when .env LAN_IP is empty', async () => {
+  // docker compose interpolates ${LAN_IP:-} from the raw .env file, so an empty
+  // LAN_IP there must never reach the recorder container; the env file rendered
+  // here carries the auto-detected value that livekit.yaml advertises as node_ip.
+  const vars = buildRenderVars({ LAN_IP: '', LIVEKIT_API_KEY: 'k', LIVEKIT_SECRET: 's' }, mockInterfaces);
+  const livekitTemplate = await readFile(path.join(repoRoot, 'deploy/dev/config/livekit.yaml'), 'utf8');
+  const renderedLivekit = renderTemplate(livekitTemplate, vars);
+  const nodeIp = renderedLivekit.match(/^\s+node_ip:\s*["']?([^"'\n#]+)["']?\s*$/m)?.[1]?.trim();
+
+  assert.ok(nodeIp, 'rendered livekit.yaml must expose rtc.node_ip');
+  assert.equal(buildRecorderEnv(vars), `DEV_LAN_IP=${nodeIp}\n`);
+  assert.match(buildRecorderEnv(vars), /^DEV_LAN_IP=192\.168\.100\.21\n$/);
+});
+
+test('buildRecorderEnv honors an explicit LAN_IP override and rejects missing values', () => {
+  const vars = buildRenderVars({ LAN_IP: '10.20.30.40' }, mockInterfaces);
+  assert.equal(buildRecorderEnv(vars), 'DEV_LAN_IP=10.20.30.40\n');
+  assert.throws(() => buildRecorderEnv({ ...vars, LAN_IP: '' }), /Missing required render var: LAN_IP/);
 });
 
 test('renderTemplate substitutes new LAN placeholders and rejects missing vars', () => {

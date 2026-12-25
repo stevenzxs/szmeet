@@ -38,6 +38,19 @@ test('dev compose builds the recorder from upstream sources with the shared reco
   assert.match(compose, /--config", "\/app\/config\.yaml/);
 });
 
+test('dev compose injects recorder DEV_LAN_IP via the rendered env file and never via empty environment interpolation', async () => {
+  const compose = await read('deploy/dev/compose.yaml');
+  const block = compose.match(/^  recorder:\s*\n((?:[ \t]{4,}.*\n?)*)/m)?.[1] || '';
+
+  assert.ok(block, 'recorder service block must exist');
+  assert.match(block, /env_file:\s*\n(?:\s*#.*\n)*\s*-\s*\.rendered\/recorder\.env/);
+  // environment entries override env_file in Docker Compose, so an
+  // environment-provided DEV_LAN_IP (e.g. interpolated from an empty .env
+  // LAN_IP) must never reappear in the recorder service.
+  assert.doesNotMatch(block, /DEV_LAN_IP:\s*\$\{LAN_IP:-\}/);
+  assert.doesNotMatch(block, /environment:[\s\S]*?DEV_LAN_IP/);
+});
+
 test('dev recorder entrypoint rewrites the advertised LiveKit candidate inside the container only', async () => {
   const [entry, dockerfile] = await Promise.all([
     read('deploy/dev/recorder-entrypoint.sh'),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/chromedp/cdproto/target"
@@ -12,9 +13,25 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+// redactJoinURL returns a log-safe form of the recorder join URL. The full
+// URL (including the access_token JWT) is still used for chromedp.Navigate;
+// only the logged copy masks the token so container logs never leak it.
+func redactJoinURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	q := u.Query()
+	if q.Get("access_token") != "" {
+		q.Set("access_token", "REDACTED")
+		u.RawQuery = q.Encode()
+	}
+	return u.String()
+}
+
 // launch Chrome to access URL
 func (r *Recorder) launchChrome() {
-	log := r.Logger.WithField("joinUrl", r.joinUrl)
+	log := r.Logger.WithField("joinUrl", redactJoinURL(r.joinUrl))
 	log.Infof("Launching chrome")
 
 	// Default Chrome flags

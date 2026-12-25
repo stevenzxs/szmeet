@@ -218,6 +218,32 @@ test('validateDevConfig rejects loopback-only or unconfigured LAN HTTPS defaults
   assert.ok(badInvite.some((e) => e.includes('bbb_join_host')), badInvite.join('\n'));
 });
 
+test('validateDevConfig rejects recorder DEV_LAN_IP injected via environment instead of the rendered env file', async () => {
+  const valid = {
+    plugnmeet: await readFile(path.join(rootDir, 'deploy/dev/config/plugnmeet.yaml'), 'utf8'),
+    livekit: await readFile(path.join(rootDir, 'deploy/dev/config/livekit.yaml'), 'utf8'),
+    compose: await readFile(path.join(rootDir, 'deploy/dev/compose.yaml'), 'utf8'),
+    nats: await readFile(path.join(rootDir, 'deploy/dev/config/nats-server.conf'), 'utf8'),
+    envExample: await readFile(path.join(rootDir, 'deploy/dev/.env.example'), 'utf8'),
+  };
+
+  const viaEnvironment = validateDevConfig({
+    ...valid,
+    compose: valid.compose.replace(
+      /    env_file:\n(?:      #.*\n)*      - \.rendered\/recorder\.env\n/,
+      '    environment:\n      DEV_LAN_IP: ${LAN_IP:-}\n',
+    ),
+  });
+  assert.ok(viaEnvironment.some((e) => e.includes('recorder') && e.includes('env_file')), viaEnvironment.join('\n'));
+  assert.ok(viaEnvironment.some((e) => e.includes('DEV_LAN_IP') && e.includes('environment')), viaEnvironment.join('\n'));
+
+  const noEnvFile = validateDevConfig({
+    ...valid,
+    compose: valid.compose.replace(/    env_file:\n(?:      #.*\n)*      - \.rendered\/recorder\.env\n/, ''),
+  });
+  assert.ok(noEnvFile.some((e) => e.includes('recorder') && e.includes('env_file')), noEnvFile.join('\n'));
+});
+
 test('validateDevConfig rejects hardcoded secrets in plugnmeet.yaml', async () => {
   const valid = {
     plugnmeet: await readFile(path.join(rootDir, 'deploy/dev/config/plugnmeet.yaml'), 'utf8'),

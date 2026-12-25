@@ -129,6 +129,23 @@ export function validateDevConfig(files) {
   if (/^\s{2}(livekit-sip|livekit-ingress):/m.test(compose)) {
     errors.push('compose must not include sip/ingress services in the minimal MVP');
   }
+  // The recorder's DEV_LAN_IP must come from the rendered env file (resolved
+  // LAN_IP, identical to livekit rtc.node_ip). An environment-mapped
+  // DEV_LAN_IP interpolated from the raw .env would override env_file, and an
+  // empty LAN_IP there silently blanks the value inside the container.
+  const recorderService = composeServiceBlock(compose, 'recorder');
+  if (recorderService) {
+    const recorderCodeLines = recorderService
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('#'))
+      .join('\n');
+    if (!/^\s+env_file:\s*\n\s+-\s+\.rendered\/recorder\.env\s*$/m.test(recorderCodeLines)) {
+      errors.push('recorder must inject DEV_LAN_IP via env_file .rendered/recorder.env rendered from the resolved LAN_IP');
+    }
+    if (/^\s+environment:[\s\S]*?^\s+DEV_LAN_IP:/m.test(recorderCodeLines)) {
+      errors.push('recorder must not set DEV_LAN_IP under environment (raw .env interpolation overrides env_file and may be empty)');
+    }
+  }
   for (const [fileName, content] of [['livekit.yaml', livekit], ['.env.example', envExample]]) {
     for (const line of content.split(/\r?\n/)) {
       if (/secret|password|api_key/i.test(line) && !line.trim().startsWith('#')) {
