@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import AdminPagination, { getPaginationPages } from '../components/admin/AdminPagination';
+import AdminPagination, { clampPage, getPaginationPages } from '../components/admin/AdminPagination';
 
 const paginationSrc = readFileSync(
   new URL('../components/admin/AdminPagination.tsx', import.meta.url),
@@ -40,6 +40,26 @@ describe('getPaginationPages window contract', () => {
   it('keeps the 6th page inside the window for a 6-page total', () => {
     // 56 items / 10 per page = 6 pages; page 6 must exist in the window (regression: old code only rendered 1..5).
     expect(getPaginationPages(56, 6, 10)).toEqual([2, 3, 4, 5, 6]);
+  });
+});
+
+describe('clampPage contract', () => {
+  it('pulls an out-of-range page back to the last page with data', () => {
+    // 筛选后只剩 9 条（1 页）时，停留在第 3 页会得到空切片——必须夹回第 1 页。
+    expect(clampPage(3, 9, 10)).toBe(1);
+    expect(clampPage(2, 9, 10)).toBe(1);
+    expect(clampPage(1, 0, 10)).toBe(1);
+  });
+
+  it('keeps in-range pages untouched', () => {
+    expect(clampPage(1, 30, 10)).toBe(1);
+    expect(clampPage(3, 30, 10)).toBe(3);
+    expect(clampPage(12, 120, 10)).toBe(12);
+  });
+
+  it('clamps pages beyond the last page', () => {
+    expect(clampPage(99, 120, 10)).toBe(12);
+    expect(clampPage(7, 56, 10)).toBe(6);
   });
 });
 

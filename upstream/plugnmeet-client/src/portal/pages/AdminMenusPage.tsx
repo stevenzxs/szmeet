@@ -13,7 +13,7 @@ import {
 import AdminViewToggle from '../components/AdminViewToggle';
 import AdminDataCard from '../components/admin/AdminDataCard';
 import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
-import AdminPagination from '../components/admin/AdminPagination';
+import AdminPagination, { clampPage } from '../components/admin/AdminPagination';
 import TableIconButton from '../components/admin/TableIconButton';
 import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
 import { Badge } from '../../components/ui/badge';
@@ -91,8 +91,10 @@ const AdminMenusPage: React.FC = () => {
   }, [sorted, applied]);
 
   // 菜单为全量前端数据，按当前页切片渲染；每页 10 条，≤10 条时分页组件整体不渲染。
+  // 筛选缩容导致当前页越界时夹紧页码，避免空白表格死胡同。
   const pageSize = 10;
-  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const currentPage = clampPage(page, filtered.length, pageSize);
+  const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const openCreate = (parent?: AdminMenuDto) => {
     const maxSort = sorted.reduce((acc, it) => Math.max(acc, it.sort), 0);
@@ -192,7 +194,12 @@ const AdminMenusPage: React.FC = () => {
         }
         toolbar={<AdminViewToggle value={view} onChange={setView} label="菜单列表显示方式" />}
         footer={
-          <AdminPagination total={filtered.length} page={page} pageSize={10} onPageChange={setPage} />
+          <AdminPagination
+            total={filtered.length}
+            page={currentPage}
+            pageSize={10}
+            onPageChange={setPage}
+          />
         }
       >
         {view === 'table' ? (

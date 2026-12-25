@@ -28,6 +28,12 @@ export function getPaginationPages(
   return Array.from({ length: end - start + 1 }, (_, i) => start + i);
 }
 
+/** 把页码夹紧到 [1, 最后一页]；本地切片分页的页面在筛选缩容后用它避免空页死胡同。 */
+export function clampPage(page: number, total: number, pageSize = 10): number {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  return Math.min(Math.max(1, page), totalPages);
+}
+
 const AdminPagination: React.FC<AdminPaginationProps> = ({
   total,
   page,

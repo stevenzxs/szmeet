@@ -60,6 +60,7 @@ describe('AdminMenusPage / AdminPermissionsPage client paging (PM-frontend)', ()
     ] as const) {
       expect(src, name).toContain('filtered.slice(');
       expect(src, name).toContain('paged.map');
+      expect(src, name).toContain('clampPage(page, filtered.length, pageSize)');
       expect(src, name).toContain('onPageChange={setPage}');
       expect(src.match(/setPage\(1\)/g)?.length, name).toBeGreaterThanOrEqual(2);
     }
