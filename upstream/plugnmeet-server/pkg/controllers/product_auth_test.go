@@ -401,7 +401,11 @@ func TestProductMeetingBridgeHTTP(t *testing.T) {
 		t.Fatalf("join active room failed: %d %+v", resp.StatusCode, joinRes)
 	}
 	guestClaims, err := auth.VerifyPlugNmeetAccessToken(appCfg.Client.ApiKey, appCfg.Client.Secret, joinRes["token"].(string), 0)
-	if err != nil || guestClaims.RoomId != roomID || guestClaims.IsAdmin {
-		t.Fatalf("guest join token invalid: %+v %v", guestClaims, err)
+	// Since quick meetings are now tracked in pnm_scheduled_meetings, the
+	// creator re-joining through /meetings/join is recognized as the host via
+	// host_user_id and receives an admin token (previously the untracked
+	// quick room produced a non-admin token here).
+	if err != nil || guestClaims.RoomId != roomID || !guestClaims.IsAdmin {
+		t.Fatalf("owner re-join token invalid: %+v %v", guestClaims, err)
 	}
 }

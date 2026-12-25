@@ -32,7 +32,7 @@ func (ac *ProductAdminUserController) HandleListUsers(c fiber.Ctx) error {
 	if pageSize < 1 || pageSize > 100 {
 		pageSize = 20
 	}
-	users, total, err := ac.AdminModel.ListUsers(c.RequestCtx(), c.Query("keyword"), c.Query("status"), c.Query("role"), page, pageSize)
+	users, total, err := ac.AdminModel.ListUsers(c.RequestCtx(), c.Query("keyword"), c.Query("email"), c.Query("status"), c.Query("role"), page, pageSize)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to list users"})
 	}

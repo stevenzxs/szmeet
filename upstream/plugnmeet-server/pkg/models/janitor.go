@@ -162,6 +162,7 @@ func (m *JanitorModel) runJanitorTasks() {
 			// These tasks run on their own schedule.
 			// The individual locks inside each task ensure safety if the leader changes mid-operation.
 			m.checkRoomWithDuration()
+			m.checkExpiredScheduledMeetings()
 			m.pm.CloseExpiredPolls()
 
 			if now.After(nextUserCheck) {

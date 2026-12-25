@@ -76,7 +76,14 @@ func newProductAdminMeetingController(
 func (ac *ProductAdminMeetingController) HandleListScheduled(c fiber.Ctx) error {
 	setNoStoreHeaders(c)
 	admin := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
-	list, err := ac.schedule.ListScheduled(c.RequestCtx(), admin, true)
+	p := parseListPagination(c)
+	list, total, page, err := ac.schedule.ListScheduledPage(c.RequestCtx(), admin, true, models.ScheduledListOptions{
+		Keyword:  c.Query("keyword"),
+		Status:   c.Query("status"),
+		Page:     p.Page,
+		PageSize: p.PageSize,
+		Paged:    p.Paged,
+	})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to list meetings"})
 	}
@@ -91,7 +98,12 @@ func (ac *ProductAdminMeetingController) HandleListScheduled(c fiber.Ctx) error 
 			"status": dto.Status, "meeting_link": ac.joinBaseURL + "/portal.html#/join/" + dto.RoomID,
 		})
 	}
-	return c.JSON(fiber.Map{"status": true, "meetings": out})
+	resp := fiber.Map{"status": true, "meetings": out}
+	for k, v := range listMeta(p, total, len(out)) {
+		resp[k] = v
+	}
+	resp["page"] = page
+	return c.JSON(resp)
 }
 
 func (ac *ProductAdminMeetingController) HandleCancelScheduled(c fiber.Ctx) error {
@@ -131,7 +143,14 @@ func (ac *ProductAdminMeetingController) HandleCancelScheduled(c fiber.Ctx) erro
 func (ac *ProductAdminMeetingController) HandleHistory(c fiber.Ctx) error {
 	setNoStoreHeaders(c)
 	admin := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
-	list, err := ac.history.ListHistory(c.RequestCtx(), admin, true)
+	p := parseListPagination(c)
+	list, total, page, err := ac.history.ListHistoryPage(c.RequestCtx(), admin, true, models.HistoryListOptions{
+		Keyword:   c.Query("keyword"),
+		Recording: c.Query("recording"),
+		Page:      p.Page,
+		PageSize:  p.PageSize,
+		Paged:     p.Paged,
+	})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to list history"})
 	}
@@ -145,16 +164,31 @@ func (ac *ProductAdminMeetingController) HandleHistory(c fiber.Ctx) error {
 			"status":        item.Status,
 			"has_recording": item.HasRecording,
 			"has_summary":   item.HasSummary,
+			"is_owner":      item.HostUserID == admin.ID,
 		})
 	}
-	return c.JSON(fiber.Map{"status": true, "meetings": out})
+	resp := fiber.Map{"status": true, "meetings": out}
+	for k, v := range listMeta(p, total, len(out)) {
+		resp[k] = v
+	}
+	resp["page"] = page
+	return c.JSON(resp)
 }
 
-func (ac *ProductAdminMeetingController) HandleRecordingDownload(c fiber.Ctx) error {
-	admin := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
+// handleRecordingDownload is the shared implementation behind the admin and
+// user recording-download endpoints. When requireOwner is set, the caller
+// must be the meeting host (host_user_id == user.ID); admins who are not the
+// host still need the admin endpoint.
+func (ac *ProductAdminMeetingController) handleRecordingDownload(c fiber.Ctx, user *dbmodels.ProductUser, requireOwner bool) error {
 	roomID := strings.TrimSpace(c.Params("roomId"))
 	if roomID == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "room_id is required"})
+	}
+	if requireOwner {
+		mtg, err := ac.schedule.GetByRoomID(c.RequestCtx(), roomID)
+		if err != nil || mtg.HostUserID != user.ID {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": "not allowed to download this recording"})
+		}
 	}
 	var rec dbmodels.Recording
 	err := ac.db.WithContext(c.RequestCtx()).
@@ -169,14 +203,27 @@ func (ac *ProductAdminMeetingController) HandleRecordingDownload(c fiber.Ctx) er
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to issue download token"})
 	}
 	ac.logger.WithFields(logrus.Fields{
-		"audit_action": "admin_download_recording",
-		"actor_id":     admin.ID,
+		"audit_action": "download_recording",
+		"actor_id":     user.ID,
 		"room_id":      roomID,
 		"record_id":    rec.RecordID,
-	}).Info("admin meeting audit")
+	}).Info("meeting audit")
 	return c.JSON(fiber.Map{
 		"status":       true,
 		"download_url": "/download/recording/" + tok,
 		"file_name":    filepath.Base(rec.FilePath),
 	})
+}
+
+func (ac *ProductAdminMeetingController) HandleRecordingDownload(c fiber.Ctx) error {
+	admin := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
+	return ac.handleRecordingDownload(c, admin, false)
+}
+
+// HandleOwnerRecordingDownload serves GET /api/v1/meetings/:roomId/recording-download
+// for regular product users. Only the meeting host may download; the route
+// itself lives in the protected (RequireProductAuth) group, never RequireAdmin.
+func (ac *ProductAdminMeetingController) HandleOwnerRecordingDownload(c fiber.Ctx) error {
+	user := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
+	return ac.handleRecordingDownload(c, user, true)
 }

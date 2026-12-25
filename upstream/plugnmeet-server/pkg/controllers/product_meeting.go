@@ -93,6 +93,11 @@ func (mc *ProductMeetingController) HandleQuickMeeting(c fiber.Ctx) error {
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to create meeting room"})
 	}
+	if mc.schedule != nil {
+		// Persist the quick meeting so it appears in history. A failure here
+		// must not break the join flow; RecordQuickMeeting logs the failure.
+		_ = mc.schedule.RecordQuickMeeting(c.RequestCtx(), user, roomID, title, nickname)
+	}
 	return mc.issueJoinToken(c, user, roomID, nickname, true)
 }
 
@@ -193,7 +198,14 @@ func (mc *ProductMeetingController) HandleHistory(c fiber.Ctx) error {
 	if mc.history == nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "history unavailable"})
 	}
-	list, err := mc.history.ListHistory(c.RequestCtx(), user, user.Role == dbmodels.RoleAdmin && c.Query("scope") == "all")
+	p := parseListPagination(c)
+	list, total, page, err := mc.history.ListHistoryPage(c.RequestCtx(), user, user.Role == dbmodels.RoleAdmin && c.Query("scope") == "all", models.HistoryListOptions{
+		Keyword:   c.Query("keyword"),
+		Recording: c.Query("recording"),
+		Page:      p.Page,
+		PageSize:  p.PageSize,
+		Paged:     p.Paged,
+	})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to list history"})
 	}
@@ -207,9 +219,15 @@ func (mc *ProductMeetingController) HandleHistory(c fiber.Ctx) error {
 			"status":        item.Status,
 			"has_recording": item.HasRecording,
 			"has_summary":   item.HasSummary,
+			"is_owner":      item.HostUserID == user.ID,
 		})
 	}
-	return c.JSON(fiber.Map{"status": true, "meetings": out})
+	resp := fiber.Map{"status": true, "meetings": out}
+	for k, v := range listMeta(p, total, len(out)) {
+		resp[k] = v
+	}
+	resp["page"] = page
+	return c.JSON(resp)
 }
 
 func truncateRunes(s string, max int) string {

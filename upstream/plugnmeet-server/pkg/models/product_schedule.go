@@ -137,15 +137,115 @@ func (m *ProductScheduleModel) Schedule(ctx context.Context, host *dbmodels.Prod
 	return nil, "", fmt.Errorf("could not allocate unique meeting number")
 }
 
-func (m *ProductScheduleModel) ListScheduled(ctx context.Context, user *dbmodels.ProductUser, includeAll bool) ([]dbmodels.ScheduledMeeting, error) {
+// ScheduledListOptions carries pagination and filter parameters for scheduled
+// meeting listings. Paged=false keeps the legacy behavior of returning the
+// full filtered result set.
+type ScheduledListOptions struct {
+	Keyword  string
+	Status   string // "", "all", "upcoming" → active set; "ended" → historical set
+	Page     int
+	PageSize int
+	Paged    bool
+}
+
+func normalizeScheduledPage(opts ScheduledListOptions) (page, pageSize int) {
+	page = opts.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize = opts.PageSize
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 10
+	}
+	return page, pageSize
+}
+
+// ListScheduledPage returns the requested slice, the filtered total, and the
+// effective page after out-of-range clamping.
+func (m *ProductScheduleModel) ListScheduledPage(ctx context.Context, user *dbmodels.ProductUser, includeAll bool, opts ScheduledListOptions) ([]dbmodels.ScheduledMeeting, int64, int, error) {
 	q := m.db.WithContext(ctx).Model(&dbmodels.ScheduledMeeting{}).
-		Where("status IN ?", []string{dbmodels.MeetingStatusScheduled, dbmodels.MeetingStatusActive})
+		Where("status IN ?", scheduledStatusSet(opts.Status)).
+		Where("(kind = ? OR kind IS NULL)", dbmodels.MeetingKindScheduled)
 	if !includeAll {
 		q = q.Where("host_user_id = ?", user.ID)
 	}
+	if kw := strings.TrimSpace(opts.Keyword); kw != "" {
+		like := "%" + kw + "%"
+		q = q.Where("(title LIKE ? OR room_id LIKE ?)", like, like)
+	}
+
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, 0, err
+	}
+
+	page, pageSize := normalizeScheduledPage(opts)
+	if opts.Paged && total > 0 {
+		maxPage := int((total + int64(pageSize) - 1) / int64(pageSize))
+		if page > maxPage {
+			page = maxPage
+		}
+	}
+
+	q = q.Order("start_time ASC, id ASC")
+	if opts.Paged {
+		q = q.Limit(pageSize).Offset((page - 1) * pageSize)
+	}
+
 	var out []dbmodels.ScheduledMeeting
-	err := q.Order("start_time ASC").Find(&out).Error
+	if err := q.Find(&out).Error; err != nil {
+		return nil, 0, 0, err
+	}
+	return out, total, page, nil
+}
+
+// scheduledStatusSet maps the public status filter to the SQL status set.
+func scheduledStatusSet(status string) []string {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "ended":
+		return []string{dbmodels.MeetingStatusEnded, dbmodels.MeetingStatusCancelled}
+	default:
+		// "", "all", "upcoming" and unknown values keep the legacy default set.
+		return []string{dbmodels.MeetingStatusScheduled, dbmodels.MeetingStatusActive}
+	}
+}
+
+func (m *ProductScheduleModel) ListScheduled(ctx context.Context, user *dbmodels.ProductUser, includeAll bool) ([]dbmodels.ScheduledMeeting, error) {
+	out, _, _, err := m.ListScheduledPage(ctx, user, includeAll, ScheduledListOptions{})
 	return out, err
+}
+
+// RecordQuickMeeting persists a quick meeting row so it appears in meeting
+// history. Failure is logged by the caller path and must not break the join
+// token flow, so callers may ignore the returned error.
+func (m *ProductScheduleModel) RecordQuickMeeting(ctx context.Context, host *dbmodels.ProductUser, roomID, title, nickname string) error {
+	mtg := &dbmodels.ScheduledMeeting{
+		RoomID:          roomID,
+		Title:           title,
+		HostUserID:      host.ID,
+		HostUsername:    host.Username,
+		Nickname:        nickname,
+		StartTime:       time.Now().UTC(),
+		DurationMinutes: 60,
+		PasswordHash:    "",
+		Status:          dbmodels.MeetingStatusActive,
+		Kind:            dbmodels.MeetingKindQuick,
+	}
+	if err := m.db.WithContext(ctx).Create(mtg).Error; err != nil {
+		m.logger.WithError(err).WithFields(logrus.Fields{
+			"audit_action": "quick_meeting_record_failed",
+			"actor_id":     host.ID,
+			"room_id":      roomID,
+		}).Error("failed to record quick meeting")
+		return err
+	}
+	m.logger.WithFields(logrus.Fields{
+		"audit_action": "quick_meeting",
+		"actor_id":     host.ID,
+		"room_id":      roomID,
+		"meeting_id":   mtg.ID,
+	}).Info("meeting audit")
+	return nil
 }
 
 func (m *ProductScheduleModel) GetByID(ctx context.Context, id uint64) (*dbmodels.ScheduledMeeting, error) {
