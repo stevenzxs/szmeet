@@ -13,7 +13,7 @@ import {
 import AdminViewToggle from '../components/AdminViewToggle';
 import AdminDataCard from '../components/admin/AdminDataCard';
 import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
-import AdminPagination from '../components/admin/AdminPagination';
+import AdminPagination, { clampPage } from '../components/admin/AdminPagination';
 import TableIconButton from '../components/admin/TableIconButton';
 import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
 import { Badge } from '../../components/ui/badge';
@@ -77,6 +77,7 @@ const AdminMenusPage: React.FC = () => {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const { view, setView } = useAdminViewPreference('menus');
+  const [page, setPage] = useState(1);
 
   const sorted = useMemo(() => sortMenus(menus), [menus]);
 
@@ -88,6 +89,12 @@ const AdminMenusPage: React.FC = () => {
         (applied.status === 'all' || it.status === applied.status),
     );
   }, [sorted, applied]);
+
+  // 菜单为全量前端数据，按当前页切片渲染；每页 10 条，≤10 条时分页组件整体不渲染。
+  // 筛选缩容导致当前页越界时夹紧页码，避免空白表格死胡同。
+  const pageSize = 10;
+  const currentPage = clampPage(page, filtered.length, pageSize);
+  const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const openCreate = (parent?: AdminMenuDto) => {
     const maxSort = sorted.reduce((acc, it) => Math.max(acc, it.sort), 0);
@@ -142,10 +149,14 @@ const AdminMenusPage: React.FC = () => {
     <div className="flex flex-col gap-[18px]">
       <AdminFilterBar
         searchLabel="搜索菜单"
-        onSearch={() => setApplied({ keyword, status })}
+        onSearch={() => {
+          setPage(1);
+          setApplied({ keyword, status });
+        }}
         onReset={() => {
           setKeyword('');
           setStatus('all');
+          setPage(1);
           setApplied({ keyword: '', status: 'all' });
         }}
       >
@@ -182,7 +193,14 @@ const AdminMenusPage: React.FC = () => {
           </Button>
         }
         toolbar={<AdminViewToggle value={view} onChange={setView} label="菜单列表显示方式" />}
-        footer={<AdminPagination total={filtered.length} page={1} pageSize={10} />}
+        footer={
+          <AdminPagination
+            total={filtered.length}
+            page={currentPage}
+            pageSize={10}
+            onPageChange={setPage}
+          />
+        }
       >
         {view === 'table' ? (
           <Table>
@@ -217,7 +235,7 @@ const AdminMenusPage: React.FC = () => {
                   </TableCell>
                 </TableRow>
               ) : (
-                filtered.map((it) => (
+                paged.map((it) => (
                   <TableRow key={it.id}>
                     <TableCell className="font-medium">
                       {it.parent_id ? <span className="mr-1.5 text-suite-muted">└</span> : null}
@@ -253,7 +271,7 @@ const AdminMenusPage: React.FC = () => {
           </Table>
         ) : (
           <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((it) => (
+            {paged.map((it) => (
               <article
                 key={it.id}
                 className="flex flex-col gap-2.5 rounded-[10px] border border-suite-border p-4 dark:border-suite-border-dark"

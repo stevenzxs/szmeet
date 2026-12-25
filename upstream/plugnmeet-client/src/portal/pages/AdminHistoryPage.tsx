@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Download, FileExport, FileText } from '@ricons/tabler';
 import { apiRequest } from '../api';
 import AdminViewToggle from '../components/AdminViewToggle';
@@ -66,6 +66,8 @@ function formatRoomId(roomId: string): string {
 
 const AdminHistoryPage: React.FC = () => {
   const [items, setItems] = useState<AdminHistoryItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState('');
   const [recording, setRecording] = useState('all');
   const [applied, setApplied] = useState({ keyword: '', recording: 'all' });
@@ -77,17 +79,23 @@ const AdminHistoryPage: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiRequest<{ meetings: AdminHistoryItem[] }>(
-        '/api/v1/admin/meetings/history',
+      // 筛选与分页都在后端 SQL 层生效：keyword/recording 计入 total，当前页只返回 ≤10 条。
+      const params = new URLSearchParams({ page: String(page), page_size: '10' });
+      if (applied.keyword.trim()) params.set('keyword', applied.keyword.trim());
+      if (applied.recording !== 'all') params.set('recording', applied.recording);
+      const res = await apiRequest<{ meetings?: AdminHistoryItem[]; total?: number }>(
+        `/api/v1/admin/meetings/history?${params.toString()}`,
         { auth: true },
       );
-      setItems(res.meetings || []);
+      const list = res.meetings || [];
+      setItems(list);
+      setTotal(res.total ?? list.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载会议历史失败');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, applied]);
 
   useEffect(() => {
     void load();
@@ -106,17 +114,8 @@ const AdminHistoryPage: React.FC = () => {
     }
   };
 
-  const filtered = useMemo(() => {
-    const kw = applied.keyword.trim().toLowerCase();
-    return items.filter((it) => {
-      const matchKw = !kw || it.title.toLowerCase().includes(kw) || it.room_id.includes(kw);
-      const matchRec =
-        applied.recording === 'all' ||
-        (applied.recording === 'recorded' && canDownloadRecording(it)) ||
-        (applied.recording === 'none' && !canDownloadRecording(it));
-      return matchKw && matchRec;
-    });
-  }, [items, applied]);
+  // 后端已按 keyword/recording 过滤并分页，前端直接渲染当前页数据。
+  const filtered = items;
 
   const exportRecords = () => {
     const header = ['会议主题', '开始时间', '结束时间', '会议号', '录制状态'];
@@ -168,10 +167,14 @@ const AdminHistoryPage: React.FC = () => {
     <div className="flex flex-col gap-[18px]">
       <AdminFilterBar
         searchLabel="搜索会议历史"
-        onSearch={() => setApplied({ keyword, recording })}
+        onSearch={() => {
+          setPage(1);
+          setApplied({ keyword, recording });
+        }}
         onReset={() => {
           setKeyword('');
           setRecording('all');
+          setPage(1);
           setApplied({ keyword: '', recording: 'all' });
         }}
       >
@@ -208,7 +211,7 @@ const AdminHistoryPage: React.FC = () => {
           </Button>
         }
         toolbar={<AdminViewToggle value={view} onChange={setView} label="会议历史显示方式" />}
-        footer={<AdminPagination total={filtered.length} page={1} pageSize={10} />}
+        footer={<AdminPagination total={total} page={page} pageSize={10} onPageChange={setPage} />}
       >
         {view === 'table' ? (
           <Table>

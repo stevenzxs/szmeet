@@ -10,7 +10,7 @@ import {
 import AdminViewToggle from '../components/AdminViewToggle';
 import AdminDataCard from '../components/admin/AdminDataCard';
 import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
-import AdminPagination from '../components/admin/AdminPagination';
+import AdminPagination, { clampPage } from '../components/admin/AdminPagination';
 import TableIconButton from '../components/admin/TableIconButton';
 import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
 import { Badge } from '../../components/ui/badge';
@@ -53,6 +53,7 @@ const AdminPermissionsPage: React.FC = () => {
   const [editing, setEditing] = useState<PermissionItem | null>(null);
   const [error, setError] = useState('');
   const { view, setView } = useAdminViewPreference('permissions');
+  const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
     const kw = applied.keyword.trim().toLowerCase();
@@ -63,6 +64,12 @@ const AdminPermissionsPage: React.FC = () => {
     );
   }, [items, applied]);
 
+  // 权限为全量本地数据，按当前页切片渲染；每页 10 条，≤10 条时分页组件整体不渲染。
+  // 筛选缩容导致当前页越界时夹紧页码，避免空白表格死胡同。
+  const pageSize = 10;
+  const currentPage = clampPage(page, filtered.length, pageSize);
+  const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   const persist = (next: PermissionItem[]) => {
     setItems(next);
     savePermissions(next, window.localStorage);
@@ -72,10 +79,14 @@ const AdminPermissionsPage: React.FC = () => {
     <div className="flex flex-col gap-[18px]">
       <AdminFilterBar
         searchLabel="搜索权限"
-        onSearch={() => setApplied({ keyword, type })}
+        onSearch={() => {
+          setPage(1);
+          setApplied({ keyword, type });
+        }}
         onReset={() => {
           setKeyword('');
           setType('all');
+          setPage(1);
           setApplied({ keyword: '', type: 'all' });
         }}
       >
@@ -126,7 +137,14 @@ const AdminPermissionsPage: React.FC = () => {
           </Button>
         }
         toolbar={<AdminViewToggle value={view} onChange={setView} label="权限列表显示方式" />}
-        footer={<AdminPagination total={filtered.length} page={1} pageSize={10} />}
+        footer={
+          <AdminPagination
+            total={filtered.length}
+            page={currentPage}
+            pageSize={10}
+            onPageChange={setPage}
+          />
+        }
       >
         {view === 'table' ? (
           <Table>
@@ -152,7 +170,7 @@ const AdminPermissionsPage: React.FC = () => {
                   </TableCell>
                 </TableRow>
               ) : (
-                filtered.map((it) => (
+                paged.map((it) => (
                   <TableRow key={it.id}>
                     <TableCell className="font-medium">{it.name}</TableCell>
                     <TableCell className="font-mono">{it.code}</TableCell>
@@ -173,7 +191,7 @@ const AdminPermissionsPage: React.FC = () => {
           </Table>
         ) : (
           <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((it) => (
+            {paged.map((it) => (
               <article
                 key={it.id}
                 className="flex flex-col gap-2.5 rounded-[10px] border border-suite-border p-4 dark:border-suite-border-dark"
