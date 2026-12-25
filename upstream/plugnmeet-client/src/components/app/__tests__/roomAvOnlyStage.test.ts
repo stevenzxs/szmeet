@@ -20,6 +20,32 @@ const mockState: any = {
   session: { currentRoom: { metadata: { roomFeatures: {} } } },
 };
 
+/*
+ * The vitest environment for this package is `node` (no DOM), so parse the
+ * root opening tag of the server-rendered markup into an element-like view
+ * to assert tagName / id / getAttribute semantics directly.
+ */
+const getRootElement = (html: string) => {
+  const match = html.match(/^<([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[a-zA-Z0-9-]+(?:="[^"]*")?)*)\s*>/);
+  if (!match) {
+    throw new Error(`no root element found in markup: ${html}`);
+  }
+  const [, tag, attrText = ''] = match;
+  const attrs = new Map<string, string>();
+  const attrPattern = /([a-zA-Z0-9-]+)(?:="([^"]*)")?/g;
+  let attrMatch: RegExpExecArray | null;
+  while ((attrMatch = attrPattern.exec(attrText)) !== null) {
+    attrs.set(attrMatch[1], attrMatch[2] ?? '');
+  }
+  return {
+    tagName: tag.toUpperCase(),
+    get id() {
+      return attrs.get('id') ?? '';
+    },
+    getAttribute: (name: string) => (attrs.has(name) ? (attrs.get(name) as string) : null),
+  };
+};
+
 vi.mock('../../../store', () => ({
   store: { getState: () => mockState },
   useAppDispatch: () => vi.fn(),
@@ -67,6 +93,15 @@ describe('isRoomAvOnlyMode (UI-20261225-03)', () => {
 });
 
 describe('RoomAvOnlyStage (UI-20261225-03)', () => {
+  it('renders the root element as #main-area for the recorder chromedp selector', () => {
+    const html = renderToStaticMarkup(React.createElement(RoomAvOnlyStage));
+    const el = getRootElement(html);
+
+    expect(el.tagName).toBe('DIV');
+    expect(el.id).toBe('main-area');
+    expect(el.getAttribute('data-room-av-only')).toBe('true');
+  });
+
   it('renders a root [data-room-av-only] node with video grid and audio mounted', () => {
     const html = renderToStaticMarkup(React.createElement(RoomAvOnlyStage));
 
