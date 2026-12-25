@@ -180,17 +180,36 @@ func (m *RecordingModel) addTokenAndRecorder(ctx context.Context, req *plugnmeet
 	}
 
 	rq.RecorderId = recorderId
-	rq.AccessToken = token
+	rq.AccessToken = buildRecorderAccessToken(token, req)
 
-	// if we have custom design, then we'll set custom design with token
-	// don't need to change anything in the recorder.
 	if req.CustomDesign != nil && *req.CustomDesign != "" {
 		log.Info("appending custom design to access token")
-		rq.AccessToken += "&custom_design=" + url.QueryEscape(*req.CustomDesign)
+	}
+	if req.GetRecordingVariant() == plugnmeet.CloudRecordingVariants_MEDIA_ONLY_CLOUD_RECORDING {
+		log.Info("appending room_av_only=1 for media-only cloud recording")
 	}
 
 	log.WithField("recorderId", recorderId).Info("successfully added token and selected recorder")
 	return nil
+}
+
+// buildRecorderAccessToken combines the recorder bot join token with the
+// optional URL query parameters understood by the client. The recorder opens
+// host + "/?access_token=" + <result>, so every extra parameter must be joined
+// with "&" and will be split back into separate query values by URL parsing.
+func buildRecorderAccessToken(token string, req *plugnmeet.RecordingReq) string {
+	accessToken := token
+	// if we have custom design, then we'll set custom design with token
+	// don't need to change anything in the recorder.
+	if req.CustomDesign != nil && *req.CustomDesign != "" {
+		accessToken += "&custom_design=" + url.QueryEscape(*req.CustomDesign)
+	}
+	// media-only cloud recording asks the client to render the room
+	// audio/video streams layout instead of the full meeting UI.
+	if req.GetRecordingVariant() == plugnmeet.CloudRecordingVariants_MEDIA_ONLY_CLOUD_RECORDING {
+		accessToken += "&room_av_only=1"
+	}
+	return accessToken
 }
 
 // calculateRecorderScore calculates a load score for a recorder. A lower score is better.

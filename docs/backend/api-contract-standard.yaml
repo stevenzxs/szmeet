@@ -215,6 +215,13 @@ apis:
     required_role: "admin"
     module: "meetings"
 
+  - id: "ROOM_RECORDING_TASKS"
+    name: "开始/停止云录制"
+    method: "POST"
+    path: "/api/recording"
+    auth_required: true
+    module: "recording"
+
 contracts:
   AUTH_LOGIN:
     request:
@@ -1260,3 +1267,49 @@ contracts:
             Authorization: "Bearer ${USER_TOKEN}"
         expected:
           status: 403
+
+  ROOM_RECORDING_TASKS:
+    request:
+      content_type: "application/protobuf（plugnmeet.RecordingReq）"
+      headers:
+        - name: "token"
+          value: "${ROOM_ADMIN_TOKEN}"
+          required: true
+      body_fields:
+        task: "RecordingTasks 枚举：START_RECORDING / STOP_RECORDING"
+        sid: "房间 sid（必须与 token 中的 roomSid 一致）"
+        recording_variant: "可选，CloudRecordingVariants 枚举：FULL_SCREEN_CLOUD_RECORDING(0，默认) / MEDIA_ONLY_CLOUD_RECORDING(1)"
+    success_response:
+      status: 200
+      body_contains:
+        - '"status":true'
+    error_responses:
+      - status: 200
+        body_contains: "notifications.no-recorder-available"
+        condition: "无在线录制服务（本地 dev 环境由 deploy/dev compose 的 recorder 容器提供）"
+      - status: 200
+        body_contains: "notifications.recording-already-running"
+        condition: "房间已在录制中"
+    notes: >-
+      自托管部署直接透传 recording_variant，不做 SaaS 侧限制改写。当 variant 为
+      MEDIA_ONLY_CLOUD_RECORDING 时，服务端在录制机器人加入 URL 的 access_token
+      末尾追加 room_av_only=1（前端据此渲染 data-room-av-only 纯视音容器、隐藏底部
+      工具栏与聊天框）；FULL_SCREEN（默认/未传）不追加该参数。录制文件由 recorder
+      写入共享卷（dev 为 recording-files 命名卷），经 /auth/recording/download 下载。
+    test_cases:
+      - id: "TC-RC-001"
+        name: "房间视音流云录制（MEDIA_ONLY）开始并停止成功"
+        priority: "P0"
+        request:
+          method: "POST"
+          path: "/api/recording"
+          headers:
+            token: "${ROOM_ADMIN_TOKEN}"
+          protobuf_fields:
+            task: "START_RECORDING"
+            sid: "${ROOM_SID}"
+            recording_variant: 1
+        expected:
+          status: 200
+          body_contains:
+            - '"status":true'

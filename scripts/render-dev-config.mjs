@@ -87,7 +87,7 @@ if (isMain) {
 
   const outDir = path.join(devDir, '.rendered');
   await mkdir(outDir, { recursive: true });
-  for (const name of ['plugnmeet.yaml', 'livekit.yaml', 'nats-server.conf']) {
+  for (const name of ['plugnmeet.yaml', 'livekit.yaml', 'nats-server.conf', 'recorder.yaml']) {
     const tpl = await readFile(path.join(devDir, 'config', name), 'utf8');
     await writeFile(path.join(outDir, name), renderTemplate(tpl, vars));
   }
@@ -99,6 +99,6 @@ if (isMain) {
   await writeFile(path.join(clientConfigDir, 'config.js'), buildClientConfigJs(sampleJs, vars.DEV_PUBLIC_DOMAIN));
 
   console.log(
-    `Rendered deploy/dev/.rendered/{plugnmeet.yaml,livekit.yaml,nats-server.conf} and client config.js (domain=${vars.DEV_PUBLIC_DOMAIN}, LAN_IP=${vars.LAN_IP})`,
+    `Rendered deploy/dev/.rendered/{plugnmeet.yaml,livekit.yaml,nats-server.conf,recorder.yaml} and client config.js (domain=${vars.DEV_PUBLIC_DOMAIN}, LAN_IP=${vars.LAN_IP})`,
   );
 }

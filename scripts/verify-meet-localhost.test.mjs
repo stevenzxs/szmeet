@@ -26,6 +26,29 @@ test('Caddy serves the root and Portal assets from the mounted client build', as
   assert.match(compose, /\.\.\/\.\.\/upstream\/plugnmeet-client\/dist:\/srv\/client:ro/);
 });
 
+test('dev compose builds the recorder from upstream sources with the shared recording volume', async () => {
+  const compose = await read('deploy/dev/compose.yaml');
+
+  assert.match(compose, /^ {2}recorder:/m);
+  assert.match(compose, /context:\s*\.\.\/\.\.\s*\n\s*dockerfile:\s*deploy\/dev\/recorder\.Dockerfile/);
+  assert.match(compose, /\.rendered\/recorder\.yaml:\/app\/config\.yaml:ro/);
+  assert.match(compose, /recording-files:\/app\/recording_files/);
+  assert.match(compose, /shm_size:\s*2gb/);
+  assert.match(compose, /NET_ADMIN/);
+  assert.match(compose, /--config", "\/app\/config\.yaml/);
+});
+
+test('dev recorder entrypoint rewrites the advertised LiveKit candidate inside the container only', async () => {
+  const [entry, dockerfile] = await Promise.all([
+    read('deploy/dev/recorder-entrypoint.sh'),
+    read('deploy/dev/recorder.Dockerfile'),
+  ]);
+
+  assert.match(entry, /iptables -t nat -A OUTPUT -p tcp -d "\$\{DEV_LAN_IP\}" --dport 7881 -j DNAT --to-destination "\$\{LIVEKIT_IP\}:7881"/);
+  assert.match(entry, /exec \/entrypoint\.sh "\$@"/);
+  assert.match(dockerfile, /apt-get install -y --no-install-recommends iptables/);
+  assert.match(dockerfile, /ENTRYPOINT \["\/usr\/local\/bin\/dev-recorder-entrypoint\.sh"\]/);
+});
 test('production deployment files do not reference the local Caddy setup', async () => {
   const files = [
     'deploy/production/compose.yaml',

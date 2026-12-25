@@ -45,7 +45,7 @@ npm run dev:hosts
 npm run dev:up
 ```
 
-`npm run dev:up` 会先执行 `render-dev-config.mjs`（自动写入 `.rendered/*.yaml` 与 `dist/assets/config.js` 的 `serverUrl`），再只强制重建 `plugnmeet-api / caddy / livekit` 三个应用容器（`db / redis / nats` 保持运行不重启；`plugnmeet-api` 重建同时刷新后端进程内的静态 HTML 缓存与 Go 二进制）。
+`npm run dev:up` 会先执行 `render-dev-config.mjs`（自动写入 `.rendered/*.yaml`（含 `recorder.yaml`）与 `dist/assets/config.js` 的 `serverUrl`），再构建 `recorder` 镜像（从 `upstream/plugnmeet-recorder` 源码编译），最后只强制重建 `plugnmeet-api / caddy / livekit / recorder` 四个应用容器（`db / redis / nats` 保持运行不重启；`plugnmeet-api` 重建同时刷新后端进程内的静态 HTML 缓存与 Go 二进制）。`recorder` 即云录制机器人：在测试会议里点「开始云录制」即由它完成录制，文件写入与 `plugnmeet-api` 共享的 `recording-files` 卷。
 
 - 停止服务：`npm run dev:down`
 - 配置校验：`node scripts/verify-dev-config.mjs`
