@@ -1,0 +1,163 @@
+{
+  "generatedAt": "2026-12-25T01:43:41.125Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 3,
+  "passed": 0,
+  "failed": 3,
+  "results": [
+    {
+      "id": "TC-MR-001",
+      "name": "顶栏 REC 录制按钮 Tooltip 向下弹出、完整可见于视口内且不被遮挡",
+      "pass": false,
+      "detail": "提示框超出视口被顶边/边界遮挡（tipRect={\"top\":-36,\"bottom\":-4.5,\"left\":1177,\"width\":150,\"height\":31.5}，视口高=900）；提示未在按钮下方弹出（提示 top=-36，按钮 bottom=47.5，提示向上弹出）",
+      "evidence": {
+        "info": {
+          "hasTip": true,
+          "visibility": "visible",
+          "display": "block",
+          "tipText": "开始录制",
+          "tipRect": {
+            "top": -36,
+            "bottom": -4.5,
+            "left": 1177,
+            "width": 150,
+            "height": 31.5
+          },
+          "btnRect": {
+            "top": 15.5,
+            "bottom": 47.5
+          },
+          "inViewport": false,
+          "belowButton": false,
+          "centerHitIsTip": true,
+          "vw": 1440,
+          "vh": 900
+        },
+        "hiddenAfterLeave": true
+      }
+    },
+    {
+      "id": "TC-MR-002",
+      "name": "聊天输入框 placeholder/输入文字首次显示与重开时垂直居中不偏移",
+      "pass": false,
+      "detail": "首次打开-立即未垂直居中（中心偏移 wrap=-6.5px, 按钮=-6.5px，行高=16px）；首次打开-150ms未垂直居中（中心偏移 wrap=-6.5px, 按钮=-6.5px，行高=16px）；首次打开-550ms未垂直居中（中心偏移 wrap=-6.5px, 按钮=-6.5px，行高=16px）；重新打开-立即未垂直居中（中心偏移 wrap=-6.5px, 按钮=-6.5px，行高=16px）",
+      "evidence": {
+        "samples": [
+          {
+            "label": "首次打开-立即",
+            "taValueLen": 0,
+            "lineHeightPx": 16,
+            "fontSizePx": 12,
+            "textLineHeight": 15,
+            "offsetVsWrap": -6.5,
+            "offsetVsButton": -6.5,
+            "passOffset": false
+          },
+          {
+            "label": "首次打开-150ms",
+            "taValueLen": 0,
+            "lineHeightPx": 16,
+            "fontSizePx": 12,
+            "textLineHeight": 15,
+            "offsetVsWrap": -6.5,
+            "offsetVsButton": -6.5,
+            "passOffset": false
+          },
+          {
+            "label": "首次打开-550ms",
+            "taValueLen": 0,
+            "lineHeightPx": 16,
+            "fontSizePx": 12,
+            "textLineHeight": 15,
+            "offsetVsWrap": -6.5,
+            "offsetVsButton": -6.5,
+            "passOffset": false
+          },
+          {
+            "label": "重新打开-立即",
+            "taValueLen": 0,
+            "lineHeightPx": 16,
+            "fontSizePx": 12,
+            "textLineHeight": 15,
+            "offsetVsWrap": -6.5,
+            "offsetVsButton": -6.5,
+            "passOffset": false
+          },
+          {
+            "label": "输入单行文字",
+            "taValueLen": 6,
+            "lineHeightPx": 16,
+            "fontSizePx": 12,
+            "textLineHeight": 15,
+            "offsetVsWrap": -0.5,
+            "offsetVsButton": -0.5,
+            "passOffset": true
+          }
+        ],
+        "multiLine": {
+          "lineHeightPx": 16,
+          "fontSizePx": 12
+        }
+      }
+    },
+    {
+      "id": "TC-MR-003",
+      "name": "底部工具栏显示「白板」「投票」（无「电子屏」「轮询」）且按钮交互正常",
+      "pass": false,
+      "detail": "工具栏 whiteboard 按钮显示文本为「电子屏」，期望「白板」；工具栏 polls 按钮显示文本为「轮询」，期望「投票」；底部工具栏仍残留「电子屏」字样；底部工具栏仍残留「轮询」字样",
+      "evidence": {
+        "toolbarBefore": [
+          {
+            "key": "mic",
+            "text": "开启音频"
+          },
+          {
+            "key": "webcam",
+            "text": "开启视频"
+          },
+          {
+            "key": "screenshare",
+            "text": "共享屏幕"
+          },
+          {
+            "key": "invite",
+            "text": "邀请"
+          },
+          {
+            "key": "participants",
+            "text": "成员(1)"
+          },
+          {
+            "key": "chat",
+            "text": "聊天"
+          },
+          {
+            "key": "layout",
+            "text": "布局"
+          },
+          {
+            "key": "whiteboard",
+            "text": "电子屏"
+          },
+          {
+            "key": "polls",
+            "text": "轮询"
+          },
+          {
+            "key": "minutes",
+            "text": "会议纪要"
+          },
+          {
+            "key": "leave",
+            "text": "结束会议"
+          },
+          {
+            "key": "more",
+            "text": "更多选择"
+          }
+        ],
+        "pollActiveAfterClick": "true"
+      }
+    }
+  ]
+}

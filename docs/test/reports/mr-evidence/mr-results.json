@@ -1,0 +1,163 @@
+{
+  "generatedAt": "2026-12-25T02:51:17.616Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 3,
+  "passed": 3,
+  "failed": 0,
+  "results": [
+    {
+      "id": "TC-MR-001",
+      "name": "顶栏 REC 录制按钮 Tooltip 向下弹出、完整可见于视口内且不被遮挡",
+      "pass": true,
+      "detail": "REC 提示在按钮下方弹出且完整可见：tipRect={\"top\":55.5,\"bottom\":87,\"left\":1177,\"width\":150,\"height\":31.5}（按钮 bottom=47.5），文字=\"开始录制\"，移开鼠标即隐藏",
+      "evidence": {
+        "info": {
+          "hasTip": true,
+          "visibility": "visible",
+          "display": "block",
+          "tipText": "开始录制",
+          "tipRect": {
+            "top": 55.5,
+            "bottom": 87,
+            "left": 1177,
+            "width": 150,
+            "height": 31.5
+          },
+          "btnRect": {
+            "top": 15.5,
+            "bottom": 47.5
+          },
+          "inViewport": true,
+          "belowButton": true,
+          "centerHitIsTip": true,
+          "vw": 1440,
+          "vh": 900
+        },
+        "hiddenAfterLeave": true
+      }
+    },
+    {
+      "id": "TC-MR-002",
+      "name": "聊天输入框 placeholder/输入文字首次显示与重开时垂直居中不偏移",
+      "pass": true,
+      "detail": "首次打开、重开、输入单行文字的文本行盒中心与输入外框/按钮中心垂直偏差均 ≤2px，且两行输入行距保持正常阅读行距",
+      "evidence": {
+        "samples": [
+          {
+            "label": "首次打开-立即",
+            "taValueLen": 0,
+            "lineHeightPx": 20,
+            "fontSizePx": 12,
+            "textLineHeight": 15,
+            "offsetVsWrap": -0.5,
+            "offsetVsButton": -0.5,
+            "passOffset": true
+          },
+          {
+            "label": "首次打开-150ms",
+            "taValueLen": 0,
+            "lineHeightPx": 20,
+            "fontSizePx": 12,
+            "textLineHeight": 15,
+            "offsetVsWrap": -0.5,
+            "offsetVsButton": -0.5,
+            "passOffset": true
+          },
+          {
+            "label": "首次打开-550ms",
+            "taValueLen": 0,
+            "lineHeightPx": 20,
+            "fontSizePx": 12,
+            "textLineHeight": 15,
+            "offsetVsWrap": -0.5,
+            "offsetVsButton": -0.5,
+            "passOffset": true
+          },
+          {
+            "label": "重新打开-立即",
+            "taValueLen": 0,
+            "lineHeightPx": 20,
+            "fontSizePx": 12,
+            "textLineHeight": 15,
+            "offsetVsWrap": -0.5,
+            "offsetVsButton": -0.5,
+            "passOffset": true
+          },
+          {
+            "label": "输入单行文字",
+            "taValueLen": 6,
+            "lineHeightPx": 20,
+            "fontSizePx": 12,
+            "textLineHeight": 15,
+            "offsetVsWrap": -0.5,
+            "offsetVsButton": -0.5,
+            "passOffset": true
+          }
+        ],
+        "multiLine": {
+          "lineHeightPx": 20,
+          "fontSizePx": 12
+        }
+      }
+    },
+    {
+      "id": "TC-MR-003",
+      "name": "底部工具栏显示「白板」「投票」（无「电子屏」「轮询」）且按钮交互正常",
+      "pass": true,
+      "detail": "底部工具栏 whiteboard 显示「白板」、polls 显示「投票」，无「电子屏」「轮询」残留，点击投票按钮可正常打开面板",
+      "evidence": {
+        "toolbarBefore": [
+          {
+            "key": "mic",
+            "text": "开启音频"
+          },
+          {
+            "key": "webcam",
+            "text": "开启视频"
+          },
+          {
+            "key": "screenshare",
+            "text": "共享屏幕"
+          },
+          {
+            "key": "invite",
+            "text": "邀请"
+          },
+          {
+            "key": "participants",
+            "text": "成员(1)"
+          },
+          {
+            "key": "chat",
+            "text": "聊天"
+          },
+          {
+            "key": "layout",
+            "text": "布局"
+          },
+          {
+            "key": "whiteboard",
+            "text": "白板"
+          },
+          {
+            "key": "polls",
+            "text": "投票"
+          },
+          {
+            "key": "minutes",
+            "text": "会议纪要"
+          },
+          {
+            "key": "leave",
+            "text": "结束会议"
+          },
+          {
+            "key": "more",
+            "text": "更多选择"
+          }
+        ],
+        "pollActiveAfterClick": "true"
+      }
+    }
+  ]
+}

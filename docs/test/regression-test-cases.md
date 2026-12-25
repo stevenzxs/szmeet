@@ -1161,5 +1161,88 @@
 
 ---
 
-<!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI/RTT/PB/AM/MT -->
+## 十一、会议室顶栏提示与聊天输入及工具栏文案黑盒回归模块 (MR，用户明确反馈问题自动收录)
+
+> **职责与来源说明**：
+> - 本模块（`TC-MR-*`）由 2026-12-25 用户明确反馈的 3 组会议室内测试问题自动收录而来（① 顶栏 REC 按钮 tooltip 向上被遮住；② 聊天输入框「输入消息，@ 可提及成员」首次显示偏上没有居中；③ 底部工具栏「电子屏」改「白板」、「轮询」改「投票」）。
+> - 执行方式（在仓库根目录）：全量 `node docs/test/verify-meeting-room-ui.mjs`；单条 `node docs/test/verify-meeting-room-ui.mjs --case TC-MR-00X`；证据默认输出到已 gitignore 的 `artifacts/test-reports/mr-latest/`（截图 + `mr-results.json`；可用 `--out-dir` 指定）。纯 REST 自动回归器跳过本模块（`config.yaml` 中 `mr.enabled: false`）。
+> - 安全与边界：只针对本地地址（默认 `https://lan-meet.whclaw.top`，可用 `PNM_WEB_URL` 覆盖本地入口）；原生 Chromium 不跳 TLS 校验；测试房间由脚本用本地签名 API 自建（`mr-` 前缀）并在每条用例 `finally` 签名调用 `/auth/room/endRoom` 结束，不接收/不使用任何外部提供的 access_token；不点击开始录制、不发送聊天消息、不调用百炼 ASR；日志/JSON 严格脱敏不含 token/密钥。
+
+---
+
+### TC-MR-001: 顶栏 REC 录制按钮 Tooltip 向下弹出、完整可见于视口内且不被遮挡
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 健康运行最新前后端；脚本通过本地签名 API 自建 `mr-` 前缀测试房间并以「仅收听」方式进入（1440×900 桌面视口、原生 Chromium 不跳 TLS 校验），不点击开始录制 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-room-ui.mjs --case TC-MR-001
+- 核对页面位置: 顶部 Header 内的 REC 按钮（`#main-header button.recorder-icon`，`aria-label` 为「开始录制」/「停止录制」）hover 后出现的 `.tooltip` 提示框几何矩形、可见性、视口范围与命中检测
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MR-001"
+- hover REC 按钮后提示框可见（非 hidden/display:none）且提示文本非空（录制相关文案）
+- 提示框**完整位于视口内**（`top >= 0`、`bottom <= innerHeight`、`left >= 0`、`right <= innerWidth`），不再向上飞出视口顶边被遮住
+- 提示框在按钮**下方**弹出（`tipRect.top >= btnRect.bottom - 2`），不覆盖 REC 按钮自身
+- 提示框中心点 `elementFromPoint` 命中提示自身（不被其他元素遮挡）；鼠标移开后提示恢复隐藏
+- 测试结束通过签名接口结束测试房，不产生录制文件、不调用百炼 ASR
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；修复前 3/3 红色复现证据见 mr-evidence-red）
+
+---
+
+### TC-MR-002: 聊天输入框 placeholder/输入文字首次显示与重开时垂直居中不偏移
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地测试房间已入房；点击底部工具栏「聊天」按钮打开聊天面板，定位 `#message-textarea` 输入框 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-room-ui.mjs --case TC-MR-002
+- 核对页面位置: `#/home` 无关，位置为会议室内聊天面板输入行 `#message-textarea` 及其外层输入容器；用同字体同宽度镜像节点 + Range 测量实际首行文本行盒中心相对输入外框中心和发送按钮中心的垂直偏移
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MR-002"
+- 首次打开聊天面板（立即、+150ms、+550ms 三个时点）placeholder「输入消息，@ 可提及成员」文本行盒中心与输入外框中心、发送按钮中心的垂直偏差绝对值均 **≤ 2px**（不贴顶、不偏上）
+- 关闭聊天面板再重新打开时立即测量偏差仍 ≤ 2px
+- 输入一行非空文字后，文本行盒中心偏移同样 ≤ 2px（不仅 placeholder，真实输入文字也居中）
+- 输入两行文字时保持正常可读行距（`line-height` 在 `1.2×font-size` 到 `1.9×font-size` 之间，防止用 28px 等大行距强行拉居中导致多行行距过宽）
+- 注：当前版本代码未实现输入 `@` 弹出成员列表（只有 placeholder 文案），本条只验收文字垂直居中排版，不将「@ 弹层不存在」判为失败；若 owner 后续要 `@` 提及功能另立新需求
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；修复前 3/3 红色复现证据见 mr-evidence-red）
+
+---
+
+### TC-MR-003: 底部工具栏显示「白板」「投票」（无「电子屏」「轮询」）且按钮交互正常
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地测试房间已入房；底部工具栏（`#main-footer`）可见 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-room-ui.mjs --case TC-MR-003
+- 核对页面位置: 底部工具栏中 `data-toolbar-key="whiteboard"` 与 `data-toolbar-key="polls"` 两个工具项可见文本，以及整个 `#main-footer` 可见文本与点击交互
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MR-003"
+- `data-toolbar-key="whiteboard"` 工具项可见文本精确为 **`白板`**
+- `data-toolbar-key="polls"` 工具项可见文本精确为 **`投票`**
+- 整个底部工具栏可见文本中不再包含「电子屏」或「轮询」字样
+- 内部功能标识（`data-toolbar-key`）不变，点击投票工具项能正常打开投票面板（状态切换正常、页面不崩溃不跳离），用例结束结束测试房清理
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；修复前 3/3 红色复现证据见 mr-evidence-red）
+
+---
+
+<!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI/RTT/PB/AM/MT/MR -->
 
