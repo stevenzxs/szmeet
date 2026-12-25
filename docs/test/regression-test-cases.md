@@ -1035,5 +1035,131 @@
 
 ---
 
-<!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI/RTT/PB/AM -->
+## 十、会议预定与消息提示刷新黑盒回归模块 (MT，用户明确反馈问题自动收录)
+
+> **职责与来源说明**：
+> - 本模块（`TC-MT-*`）由 2026-12-24 用户明确反馈的 3 组测试问题自动收录而来（① `#/manager` 会议预定「进入会议」期望新开窗口；② 复制链接等提示在页面中插入内联提示导致抖动，期望统一用 Message 浮层展示；③ `#/manager` 取消预定后 `#/home` 预定列表不刷新，并在「预定会议」左侧增加刷新图标按钮一键同时刷新预定与历史列表）。
+> - 执行方式（在仓库根目录）：全量 `node docs/test/verify-meeting-toast-refresh-ui.mjs`；单条 `node docs/test/verify-meeting-toast-refresh-ui.mjs --case TC-MT-00X`；证据默认输出到已 gitignore 的 `artifacts/test-reports/mt-latest/`（截图 + `mt-results.json`；可用 `--out-dir` 指定）。纯 REST 自动回归器跳过本模块（`config.yaml` 中 `mt.enabled: false`）。
+> - 前置条件与边界：本地 `deploy/dev` 健康且默认 HTTPS `https://lan-meet.whclaw.top` 生效，电脑已配 hosts/代理绕过；原生 Chromium 不跳 TLS 校验、授予本地 origin 剪贴板权限；脚本通过官方 `registerViaUi` 注册临时 admin 并仅在本地 dev DB 提权；测试预定会议全部在全局 `finally` 结束房间、取消并安全清理测试预定行与临时账号；不调用百炼 ASR、不改 SMTP 设置、不改产品源码；日志/JSON 不输出密码、token、密钥。
+> - 范围说明：`SmtpSettingsCard` 的发送测试邮件结果行采用固定 `min-h` + `invisible` 占位、本身不引起页面抖动，本次不作为抖动缺陷强改；本次 Message 浮层重点覆盖在文档流中条件挂载 `<p role="status">` 导致页面抖动的组件（`AdminScheduledPage`、`AdminHistoryPage`、`HomePage`）的操作反馈提示。
+
+---
+
+### TC-MT-001: 会议预定页点击「进入会议」（主按钮与更多操作菜单）新开窗口进入会议，原管理页不跳转
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 运行最新前后端；临时 admin 登录 `#/manager` 会议预定页；为两种入口分别通过官方 `POST /api/v1/meetings/schedule` 创建独立测试预定（`mt_open_*`）并在 finally 结束房间、取消预定与安全清理 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-toast-refresh-ui.mjs --case TC-MT-001
+- 核对页面位置: `#/manager`（会议预定）测试会议卡片内操作区「进入会议」按钮与「<title> 更多操作」下拉菜单中的「进入会议」菜单项，监听浏览器上下文 `page` 事件与原页面 URL/DOM
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MT-001"
+- 点击任一入口「进入会议」都会**新开浏览器窗口/标签页**（触发 context `page` 事件）进入会议室端页面（URL 属于同源会议端且不在 `#/manager`）
+- 原管理页 URL 仍保持在 `#/manager` 且**不包含** `access_token` 参数，左侧导航 `[data-admin-shell]` 外壳与会议预定列表保持在原页面不跳转
+- 测试结束后打开的新标签页关闭，测试房间通过签名接口结束、测试预定记录与临时账号清理（不遗留 `is_running=1` 测试房间）
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；2026-12-24 修复前 5/5 红色复现证据见 mt-evidence-red）
+
+---
+
+### TC-MT-002: 复制链接/邀请提示统一用 Message 浮层展示且原页面零抖动（会议预定页与首页）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地临时 admin 浏览器上下文已授予本地 origin 剪贴板权限（确保复制 API 不抛权限错、真实触发提示）；分别准备测试预定会议 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-toast-refresh-ui.mjs --case TC-MT-002
+- 核对页面位置: `#/manager` 会议预定卡片「复制链接」按钮、`#/home` 预定会议卡片「复制 <title> 邀请链接」按钮；以按钮上方列表外层卡片/列表容器（打唯一锚点标记）在点击前、提示显示中、提示消失后的文档绝对 top 坐标变化为抖动判据
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MT-002"
+- 两处复制操作后均出现含「已复制」文案的提示，且该提示位于 **`position: fixed` 定位的浮层容器**内（≥90% 采样帧为 fixed，不再是插入文档流的内联 `<p role="status">`），并带有 `role="status"`/`role="alert"`/`aria-live` 可访问播报语义
+- 从点击后到提示自动消失的全过程（连续采样约 4.3 秒，覆盖提示出现与消失两个时点）原页面列表锚点文档位置最大偏移 **≤ 1px**（不出现「出现推下去、消失弹回来」的页面抖动）
+- 提示在 **4 秒内自动消失**（采样末尾 450ms 窗口内不再有可见提示残留）
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；2026-12-24 修复前 5/5 红色复现证据见 mt-evidence-red）
+
+---
+
+### TC-MT-003: 其他页面提示同样使用 Message 浮层且不抖动（会议历史导出提示与首页预定成功提示）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P1 |
+| 前置条件 | 本地临时 admin 登录；预先准备一条已取消测试会议使会议历史列表非空；导出测试用临时拦截 `<a download>.click` 避免产生真实下载文件，其余逻辑照常执行 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-toast-refresh-ui.mjs --case TC-MT-003
+- 核对页面位置: `#/manager` 会议历史页「导出记录」按钮触发的提示（含「已导出」）、`#/home` 通过 UI 预定对话框填主题点「预定」（只保存不入会）触发的「预定成功」提示；同样测量列表锚点 top 位移与浮层定位
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MT-003"
+- 会议历史「导出记录」提示包含「已导出」，位于 `position: fixed` 浮层内并带状态播报语义，列表容器位置全过程偏移 ≤ 1px，4 秒内自动消失
+- 首页 UI 预定成功后对话框正常关闭，出现含「预定成功」的 `position: fixed` 浮层提示，列表容器位置全过程偏移 ≤ 1px，4 秒内自动消失
+- 测试创建的预定记录由全局 finally 安全清理，不在数据库遗留垃圾数据
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；2026-12-24 修复前 5/5 红色复现证据见 mt-evidence-red）
+
+---
+
+### TC-MT-004: 首页「预定会议」左侧新增刷新图标按钮，一次点击同时刷新预定会议与会议历史列表
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地临时 admin 登录 `#/home`，初始加载完成后再通过后台 API 在页面外取消其中一个测试预定（使服务端预定减少、历史增加一条 `cancelled` 记录） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-toast-refresh-ui.mjs --case TC-MT-004
+- 核对页面位置: `#/home`「我的会议列表」tab 栏（`role="tablist" aria-label="我的会议列表"`）区域、`预定会议` tab 左侧的刷新图标按钮；点击一次后两个列表接口请求计数与两个列表 DOM 内容
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MT-004"
+- 「预定会议」tab 左侧同一行存在可见的**刷新图标按钮**（带 SVG 图标，`aria-label` 或 `title` 含「刷新」，按钮整体在「预定会议」tab 左侧且垂直中心偏差 < 35px）
+- 停留在「预定会议」tab 点击该按钮**一次**后，页面同时重新发起了 `GET /api/v1/meetings/scheduled` 和 `GET /api/v1/meetings/history` 请求（两个计数均 ≥ 1，一次点击同时刷新两个数据源）
+- 点击后首页「预定会议」列表中刚被取消的会议立即消失；随后切到「会议历史」tab（不再点刷新、不重载页面）能立即看到该已取消会议及其状态标签（已取消/已结束）
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；2026-12-24 修复前 5/5 红色复现证据见 mt-evidence-red）
+
+---
+
+### TC-MT-005: 双标签页闭环：后台取消预定后回到首页点刷新即移除并进入历史，后端列表联动与防缓存契约
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 同一浏览器上下文打开两个标签页：A 停在 `https://lan-meet.whclaw.top/#/home`，B 打开 `https://lan-meet.whclaw.top/#/manager` 会议预定；创建测试会议使两边初始都能看到 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-toast-refresh-ui.mjs --case TC-MT-005
+- 核对页面位置: 标签页 B 会议预定列表对测试会议点 UI「取消」→「确认删除」；标签页 A 点左侧刷新按钮；后端用户端与管理端 scheduled/history 四个列表接口响应内容与 `Cache-Control` 响应头
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MT-005"
+- 标签页 B 点击「取消」并确认删除后，管理端会议预定列表中该会议消失
+- 切回标签页 A，点击「预定会议」左侧刷新图标按钮后，标签页 A 预定会议列表中该已取消会议消失，且切到「会议历史」能看到该会议
+- 后端取消后 `GET /api/v1/meetings/scheduled`（当前用户）立即不含该会议，`GET /api/v1/meetings/history` 立即包含该会议且 `status === "cancelled"`
+- 防缓存契约：四个列表接口（`/api/v1/meetings/scheduled`、`/api/v1/meetings/history`、`/api/v1/admin/meetings/scheduled`、`/api/v1/admin/meetings/history`）响应头 `Cache-Control` 包含 `no-store` 或 `no-cache`，防止浏览器/中间缓存让刷新拿到旧列表
+
+**状态**: ✅ 通过（2026-12-25 修复合入并完成本地 deploy/dev 部署后回归实测通过；2026-12-24 修复前 5/5 红色复现证据见 mt-evidence-red）
+
+---
+
+<!-- 扩展用例时复制上述格式，模块代码: AUTH/SETTINGS/NOTES/MEETING/ADMIN/API/UI/RTT/PB/AM/MT -->
 

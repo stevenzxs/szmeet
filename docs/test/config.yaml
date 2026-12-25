@@ -71,6 +71,10 @@ test:
       enabled: false
       description: "管理后台用户/菜单/搜索加载态/主题同步黑盒（用户反馈自动收录；由 test bot 通过 docs/test/verify-admin-management-ui.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
+    mt:
+      enabled: false
+      description: "会议预定新开窗口/Message 浮层提示/预定与历史刷新（用户反馈自动收录；由 test bot 通过 docs/test/verify-meeting-toast-refresh-ui.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
 
 notification:
   enabled: false

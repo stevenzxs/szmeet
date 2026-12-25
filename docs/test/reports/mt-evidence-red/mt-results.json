@@ -1,0 +1,305 @@
+{
+  "generatedAt": "2026-12-24T10:08:11.015Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 5,
+  "passed": 0,
+  "failed": 5,
+  "results": [
+    {
+      "id": "TC-MT-001",
+      "name": "会议预定页点击「进入会议」（主按钮与更多操作菜单）新开窗口进入会议，原管理页不跳转",
+      "pass": false,
+      "detail": "「进入会议」（列表操作区主按钮）未新开窗口/标签页，未触发 context 的 page 事件；原管理页未保留在会议预定页：点击后原页面 url=https://lan-meet.whclaw.top/，仍在后台外壳=false，菜单可见=false；「进入会议」（更多操作下拉菜单）未新开窗口/标签页，未触发 context 的 page 事件；原管理页未保留在会议预定页：点击后原页面 url=https://lan-meet.whclaw.top/，仍在后台外壳=false，菜单可见=false",
+      "evidence": {
+        "modes": [
+          {
+            "mode": "列表操作区主按钮",
+            "newPageOpened": false,
+            "origPageKeptOnManager": false,
+            "origStillAdminShell": false,
+            "newUrlSummary": "未打开新窗口"
+          },
+          {
+            "mode": "更多操作下拉菜单",
+            "newPageOpened": false,
+            "origPageKeptOnManager": false,
+            "origStillAdminShell": false,
+            "newUrlSummary": "未打开新窗口"
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-MT-002",
+      "name": "复制链接/邀请提示统一用 Message 浮层展示且原页面零抖动（会议预定页与首页）",
+      "pass": false,
+      "detail": "会议预定复制链接：提示未使用 fixed 定位浮层（fixed 容器比例=0，疑似仍在文档流内联插入导致抖动，锚点偏移范围=[182, 216]）；会议预定复制链接：提示出现/消失引起原页面布局抖动：锚点文档位置最大偏移=34px（要求 ≤1px，基线=182，实测范围=[182, 216]）；首页复制邀请：提示未使用 fixed 定位浮层（fixed 容器比例=0，疑似仍在文档流内联插入导致抖动，锚点偏移范围=[157.5, 189.5]）；首页复制邀请：提示出现/消失引起原页面布局抖动：锚点文档位置最大偏移=32px（要求 ≤1px，基线=157.5，实测范围=[157.5, 189.5]）",
+      "evidence": {
+        "probes": [
+          {
+            "scene": "会议预定-复制链接",
+            "totalSamples": 72,
+            "foundFrames": 41,
+            "fixedRatio": 0,
+            "statusRatio": 1,
+            "maxShiftPx": 34,
+            "baseTop": 182,
+            "minDocTop": 182,
+            "maxDocTop": 216,
+            "visibleAtEnd": false,
+            "sampleTag": "",
+            "brief": [
+              {
+                "dt": 0,
+                "found": false,
+                "fixed": false,
+                "statusLive": false,
+                "tag": "",
+                "docTop": 182,
+                "h": 786
+              },
+              {
+                "dt": 1211,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 216,
+                "h": 786
+              },
+              {
+                "dt": 2452,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 216,
+                "h": 786
+              },
+              {
+                "dt": 3661,
+                "found": false,
+                "fixed": false,
+                "statusLive": false,
+                "tag": "",
+                "docTop": 182,
+                "h": 786
+              }
+            ],
+            "fails": [
+              "提示未使用 fixed 定位浮层（fixed 容器比例=0，疑似仍在文档流内联插入导致抖动，锚点偏移范围=[182, 216]）",
+              "提示出现/消失引起原页面布局抖动：锚点文档位置最大偏移=34px（要求 ≤1px，基线=182，实测范围=[182, 216]）"
+            ]
+          },
+          {
+            "scene": "首页-复制邀请链接",
+            "totalSamples": 71,
+            "foundFrames": 40,
+            "fixedRatio": 0,
+            "statusRatio": 1,
+            "maxShiftPx": 32,
+            "baseTop": 157.5,
+            "minDocTop": 157.5,
+            "maxDocTop": 189.5,
+            "visibleAtEnd": false,
+            "sampleTag": "",
+            "brief": [
+              {
+                "dt": 0,
+                "found": false,
+                "fixed": false,
+                "statusLive": false,
+                "tag": "",
+                "docTop": 157.5,
+                "h": 308
+              },
+              {
+                "dt": 1229,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 189.5,
+                "h": 308
+              },
+              {
+                "dt": 2469,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 189.5,
+                "h": 308
+              },
+              {
+                "dt": 3698,
+                "found": false,
+                "fixed": false,
+                "statusLive": false,
+                "tag": "",
+                "docTop": 157.5,
+                "h": 308
+              }
+            ],
+            "fails": [
+              "提示未使用 fixed 定位浮层（fixed 容器比例=0，疑似仍在文档流内联插入导致抖动，锚点偏移范围=[157.5, 189.5]）",
+              "提示出现/消失引起原页面布局抖动：锚点文档位置最大偏移=32px（要求 ≤1px，基线=157.5，实测范围=[157.5, 189.5]）"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-MT-003",
+      "name": "其他页面提示同样使用 Message 浮层且不抖动（会议历史导出提示与首页预定成功提示）",
+      "pass": false,
+      "detail": "会议历史导出提示：提示未使用 fixed 定位浮层（fixed 容器比例=0，疑似仍在文档流内联插入导致抖动，锚点偏移范围=[182, 216]）；会议历史导出提示：提示出现/消失引起原页面布局抖动：锚点文档位置最大偏移=34px（要求 ≤1px，基线=182，实测范围=[182, 216]）；首页预定成功提示：提示未使用 fixed 定位浮层（fixed 容器比例=0，疑似仍在文档流内联插入导致抖动，锚点偏移范围=[189.5, 189.5]）；首页预定成功提示：提示出现/消失引起原页面布局抖动：锚点文档位置最大偏移=32px（要求 ≤1px，基线=157.5，实测范围=[189.5, 189.5]）；首页预定成功提示：提示在 4 秒内未自动消失（末尾仍可见）",
+      "evidence": {
+        "probes": [
+          {
+            "scene": "会议历史-导出记录提示",
+            "totalSamples": 71,
+            "foundFrames": 41,
+            "fixedRatio": 0,
+            "statusRatio": 1,
+            "maxShiftPx": 34,
+            "baseTop": 182,
+            "minDocTop": 182,
+            "maxDocTop": 216,
+            "visibleAtEnd": false,
+            "sampleTag": "",
+            "brief": [
+              {
+                "dt": 0,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 216,
+                "h": 589
+              },
+              {
+                "dt": 1240,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 216,
+                "h": 589
+              },
+              {
+                "dt": 2486,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 216,
+                "h": 589
+              },
+              {
+                "dt": 3732,
+                "found": false,
+                "fixed": false,
+                "statusLive": false,
+                "tag": "",
+                "docTop": 182,
+                "h": 589
+              }
+            ],
+            "fails": [
+              "提示未使用 fixed 定位浮层（fixed 容器比例=0，疑似仍在文档流内联插入导致抖动，锚点偏移范围=[182, 216]）",
+              "提示出现/消失引起原页面布局抖动：锚点文档位置最大偏移=34px（要求 ≤1px，基线=182，实测范围=[182, 216]）"
+            ]
+          },
+          {
+            "scene": "首页-预定成功提示",
+            "totalSamples": 71,
+            "foundFrames": 71,
+            "fixedRatio": 0,
+            "statusRatio": 1,
+            "maxShiftPx": 32,
+            "baseTop": 157.5,
+            "minDocTop": 189.5,
+            "maxDocTop": 189.5,
+            "visibleAtEnd": true,
+            "sampleTag": "",
+            "brief": [
+              {
+                "dt": 0,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 189.5,
+                "h": 416
+              },
+              {
+                "dt": 1232,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 189.5,
+                "h": 416
+              },
+              {
+                "dt": 2476,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 189.5,
+                "h": 416
+              },
+              {
+                "dt": 3720,
+                "found": true,
+                "fixed": false,
+                "statusLive": true,
+                "tag": "",
+                "docTop": 189.5,
+                "h": 416
+              }
+            ],
+            "fails": [
+              "提示未使用 fixed 定位浮层（fixed 容器比例=0，疑似仍在文档流内联插入导致抖动，锚点偏移范围=[189.5, 189.5]）",
+              "提示出现/消失引起原页面布局抖动：锚点文档位置最大偏移=32px（要求 ≤1px，基线=157.5，实测范围=[189.5, 189.5]）",
+              "提示在 4 秒内未自动消失（末尾仍可见）"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-MT-004",
+      "name": "首页「预定会议」左侧新增刷新图标按钮，一次点击同时刷新预定会议与会议历史列表",
+      "pass": false,
+      "detail": "「预定会议」左侧未找到刷新图标按钮（要求 aria-label/title 含「刷新」、带图标且在预定会议 tab 左侧同一行；实测匹配=[]）；点击刷新后未重新请求预定会议接口 GET /api/v1/meetings/scheduled（次数=0）；点击刷新后未同时重新请求会议历史接口 GET /api/v1/meetings/history（次数=0，要求一次点击同时刷新两个列表）；点击刷新后首页「预定会议」列表仍显示已取消的会议「mt_tocancel_my1edm58」（匹配卡片数=1）；切到「会议历史」tab 未立即看到已取消的测试会议「mt_tocancel_my1edm58」（历史列表未同步刷新）",
+      "evidence": {
+        "reqCount": {
+          "scheduled": 0,
+          "history": 0
+        },
+        "refreshInfo": null,
+        "s2CardsAfter": 1
+      }
+    },
+    {
+      "id": "TC-MT-005",
+      "name": "双标签页闭环：后台取消预定后回到首页点刷新即移除并进入历史，后端列表联动与防缓存契约",
+      "pass": false,
+      "detail": "列表接口 userScheduled 缺少防缓存响应头 Cache-Control: no-store/no-cache（实际=\"\"）；列表接口 userHistory 缺少防缓存响应头 Cache-Control: no-store/no-cache（实际=\"\"）；列表接口 adminScheduled 缺少防缓存响应头 Cache-Control: no-store/no-cache（实际=\"\"）；列表接口 adminHistory 缺少防缓存响应头 Cache-Control: no-store/no-cache（实际=\"\"）；取消预定回到 #/home 后，左侧「预定会议」旁仍无刷新图标按钮；在 #/home 点击刷新后，预定会议列表仍显示刚在 #/manager 取消的会议「mt_sync_my1edm58」（刷新按钮未真正拉新列表）；在 #/home 刷新并切到「会议历史」后，未看到刚取消的会议「mt_sync_my1edm58」",
+      "evidence": {
+        "staleBeforeAction": true,
+        "staleAfterRefresh": true,
+        "ccMap": {
+          "userScheduled": "",
+          "userHistory": "",
+          "adminScheduled": "",
+          "adminHistory": ""
+        }
+      }
+    }
+  ],
+  "certErrors": []
+}
