@@ -23,8 +23,8 @@ const PollsComponent = () => {
       >
         <CloseIconSVG />
       </button>
-      <div className="inner-wrapper relative z-20 w-full">
-        <div className="top flex items-center h-10 3xl:h-14 px-3 3xl:px-5 border-b border-Gray-200 dark:border-Gray-800">
+      <div className="inner-wrapper relative z-20 flex h-full w-full flex-col">
+        <div className="top flex items-center h-10 3xl:h-14 px-3 3xl:px-5 border-b border-Gray-200 dark:border-Gray-800 shrink-0">
           <p className="text-sm 3xl:text-base text-Gray-950 dark:text-white font-medium leading-tight">
             {t('polls.title')}
           </p>

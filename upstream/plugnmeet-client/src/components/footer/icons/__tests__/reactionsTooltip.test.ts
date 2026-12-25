@@ -151,7 +151,7 @@ describe('ReactionsIcon tooltip visibility per surface', () => {
     expect(headerSource).toContain('<ReactionsIcon surface="header" />');
     for (const control of [
       '<DarkThemeSwitcher />',
-      '<RecordingIcon tooltipPlacement="bottom" />',
+      '<RecordingIcon hideTooltip />',
       '<UserNotifications />',
     ]) {
       expect(headerSource).toContain(control);

@@ -11,7 +11,13 @@ import useLocalRecording from './recording/useLocalRecording';
 import useCloudRecording from './recording/useCloudRecording';
 import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
 
-const RecordingIcon = ({ tooltipPlacement = 'top' }: { tooltipPlacement?: 'top' | 'bottom' }) => {
+const RecordingIcon = ({
+  tooltipPlacement = 'top',
+  hideTooltip = false,
+}: {
+  tooltipPlacement?: 'top' | 'bottom';
+  hideTooltip?: boolean;
+}) => {
   const dispatch = useAppDispatch();
   const {
     hasError: localRecordingError,
@@ -243,7 +249,7 @@ const RecordingIcon = ({ tooltipPlacement = 'top' }: { tooltipPlacement?: 'top' 
   const innerDivClasses = clsx(
     'footer-icon-bg h-full w-full flex items-center justify-center rounded-[12px] 3xl:rounded-[15px] border border-Gray-300 dark:border-Gray-700 shadow transition-all duration-300 hover:bg-gray-100 dark:hover:bg-Gray-700 text-Gray-950 dark:text-white',
     {
-      'has-tooltip': showTooltip,
+      'has-tooltip': showTooltip && !hideTooltip,
       'bg-gray-100 dark:bg-Gray-700': isRecording,
       'bg-white dark:bg-Gray-800': !isRecording,
     },
@@ -267,7 +273,7 @@ const RecordingIcon = ({ tooltipPlacement = 'top' }: { tooltipPlacement?: 'top' 
         aria-label={tooltipText.toString()}
       >
         <div className={innerDivClasses}>
-          <span className={tooltipClassName}>{tooltipText}</span>
+          {!hideTooltip && <span className={tooltipClassName}>{tooltipText}</span>}
           <i className="pnm-rec text-[11px] lg:text-[12px] font-['Nunito Sans'] font-bold" />
         </div>
       </button>
