@@ -97,7 +97,7 @@ function getStaticFilesToCopy(): ViteStaticCopyOptions {
           'assets/audio',
           'assets/backgrounds',
           'assets/imgs',
-          'assets/locales',
+          'assets/locales/**/*.json',
           'assets/lti',
           'assets/config_sample.js',
           !isProduction ? 'assets/config.js' : '',
