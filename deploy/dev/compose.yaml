@@ -133,9 +133,13 @@ services:
     cap_add:
       - NET_ADMIN
       - NET_RAW
-    environment:
-      # LAN_IP comes from deploy/dev/.env (same value LiveKit advertises as rtc.node_ip)
-      DEV_LAN_IP: ${LAN_IP:-}
+    env_file:
+      # Rendered by scripts/render-dev-config.mjs from the resolved LAN_IP (the
+      # same value livekit.yaml advertises as rtc.node_ip). This must stay an
+      # env_file: an environment-mapped DEV_LAN_IP interpolated from the raw
+      # .env would override env_file, and an empty LAN_IP there once blanked
+      # the value inside the recorder container.
+      - .rendered/recorder.env
     volumes:
       - .rendered/recorder.yaml:/app/config.yaml:ro
       # Same named volume the plugnmeet-api container mounts at
