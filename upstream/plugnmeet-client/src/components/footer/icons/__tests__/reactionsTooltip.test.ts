@@ -149,7 +149,11 @@ describe('ReactionsIcon tooltip visibility per surface', () => {
       'utf8',
     );
     expect(headerSource).toContain('<ReactionsIcon surface="header" />');
-    for (const control of ['<DarkThemeSwitcher />', '<RecordingIcon />', '<UserNotifications />']) {
+    for (const control of [
+      '<DarkThemeSwitcher />',
+      '<RecordingIcon tooltipPlacement="bottom" />',
+      '<UserNotifications />',
+    ]) {
       expect(headerSource).toContain(control);
     }
   });

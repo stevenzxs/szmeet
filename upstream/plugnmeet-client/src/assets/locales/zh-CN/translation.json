@@ -17,8 +17,8 @@
       "participants": "成员({{total}})",
       "chat": "聊天",
       "layout": "布局",
-      "whiteboard": "电子屏",
-      "polls": "轮询",
+      "whiteboard": "白板",
+      "polls": "投票",
       "minutes": "会议纪要",
       "leave": "离开会议",
       "endMeeting": "结束会议"

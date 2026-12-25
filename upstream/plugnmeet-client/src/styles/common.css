@@ -103,6 +103,26 @@ body[dir='rtl'] span.tooltip.tooltip-left::before {
   right: 45px !important;
 }
 
+/* UI-20261225-01: top-bar (header) tooltips open downward below the button.
+   Scoped to #main-header so the footer control-bar tooltips keep popping
+   upward via the base .tooltip (bottom: 52px). */
+#main-header .tooltip.tooltip-bottom {
+  top: calc(100% + 8px);
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  margin-left: -75px;
+  z-index: 9999;
+}
+#main-header .tooltip.tooltip-bottom::before {
+  top: -6px;
+  bottom: auto;
+}
+#main-header .tooltip.tooltip-bottom::after {
+  top: 0;
+  bottom: auto;
+}
+
 .has-tooltip:hover .tooltip,
 .has-tooltip:has(:focus-visible) .tooltip {
   @apply visible z-[9];

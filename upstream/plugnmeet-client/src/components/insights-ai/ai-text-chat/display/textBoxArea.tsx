@@ -15,7 +15,7 @@ const TextBoxArea = ({ onSend, isAwaitingResponse }: TextBoxAreaProps) => {
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
 
   const [message, setMessage] = useState<string>('');
-  useAutosizeTextArea(textAreaRef.current, message);
+  useAutosizeTextArea(textAreaRef, message);
 
   const sendMsg = useCallback(() => {
     if (isAwaitingResponse || isEmpty(message)) return;
