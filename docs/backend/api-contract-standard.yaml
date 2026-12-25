@@ -215,6 +215,14 @@ apis:
     required_role: "admin"
     module: "meetings"
 
+  # 2026-12-25 增量补充：普通用户（会议房主）录制下载接口。
+  - id: "MEETINGS_RECORDING_DOWNLOAD"
+    name: "获取会议录制下载链接（房主本人）"
+    method: "GET"
+    path: "/api/v1/meetings/{roomId}/recording-download"
+    auth_required: true
+    module: "meetings"
+
   - id: "ROOM_RECORDING_TASKS"
     name: "开始/停止云录制"
     method: "POST"
@@ -1313,3 +1321,74 @@ contracts:
           status: 200
           body_contains:
             - '"status":true'
+
+  # 2026-12-25 增量补充（不删改上面已有条目）：
+  # 1) 四个列表 GET 接口（MEETINGS_SCHEDULED_LIST / MEETINGS_HISTORY /
+  #    ADMIN_MEETINGS_SCHEDULED_LIST / ADMIN_MEETINGS_HISTORY）自本版本起
+  #    支持 SQL 真分页与筛选。请求参数：page（>=1，<1 归一为 1）、
+  #    page_size（默认 10，范围 1~100）；二者均不传时保持向后兼容返回全量，
+  #    此时响应 total=筛选后总数、page=1、page_size=实际返回条数；
+  #    越界 page 夹紧到最后一页并在响应 page 中返回夹紧后页码。
+  #    响应在原有 status/meetings 之外新增 total(int)/page(int)/page_size(int)。
+  #    筛选参数：keyword（title/room_id 模糊匹配）；scheduled 列表 status
+  #    （all/upcoming=scheduled+active，ended=ended+cancelled）；history 列表
+  #    recording（recorded=有已发布录制，none=无录制）；admin/users 新增
+  #    email 参数（email 列 LIKE，计入 total）。history 列表每个 item 新增
+  #    is_owner（host_user_id 是否等于当前登录用户）。
+  # 2) 生产环境网关（deploy/production）除 /api/*、/auth/* 外也需放行
+  #    /download/* 反代到 plugnmeet-api:8080，否则录制下载 URL 404。
+  MEETINGS_RECORDING_DOWNLOAD:
+    request:
+      headers:
+        - name: "Authorization"
+          value: "Bearer ${USER_TOKEN}"
+          required: true
+    success_response:
+      status: 200
+      body_contains:
+        - '"status":true'
+        - '"download_url":"/download/recording/'
+        - '"file_name"'
+    error_responses:
+      - status: 401
+        condition: "未携带 token 或 token 无效"
+      - status: 403
+        condition: "已登录但不是该会议房主（host_user_id 不等于当前用户）"
+      - status: 404
+        condition: "房主存在但无已发布录制（published=1 且 file_path 非空）"
+    notes: >-
+      仅会议房主可用（挂在 RequireProductAuth 保护组，绝不挂 RequireAdmin）。
+      download_url 为同源相对路径 /download/recording/<token>，需经网关
+      /download/* 反代到 plugnmeet-api:8080（dev 已配置；生产同样需放行）。
+    test_cases:
+      - id: "TC-MEET-DL-001"
+        name: "房主获取录制下载链接成功"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/meetings/${ROOM_ID}/recording-download"
+          headers:
+            Authorization: "Bearer ${USER_TOKEN}"
+        expected:
+          status: 200
+          body_contains:
+            - '"status":true'
+            - '"/download/recording/'
+      - id: "TC-MEET-DL-002"
+        name: "非房主登录用户访问返回 403 且无 download_url"
+        priority: "P0"
+        request:
+          method: "GET"
+          path: "/api/v1/meetings/${ROOM_ID}/recording-download"
+          headers:
+            Authorization: "Bearer ${OTHER_USER_TOKEN}"
+        expected:
+          status: 403
+      - id: "TC-MEET-DL-003"
+        name: "未登录访问返回 401"
+        priority: "P1"
+        request:
+          method: "GET"
+          path: "/api/v1/meetings/${ROOM_ID}/recording-download"
+        expected:
+          status: 401

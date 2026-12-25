@@ -16,6 +16,10 @@ http://localhost {
 		reverse_proxy plugnmeet-api:8080
 	}
 
+	handle /download/* {
+		reverse_proxy plugnmeet-api:8080
+	}
+
 	handle /healthCheck {
 		reverse_proxy plugnmeet-api:8080
 	}
@@ -42,6 +46,10 @@ http://host.docker.internal {
 	handle @livekit {
 		reverse_proxy livekit:7880
 	}
+
+	handle /download/* {
+		reverse_proxy plugnmeet-api:8080
+	}
 }
 
 # Default LAN HTTPS entry used by both the host PC (via local hosts mapping) and LAN phones (via DNS A record to PC LAN IP).
@@ -63,6 +71,10 @@ https://{$DEV_PUBLIC_DOMAIN:lan-meet.whclaw.top} {
 	}
 
 	handle /auth/* {
+		reverse_proxy plugnmeet-api:8080
+	}
+
+	handle /download/* {
 		reverse_proxy plugnmeet-api:8080
 	}
 

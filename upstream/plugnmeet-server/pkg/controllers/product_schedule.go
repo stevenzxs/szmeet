@@ -90,7 +90,14 @@ func (sc *ProductScheduleController) HandleListScheduled(c fiber.Ctx) error {
 	setNoStoreHeaders(c)
 	user := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
 	includeAll := user.Role == dbmodels.RoleAdmin && c.Query("scope") == "all"
-	list, err := sc.ScheduleModel.ListScheduled(c.RequestCtx(), user, includeAll)
+	p := parseListPagination(c)
+	list, total, page, err := sc.ScheduleModel.ListScheduledPage(c.RequestCtx(), user, includeAll, models.ScheduledListOptions{
+		Keyword:  c.Query("keyword"),
+		Status:   c.Query("status"),
+		Page:     p.Page,
+		PageSize: p.PageSize,
+		Paged:    p.Paged,
+	})
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to list scheduled meetings"})
 	}
@@ -98,7 +105,14 @@ func (sc *ProductScheduleController) HandleListScheduled(c fiber.Ctx) error {
 	for i := range list {
 		out = append(out, toScheduledMeetingDTO(&list[i]))
 	}
-	return c.JSON(fiber.Map{"status": true, "meetings": out})
+	resp := fiber.Map{"status": true, "meetings": out}
+	for k, v := range listMeta(p, total, len(out)) {
+		resp[k] = v
+	}
+	// Report the effective page: the model clamps out-of-range requests to
+	// the last page; unpaged requests report page 1.
+	resp["page"] = page
+	return c.JSON(resp)
 }
 
 func (sc *ProductScheduleController) HandleCancelScheduled(c fiber.Ctx) error {

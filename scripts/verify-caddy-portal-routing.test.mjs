@@ -164,6 +164,27 @@ test('deploy/dev/Caddyfile routes / to Portal on both LAN HTTPS domain and local
   );
 });
 
+test('deploy/dev gateway proxies /download/* recording downloads to the API before the static file_server', async () => {
+  const caddy = await read('deploy/dev/Caddyfile');
+  // Every web entry site block must reverse-proxy /download/* to the API so
+  // recording download tokens are served by plugnmeet-server, not the static
+  // file_server catch-all. The handle must appear before the path-less
+  // `handle {` directive.
+  const blocks = caddy
+    .split(/\n(?=\S)/)
+    .filter((chunk) => /^(?:https?:\/\/|\{\$)/.test(chunk));
+  assert.ok(blocks.length >= 3, `expected at least 3 site blocks, got ${blocks.length}`);
+  for (const block of blocks) {
+    const siteLine = block.split('\n', 1)[0].trim();
+    if (!block.includes('file_server')) continue;
+    const downloadIdx = block.indexOf('handle /download/*');
+    const catchAllIdx = block.indexOf('\n\thandle {');
+    assert.ok(downloadIdx !== -1, `${siteLine}: missing handle /download/* before the static file_server`);
+    assert.ok(catchAllIdx !== -1 && downloadIdx < catchAllIdx, `${siteLine}: handle /download/* must precede the generic handle { file_server }`);
+    assert.match(block.slice(downloadIdx), /handle \/download\/\* \{\s*reverse_proxy plugnmeet-api:8080\s*\}/);
+  }
+});
+
 test('deploy/dev gateway exposes browser NATS WS and LiveKit signaling paths', async () => {
   const caddy = await read('deploy/dev/Caddyfile');
   const plugnmeet = await read('deploy/dev/config/plugnmeet.yaml');

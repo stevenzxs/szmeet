@@ -31,7 +31,10 @@ func NewProductAdminUserModel(db *gorm.DB, auth *ProductAuthModel, logger *logru
 	return &ProductAdminUserModel{db: db, logger: logger.WithField("model", "product_admin_user")}
 }
 
-func (m *ProductAdminUserModel) ListUsers(ctx context.Context, keyword, status, role string, page, pageSize int) ([]dbmodels.ProductUser, int64, error) {
+// ListUsers returns one page of users together with the total count after
+// keyword/email/status/role filtering. An empty email keeps the legacy
+// behavior (no email condition).
+func (m *ProductAdminUserModel) ListUsers(ctx context.Context, keyword, email, status, role string, page, pageSize int) ([]dbmodels.ProductUser, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -43,6 +46,9 @@ func (m *ProductAdminUserModel) ListUsers(ctx context.Context, keyword, status, 
 	if keyword != "" {
 		like := "%" + strings.ToLower(keyword) + "%"
 		q = q.Where("LOWER(username) LIKE ? OR LOWER(email) LIKE ?", like, like)
+	}
+	if email = strings.TrimSpace(email); email != "" {
+		q = q.Where("LOWER(email) LIKE ?", "%"+strings.ToLower(email)+"%")
 	}
 	if status == dbmodels.UserStatusActive || status == dbmodels.UserStatusDisabled {
 		q = q.Where("status = ?", status)
