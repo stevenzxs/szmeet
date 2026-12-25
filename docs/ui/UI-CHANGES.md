@@ -11,7 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
-| UI-20261225-01 | 2026-12-25 | **待实现** | 会议室 3 项：① 顶栏 REC Tooltip 由向上（实测 `top=-36px` 被视口顶边遮）改为**向下弹出**（箭头朝上、完整在视口内）；② 底部工具栏文案「电子屏→白板」「轮询→投票」（zh-CN 词条 `productRoom.toolbar.whiteboard`/`.polls` 只改值）；③ 聊天输入 placeholder 与单行文字**垂直居中**（偏差 ≤2px，多行行距 1.2–1.9×font-size） | `docs/ui/meeting-suite-20261219.fig`（38→40 张画板：新增 `20 会议室交互修正规格` light/dark；修改 `03/04/05/06` 底部工具栏文案 16 处文本 + 16 处图层名） | 设计 PR https://github.com/stevenzxs/szmeet/pull/27 |
+| UI-20261225-01 | 2026-12-25 | **已实现**（实现 PR #28，merge `cb20733`） | 会议室 3 项：① 顶栏 REC Tooltip 由向上（实测 `top=-36px` 被视口顶边遮）改为**向下弹出**（箭头朝上、完整在视口内）；② 底部工具栏文案「电子屏→白板」「轮询→投票」（zh-CN 词条 `productRoom.toolbar.whiteboard`/`.polls` 只改值）；③ 聊天输入 placeholder 与单行文字**垂直居中**（偏差 ≤2px，多行行距 1.2–1.9×font-size） | `docs/ui/meeting-suite-20261219.fig`（38→40 张画板：新增 `20 会议室交互修正规格` light/dark；修改 `03/04/05/06` 底部工具栏文案 16 处文本 + 16 处图层名） | 设计 PR https://github.com/stevenzxs/szmeet/pull/27；实现 PR https://github.com/stevenzxs/szmeet/pull/28 |
 | UI-20261224-06 | 2026-12-24 | **已实现**（实现 PR #25，merge `324f4c0`） | 会议套件 3 组反馈：`#/manager` 会议预定「进入会议」新开窗口；全部操作反馈提示统一 Message 轻提示浮层（页面零抖动）；`#/home`「预定会议」tab 左侧新增刷新按钮（预定/历史双列表同时刷新） | `docs/ui/meeting-suite-20261219.fig`（36→38 张画板：新增 `19 Message 轻提示浮层` light/dark，修改 `02 会议首页` 2 张） | 设计 PR https://github.com/stevenzxs/szmeet/pull/24；实现 PR https://github.com/stevenzxs/szmeet/pull/25 |
 | UI-20261224-05 | 2026-12-24 | **已实现**（实现 PR #20，merge `78b16d0`） | `#/manager` 管理后台 4 组能力：用户编辑（邮箱/角色）+删除确认、搜索/重置加载态不闪烁、菜单管理与实际导航一致且排序/停用生效、外观主题与左下切换双向同步 | `docs/ui/meeting-suite-20261219.fig`（30→36 张画板：新增 `16/17/18` 状态画板 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/18；实现 PR https://github.com/stevenzxs/szmeet/pull/20 |
 | UI-20261224-04 | 2026-12-24 | **已实现**（实现 PR #15，merge `3c348b6`） | 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格 | `docs/ui/meeting-suite-20261219.fig`（本次 `.fig` 图层无改动，规格以本条明细 + `-design.md` + `-interactions.md` 为准） | 设计 PR https://github.com/stevenzxs/szmeet/pull/14；实现 PR https://github.com/stevenzxs/szmeet/pull/15 |
@@ -23,7 +23,13 @@
 
 ## UI-20261225-01 · 会议室 3 项：REC Tooltip 向下弹出 / 底部工具栏「白板·投票」/ 聊天输入垂直居中（2026-12-25）
 
-- 状态：**待实现**
+- 状态：**已实现**（实现 PR https://github.com/stevenzxs/szmeet/pull/28，merge commit `cb20733`；本条由本回填 PR 标为「已实现」）
+- 实现说明（frontend-bot，2026-12-25）：
+  1. 顶栏 REC Tooltip 向下弹出：`RecordingIcon` 新增可选 `tooltipPlacement`（默认 `'top'` 保持其它位置不变），`header/index.tsx` 传 `tooltipPlacement="bottom"`；`styles/common.css` 新增 `#main-header .tooltip.tooltip-bottom` 作用域规则——`top: calc(100% + 8px)`（相对按钮底边 8px，offset 父级为 `button.recorder-icon.relative`）、150px 宽 `left:50%; margin-left:-75px` 水平居中、`::before` 箭头翻到提示框顶部朝上（`top:-6px`）、`::after` 遮条同步翻转、`z-index:9999`（header `z-99999` 层叠上下文内高于视频区）。不改全局 `.tooltip`，底部控制栏 Tooltip 仍向上。
+  2. 聊天输入垂直居中：`useAutosizeTextArea` 改收 ref 对象并在 effect 内读 `.current`（修复渲染期 `textAreaRef.current=null` 导致首次挂载不设置内联高度、首次显示偏上 6.5px 的根因）；chat textarea 去固定 `h-7` 改 `h-5 min-h-[20px]` + `leading-5`（20px/12px≈1.67，在 1.2–1.9 区间内），外框保持 `min-h-[46px] items-center`，单行文本行盒中心与外框/发送按钮中心重合；insights-ai 另一调用方同步适配 ref 签名（同根因修复，无视觉回归）。placeholder 文案「输入消息，@ 可提及成员」不变。
+  3. 底部工具栏文案：zh-CN `productRoom.toolbar.whiteboard`「电子屏→白板」、`.polls`「轮询→投票」，仅改两个词条值；key、`data-toolbar-key`、图标、点击功能与其它语言不动。
+  4. 附带：`vite.config.ts` 静态拷贝 `assets/locales` 收窄为 `**/*.json`，避免新增 locales 单测文件被复制进 dist（该目录仅 32 个 translation.json，干净构建比对输出一致）。
+  5. 自测：`vitest` 670/670（基线 653 + 新增 17：recordingTooltip 6 / chatTextBoxCentering 8 / zhCnToolbarTerms 3；新增测试均先 RED 后 GREEN，更新 `reactionsTooltip` 顶栏断言）；`tsc --noEmit` 0 error；改动文件 oxlint/oxfmt 0 error；`HUSKY=0 pnpm run build` 通过；dist 校验 `tooltip-bottom` 入包、zh-CN `whiteboard=白板`、`电子屏` 0 处。最终分支评审 0 Critical / 0 Important / 4 Minor（耦合与备注项，已记录随附）。
 - 提出/制作：UI bot（test-bot 派单；主人在会议室页面 `http://localhost/?access_token=…` 黑盒实测 3 个问题并明确要求「会议设计稿和 frontend-bot 代码和 backend-bot 代码同步变更」；经 test-bot 实测 3 项均为前端样式/i18n 问题，backend-bot 并行做后端契约核验、无需改逻辑；frontend-bot 的前端实现由 test-bot 在本设计台账合入后统一派单）
 - 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`44ac77e057a9c0e730f48b46071f45749aab4888f110c92e8fe7f044026970d6`，基线 `c612115d…`（即 `-06` 落盘版）；画板 38 → **40** 张：新增 `20 会议室交互修正规格 · light/dark`，修改 `03 多人会议室 / 04 聊天 / 05 参会者 / 06 会议纪要` 共 8 张底部工具栏文案「电子屏→白板」「轮询→投票」（各 8 处文本节点，图层名同步改 `控制 白板/控制 投票`））
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「会议室交互修正规格（2026-12-25，UI-20261225-01）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则新增顶栏 Tooltip 向下/工具栏文案/输入居中 3 条；2.3 增 REC 行、改白板/投票行；2.4 消息输入框行补居中契约；新增 2.20 元素表）
