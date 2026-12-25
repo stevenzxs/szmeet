@@ -11,6 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
+| UI-20261225-03 | 2026-12-25 | **待实现** | 会议室录制方式弹窗（recordingModal）：① 删除「云记录」「本地录音 ·此装置」分组标题，三选项纯平铺；② 「录制到您的计算机」更名「屏幕录制」并更新描述；③ 新增「房间视音流录制」选项（原 `cloud-media-only-recording`「云录制：仅媒体」词条改名，对自托管非 E2EE 开放显示）；④ 云录制描述改写消除「录用户屏幕」歧义 | `docs/ui/meeting-suite-20261219.fig`（42→44 张画板：新增 `22 录制方式弹窗规格` light/dark；01–21 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/33 |
 | UI-20261225-02 | 2026-12-25 | **已实现**（实现 PR #31，merge `b58dbf3`） | 会议室 4 项：① 顶栏 REC 去除文字 Tooltip（hover 无气泡，**取代 -01 的向下弹出方案**）；② 投票面板三段式 flex 布局防遮（「创建新投票」完整可见，`bottom ≤ 主内容区底边/工具栏顶边 +1`）；③ 「更多选择」三点图标水平居中（偏差 ≤2px，不得动 `[&_.menu]` 全局规则）；④ Export 中文化（菜单「导出会议数据」+ zh-CN `export-hub` 完整 47 key） | `docs/ui/meeting-suite-20261219.fig`（40→42 张画板：新增 `21 会议室交互与导出中文化规格` light/dark；修改 `20` 板卡片① 与副标题） | 设计 PR https://github.com/stevenzxs/szmeet/pull/30；实现 PR https://github.com/stevenzxs/szmeet/pull/31 |
 | UI-20261225-01 | 2026-12-25 | **已实现**（实现 PR #28，merge `cb20733`） | 会议室 3 项：① 顶栏 REC Tooltip 由向上（实测 `top=-36px` 被视口顶边遮）改为**向下弹出**（箭头朝上、完整在视口内）；② 底部工具栏文案「电子屏→白板」「轮询→投票」（zh-CN 词条 `productRoom.toolbar.whiteboard`/`.polls` 只改值）；③ 聊天输入 placeholder 与单行文字**垂直居中**（偏差 ≤2px，多行行距 1.2–1.9×font-size） | `docs/ui/meeting-suite-20261219.fig`（38→40 张画板：新增 `20 会议室交互修正规格` light/dark；修改 `03/04/05/06` 底部工具栏文案 16 处文本 + 16 处图层名） | 设计 PR https://github.com/stevenzxs/szmeet/pull/27；实现 PR https://github.com/stevenzxs/szmeet/pull/28 |
 | UI-20261224-06 | 2026-12-24 | **已实现**（实现 PR #25，merge `324f4c0`） | 会议套件 3 组反馈：`#/manager` 会议预定「进入会议」新开窗口；全部操作反馈提示统一 Message 轻提示浮层（页面零抖动）；`#/home`「预定会议」tab 左侧新增刷新按钮（预定/历史双列表同时刷新） | `docs/ui/meeting-suite-20261219.fig`（36→38 张画板：新增 `19 Message 轻提示浮层` light/dark，修改 `02 会议首页` 2 张） | 设计 PR https://github.com/stevenzxs/szmeet/pull/24；实现 PR https://github.com/stevenzxs/szmeet/pull/25 |
@@ -19,6 +20,53 @@
 | UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
 | UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
 | UI-20261224-01 | 2026-12-24 | **已撤销（优化目标误选，勿实现）** | ~~admin-suite 品牌~~（已撤销；正确目标见 `UI-20261224-02`） | ~~`docs/ui/admin-suite-20261224-zhsz.fig`~~（本批已从仓库移除） | https://github.com/stevenzxs/szmeet/pull/3 |
+
+---
+
+## UI-20261225-03 · 会议室录制方式弹窗：删除分组标题纯平铺、「屏幕录制」更名、新增「房间视音流录制」（2026-12-25）
+
+- 状态：**待实现**
+- 提出/制作：UI bot（test-bot 派单并附黑盒实测弹窗原文；主人指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」，点名：① 对话框描述不准确、删除「云记录」「本地录音 ·此装置」分组文字；② 云录制不可用如何才能用（backend-bot 并行在本地 deploy/dev 接入 plugnmeet-recorder 使云录制可用，交付时一并答复）；③「录制到您的计算机」会录整个桌面 → 更名「屏幕录制」；④ 缺少只录会议房间视音流的功能。frontend-bot 代码实现由 test-bot 在设计台账合入后统一派单；本地 Docker 构建部署与黑盒验收由 test-bot 统一执行）
+- 影响组件：`upstream/plugnmeet-client/src/components/footer/icons/recording/recordingModal.tsx`（弹窗）+ `src/helpers/ui/radioOptions.tsx`（渲染纯平铺列表，组件已支持不传 `sectionLabel`）；zh-CN 词条位于 `footer.icons` 命名空间
+- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`5cacabb29598978f358ed55fb20600b92f6b6f07a1bbfbc118e0c7e5cc3f7738`，基线 `a8a4eae687c8f89021a26081ed718ad092956966d7d1374a4503eedcadd660dc`（即 `-02` 落盘版）；画板 42 → **44** 张：新增 `22 录制方式弹窗规格 · light/dark`，01–21 板未动）
+- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「录制方式弹窗规格（2026-12-25，UI-20261225-03）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（新增 2.22 元素表 light/dark；「对话框规格表」新增「录制方式弹窗」行；维护约定 42→44 张）
+- 素材：无新增。
+- 设计 PR：https://github.com/stevenzxs/szmeet/pull/33
+
+### 变更明细表
+
+| 位置/范围 | 元素 | 改前 | 改后 | 验收标准 |
+|---|---|---|---|---|
+| 录制弹窗整体 | 分组标题 | 选项上方渲染 `sectionLabel`：「云记录」（`cloud-recording-group`）、「本地录音 ·此装置」（`local-recording-group`） | **删除分组标题**：不再给选项传 `sectionLabel`，三选项纯平铺卡片列表（条目间距保留，不挤成一团） | 弹窗可见文本中不再包含「云记录」「本地录音」「此装置」三个词；三选项平铺、间距均匀 |
+| 弹窗整体 | 标题 / 主按钮 / 关闭 | 「您想如何录制？」/「开始录制」/ 右上角关闭 | 不变 | 标题与按钮文案精确不变，关闭行为不变 |
+| 选项① | label `cloud-recording` | `云录制：全屏` | 不变（`云录制：全屏`） | label 精确为「云录制：全屏」 |
+| 选项① | 描述 `cloud-recording-des` | `将完整的会议视图录制，包括所有屏幕内容和活动，集中在一个云端录制中。` | `录制会议房间的完整视图与活动（含参会者画面和所有人的发言音频），集中保存到服务器云端。` | 描述含「会议」「发言音频」「云端」；消除「录用户电脑屏幕」歧义 |
+| 选项②（新增开放） | label `cloud-media-only-recording` | `云录制：仅媒体`（原仅 `isCloud` 分支显示） | `房间视音流录制`；自托管非 E2EE 也显示（顺序：三选项第 2 位） | 默认自托管非 E2EE 弹窗按 ①②③ 顺序显示三项；label 精确为「房间视音流录制」；E2EE 自插密钥时本项禁用 |
+| 选项②（新增开放） | 描述 `cloud-media-only-recording-des` | 无独立词条 | `只录制会议房间内参会者的视频与所有人的音频发言，不录制你的电脑桌面。` | 描述**同时包含**「视频」「音频发言（或语音/发言）」「不录制」「桌面」；录制机器人端只渲染参会者视频网格舞台、不渲染工具栏/聊天框（server 把该 variant 透传为录制机器人 URL 参数 `room_av_only=1`，backend-bot 并行实现） |
+| 选项③ | label `local-recording` | `录制到您的计算机` | `屏幕录制` | label 精确为「屏幕录制」；弹窗不再出现「录制到您的计算机」 |
+| 选项③ | 描述 `local-recording-des` | `录制内容会直接保存到你的设备。为了获得最佳效果，请使用Google Chrome浏览器。` | `录制你选择的电脑屏幕或窗口内容并直接保存到你的设备（会录入整个共享屏幕）。为了获得最佳效果，请使用 Google Chrome 浏览器。` | 描述包含「屏幕」与「设备」；实际采集逻辑不变（`getDisplayMedia` 录屏幕、保存本地） |
+| 选中交互 | 附加设置 | 选中「云录制：全屏」显示 `recorder-bot-options`（自动关闭聊天面板等） | 选中①保留该设置；选中②③不显示云全屏专属附加设置 | 选择三选项切换时附加设置显隐符合上述规则 |
+| E2EE 边界 | 云录制类选项 | E2EE 自插密钥开启时禁用云录制并提示 `cloud-recording-not-supported-self-key` | 沿用：①②均禁用并提示该词条；③「屏幕录制」仍可用 | E2EE 自插密钥场景下①② disabled + 提示文案不变，③可选 |
+
+### 词条建议值速查（zh-CN，`footer.icons`）
+
+- `cloud-recording-group` / `local-recording-group`：**不再使用**（可不删词条，仅不再引用）
+- `cloud-recording` = `云录制：全屏`；`cloud-recording-des` = `录制会议房间的完整视图与活动（含参会者画面和所有人的发言音频），集中保存到服务器云端。`
+- `cloud-media-only-recording` = `房间视音流录制`；`cloud-media-only-recording-des` = `只录制会议房间内参会者的视频与所有人的音频发言，不录制你的电脑桌面。`
+- `local-recording` = `屏幕录制`；`local-recording-des` = `录制你选择的电脑屏幕或窗口内容并直接保存到你的设备（会录入整个共享屏幕）。为了获得最佳效果，请使用 Google Chrome 浏览器。`
+- 画板 22 上选项②③ label 的「（新增）」「（更名）」括号仅为规格示意标注，**运行时 label 精确值不含括号**。
+
+### 状态流转（开始录制后）
+
+- ① 云录制：全屏 / ② 房间视音流录制：房间进入「录制中」，顶栏 REC 红色状态同步（云端录制真实可用、可正常启停与落盘——backend-bot 在本地 deploy/dev 接入 plugnmeet-recorder）。
+- ③ 屏幕录制：启动本地屏幕采集（`getDisplayMedia`），录制文件直接保存到本地设备。
+
+### 不在本次范围
+
+- 会议室品牌/Logo/标题；`UI-20261225-02` 的 REC 无 Tooltip 规则。
+- 「屏幕录制」（本地 `getDisplayMedia`）的实际录屏采集方式不改。
+- 录制文件下载与分享逻辑不改（云端录制必须真实可用、可正常启停与落盘）。
+- 不做新的录制编辑器或回放播放器页面。
 
 ---
 
