@@ -11,7 +11,7 @@ import useLocalRecording from './recording/useLocalRecording';
 import useCloudRecording from './recording/useCloudRecording';
 import { addUserNotification } from '../../../store/slices/roomSettingsSlice';
 
-const RecordingIcon = () => {
+const RecordingIcon = ({ tooltipPlacement = 'top' }: { tooltipPlacement?: 'top' | 'bottom' }) => {
   const dispatch = useAppDispatch();
   const {
     hasError: localRecordingError,
@@ -253,6 +253,10 @@ const RecordingIcon = () => {
     ? t('footer.icons.stop-recording')
     : t('footer.icons.start-recording');
 
+  const tooltipClassName = clsx('tooltip', {
+    'tooltip-bottom': tooltipPlacement === 'bottom',
+  });
+
   return (
     <>
       {openModal && <RecordingModal showModal={openModal} onCloseModal={onCloseModal} />}
@@ -263,7 +267,7 @@ const RecordingIcon = () => {
         aria-label={tooltipText.toString()}
       >
         <div className={innerDivClasses}>
-          <span className="tooltip">{tooltipText}</span>
+          <span className={tooltipClassName}>{tooltipText}</span>
           <i className="pnm-rec text-[11px] lg:text-[12px] font-['Nunito Sans'] font-bold" />
         </div>
       </button>

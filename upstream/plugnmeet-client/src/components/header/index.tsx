@@ -75,7 +75,7 @@ const Header = () => {
             <BackToMainBtn />
             <div className="hidden sm:flex items-center gap-1 [&_.footer-icon]:!h-8 [&_.footer-icon]:!w-8 [&_.footer-icon]:!min-w-8 [&_.footer-icon]:!rounded-[10px] [&_.footer-icon]:!border-0 [&_.footer-icon]:!shadow-none [&_.footer-icon-bg]:!h-8 [&_.footer-icon-bg]:!w-8 [&_.footer-icon-bg]:!rounded-[8px] [&_.footer-icon-bg]:!shadow-none">
               <ReactionsIcon surface="header" />
-              <RecordingIcon />
+              <RecordingIcon tooltipPlacement="bottom" />
             </div>
             <DurationView />
             <UserNotifications />
