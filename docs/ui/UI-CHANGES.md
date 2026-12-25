@@ -11,7 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
-| UI-20261225-03 | 2026-12-25 | **待实现** | 会议室录制方式弹窗（recordingModal）：① 删除「云记录」「本地录音 ·此装置」分组标题，三选项纯平铺；② 「录制到您的计算机」更名「屏幕录制」并更新描述；③ 新增「房间视音流录制」选项（原 `cloud-media-only-recording`「云录制：仅媒体」词条改名，对自托管非 E2EE 开放显示）；④ 云录制描述改写消除「录用户屏幕」歧义 | `docs/ui/meeting-suite-20261219.fig`（42→44 张画板：新增 `22 录制方式弹窗规格` light/dark；01–21 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/33 |
+| UI-20261225-03 | 2026-12-25 | **已实现**（实现 PR #34，merge `4d8b630`；配套 #35/`fde39d9`、#36/`c2e072c`、#37/`08c1e17`） | 会议室录制方式弹窗（recordingModal）：① 删除「云记录」「本地录音 ·此装置」分组标题，三选项纯平铺；② 「录制到您的计算机」更名「屏幕录制」并更新描述；③ 新增「房间视音流录制」选项（原 `cloud-media-only-recording`「云录制：仅媒体」词条改名，对自托管非 E2EE 开放显示）；④ 云录制描述改写消除「录用户屏幕」歧义 | `docs/ui/meeting-suite-20261219.fig`（42→44 张画板：新增 `22 录制方式弹窗规格` light/dark；01–21 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/33 |
 | UI-20261225-02 | 2026-12-25 | **已实现**（实现 PR #31，merge `b58dbf3`） | 会议室 4 项：① 顶栏 REC 去除文字 Tooltip（hover 无气泡，**取代 -01 的向下弹出方案**）；② 投票面板三段式 flex 布局防遮（「创建新投票」完整可见，`bottom ≤ 主内容区底边/工具栏顶边 +1`）；③ 「更多选择」三点图标水平居中（偏差 ≤2px，不得动 `[&_.menu]` 全局规则）；④ Export 中文化（菜单「导出会议数据」+ zh-CN `export-hub` 完整 47 key） | `docs/ui/meeting-suite-20261219.fig`（40→42 张画板：新增 `21 会议室交互与导出中文化规格` light/dark；修改 `20` 板卡片① 与副标题） | 设计 PR https://github.com/stevenzxs/szmeet/pull/30；实现 PR https://github.com/stevenzxs/szmeet/pull/31 |
 | UI-20261225-01 | 2026-12-25 | **已实现**（实现 PR #28，merge `cb20733`） | 会议室 3 项：① 顶栏 REC Tooltip 由向上（实测 `top=-36px` 被视口顶边遮）改为**向下弹出**（箭头朝上、完整在视口内）；② 底部工具栏文案「电子屏→白板」「轮询→投票」（zh-CN 词条 `productRoom.toolbar.whiteboard`/`.polls` 只改值）；③ 聊天输入 placeholder 与单行文字**垂直居中**（偏差 ≤2px，多行行距 1.2–1.9×font-size） | `docs/ui/meeting-suite-20261219.fig`（38→40 张画板：新增 `20 会议室交互修正规格` light/dark；修改 `03/04/05/06` 底部工具栏文案 16 处文本 + 16 处图层名） | 设计 PR https://github.com/stevenzxs/szmeet/pull/27；实现 PR https://github.com/stevenzxs/szmeet/pull/28 |
 | UI-20261224-06 | 2026-12-24 | **已实现**（实现 PR #25，merge `324f4c0`） | 会议套件 3 组反馈：`#/manager` 会议预定「进入会议」新开窗口；全部操作反馈提示统一 Message 轻提示浮层（页面零抖动）；`#/home`「预定会议」tab 左侧新增刷新按钮（预定/历史双列表同时刷新） | `docs/ui/meeting-suite-20261219.fig`（36→38 张画板：新增 `19 Message 轻提示浮层` light/dark，修改 `02 会议首页` 2 张） | 设计 PR https://github.com/stevenzxs/szmeet/pull/24；实现 PR https://github.com/stevenzxs/szmeet/pull/25 |
@@ -25,13 +25,14 @@
 
 ## UI-20261225-03 · 会议室录制方式弹窗：删除分组标题纯平铺、「屏幕录制」更名、新增「房间视音流录制」（2026-12-25）
 
-- 状态：**待实现**
+- 状态：**已实现**（实现 PR https://github.com/stevenzxs/szmeet/pull/34，merge commit `4d8b630`；配套前端 https://github.com/stevenzxs/szmeet/pull/35（merge `fde39d9`）、后端 https://github.com/stevenzxs/szmeet/pull/36（merge `c2e072c`）、本地 dev 修复 https://github.com/stevenzxs/szmeet/pull/37（merge `08c1e17`）；本条由本回填 PR 标为「已实现」）
 - 提出/制作：UI bot（test-bot 派单并附黑盒实测弹窗原文；主人指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」，点名：① 对话框描述不准确、删除「云记录」「本地录音 ·此装置」分组文字；② 云录制不可用如何才能用（backend-bot 并行在本地 deploy/dev 接入 plugnmeet-recorder 使云录制可用，交付时一并答复）；③「录制到您的计算机」会录整个桌面 → 更名「屏幕录制」；④ 缺少只录会议房间视音流的功能。frontend-bot 代码实现由 test-bot 在设计台账合入后统一派单；本地 Docker 构建部署与黑盒验收由 test-bot 统一执行）
 - 影响组件：`upstream/plugnmeet-client/src/components/footer/icons/recording/recordingModal.tsx`（弹窗）+ `src/helpers/ui/radioOptions.tsx`（渲染纯平铺列表，组件已支持不传 `sectionLabel`）；zh-CN 词条位于 `footer.icons` 命名空间
 - 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`5cacabb29598978f358ed55fb20600b92f6b6f07a1bbfbc118e0c7e5cc3f7738`，基线 `a8a4eae687c8f89021a26081ed718ad092956966d7d1374a4503eedcadd660dc`（即 `-02` 落盘版）；画板 42 → **44** 张：新增 `22 录制方式弹窗规格 · light/dark`，01–21 板未动）
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「录制方式弹窗规格（2026-12-25，UI-20261225-03）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（新增 2.22 元素表 light/dark；「对话框规格表」新增「录制方式弹窗」行；维护约定 42→44 张）
 - 素材：无新增。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/33
+- 实现验收（test-bot 黑盒实测，2026-12-25）：`TC-RC-001`~`TC-RC-004` **4/4 通过**（弹窗无「云记录」「本地录音·此装置」分组标题；三选项精确为「云录制：全屏 / 房间视音流录制 / 屏幕录制」；5 个 zh-CN 词条精确值符合本条目速查；「屏幕录制」走 `getDisplayMedia` 可正常启停；全屏云录制与房间视音流录制均真实开录→停止→落盘产出 MP4，`ffprobe` 含音视频轨且音轨非静音；视音流产物抽帧为纯参会者视频网格、无工具栏/聊天框，多人画面正常）；关联回归 `TC-MR-001~003` 3/3、`TC-MU-001~004` 4/4、`TC-MT-001~005` 5/5、`TC-PB-001~005` 5/5、`TC-AM-001~008` 8/8、品牌 Logo 4/4、根目录 `npm test` 81/81、前端 `vitest` 710/710、`tsc --noEmit` 0 error 全部通过。
 
 ### 变更明细表
 
