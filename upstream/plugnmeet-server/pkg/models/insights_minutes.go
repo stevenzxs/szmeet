@@ -84,7 +84,7 @@ func (s *InsightsModel) IngestMinutesFinal(msg *nats.Msg) {
 	if value, ok := s.minutesRooms.Load(event.RoomID); ok {
 		room := value.(*minutesRoom)
 		if room.roomTableID.Load() == event.RoomTableID {
-			room.addFinal(event.At, event.Text)
+			room.addFinal(event)
 		}
 	}
 }
@@ -175,9 +175,33 @@ func (s *InsightsModel) minutesRuntimeStatus(room *minutesRoom, roomID string) (
 func (s *InsightsModel) applyMinutesAction(room *minutesRoom, info *plugnmeet.NatsKvRoomInfo, meta *plugnmeet.RoomMetadata, req MinutesRequest) error {
 	features := meta.GetRoomFeatures().GetInsightsFeatures()
 	transcription := features.GetTranscriptionFeatures()
+	insightsEnabled := s.appConfig.Insights != nil && s.appConfig.Insights.Enabled && features.GetIsAllow()
+	switch req.Action {
+	case "start_transcription":
+		if !insightsEnabled || !transcription.GetIsAllow() {
+			return ErrMinutesForbidden
+		}
+		if err := s.ensureMinutesTranscription(info, meta, transcription); err != nil {
+			return err
+		}
+		if !s.minutesRoomActive(info.RoomId, info.DbTableId) {
+			return ErrMinutesForbidden
+		}
+		transcription.IsEnabled = true
+		return s.natsService.UpdateAndBroadcastRoomMetadata(info.RoomId, meta)
+	case "stop_transcription":
+		if err := s.stopMinutesTranscription(info.RoomId, transcription); err != nil {
+			return err
+		}
+		if !s.minutesRoomActive(info.RoomId, info.DbTableId) {
+			return nil
+		}
+		return s.natsService.UpdateAndBroadcastRoomMetadata(info.RoomId, meta)
+	}
+
 	summary := features.GetAiFeatures().GetMeetingSummarizationFeatures()
 	if req.Action == "start" || req.Action == "start_summary" {
-		if s.appConfig.Insights == nil || !s.appConfig.Insights.Enabled || !features.GetIsAllow() ||
+		if !insightsEnabled ||
 			!features.GetAiFeatures().GetIsAllow() || !summary.GetIsAllow() || (req.Action == "start" && !transcription.GetIsAllow()) {
 			return ErrMinutesForbidden
 		}
@@ -237,15 +261,20 @@ func (s *InsightsModel) applyMinutesAction(room *minutesRoom, info *plugnmeet.Na
 	}
 	var transcriptionErr error
 	if req.Action == "stop" {
-		transcriptionErr = s.EndRoomAgentTaskByServiceName(insights.ServiceTypeTranscription, info.RoomId, 5*time.Second)
-		if transcriptionErr == nil {
-			clearTranscriptionFlags(transcription)
-		}
+		transcriptionErr = s.stopMinutesTranscription(info.RoomId, transcription)
 	}
 	if !s.minutesRoomActive(info.RoomId, info.DbTableId) {
 		return errors.Join(summaryErr, transcriptionErr)
 	}
 	return errors.Join(summaryErr, transcriptionErr, s.natsService.UpdateAndBroadcastRoomMetadata(info.RoomId, meta))
+}
+
+func (s *InsightsModel) stopMinutesTranscription(roomID string, features *plugnmeet.InsightsTranscriptionFeatures) error {
+	if err := s.EndRoomAgentTaskByServiceName(insights.ServiceTypeTranscription, roomID, 5*time.Second); err != nil {
+		return err
+	}
+	clearTranscriptionFlags(features)
+	return nil
 }
 
 func (s *InsightsModel) minutesRoomActive(roomID string, tableID uint64) bool {

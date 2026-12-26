@@ -221,7 +221,7 @@ func (s *realtimeStream) sendSessionUpdate(spokenLang string) error {
 		"turn_detection": map[string]interface{}{
 			"type":                "server_vad",
 			"threshold":           0.2,
-			"silence_duration_ms": 400,
+			"silence_duration_ms": 900,
 		},
 	}
 	if spokenLang != "" {

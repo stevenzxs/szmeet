@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,15 +131,74 @@ func TestMinutesActionsAndSequence(t *testing.T) {
 	}
 }
 
+func TestMinutesTranscriptionActionsAreValid(t *testing.T) {
+	for _, action := range []string{"start_transcription", "stop_transcription"} {
+		if !(MinutesRequest{Action: action}).Valid() {
+			t.Errorf("%s must be accepted", action)
+		}
+	}
+	if (MinutesRequest{Action: "restart_transcription"}).Valid() {
+		t.Fatal("unknown transcription action was accepted")
+	}
+}
+
+func TestMinutesSummaryStitchesAdjacentFinalsBySpeakerAndLanguage(t *testing.T) {
+	model := new(InsightsModel)
+	room := model.lockMinutesRoom("meeting")
+	defer room.control.Unlock()
+	resetMinutesForRoom(room, 1)
+	var inputs []string
+	room.startSummary(context.Background(), 15*time.Second, func(_ context.Context, text string) (string, error) {
+		inputs = append(inputs, text)
+		return "发布计划", nil
+	})
+	t.Cleanup(room.stopSummary)
+	start := time.Now().UTC()
+	add := func(offset time.Duration, speaker, lang, text string) {
+		t.Helper()
+		data, err := json.Marshal(map[string]any{
+			"room_id": "meeting", "room_table_id": 1, "at": start.Add(offset),
+			"speaker_id": speaker, "language": lang, "text": text,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		model.IngestMinutesFinal(&nats.Msg{Data: data})
+	}
+	add(0, "alice", "zh-CN", "周五发布，")
+	add(time.Second, "alice", "zh-CN", "张三回归。")
+	add(2*time.Second, "bob", "zh-CN", "先跑测试。")
+	add(3*time.Second, "bob", "en-US", "Run the")
+	add(4*time.Second, "bob", "en-US", "smoke tests.")
+	add(12*time.Second, "bob", "en-US", "Report results.")
+	add(13*time.Second, "", "en-US", "Unknown speaker.")
+	add(14*time.Second, "", "en-US", "Another unknown speaker.")
+	room.summarizeWindow(room.generation, start.Add(15*time.Second))
+	add(14*time.Second, "bob", "en-US", "Too late for its window.")
+	add(16*time.Second, "bob", "en-US", "Next window.")
+	add(17*time.Second, "bob", "en-US", "Separate sentence.")
+	long := strings.Repeat("长", 81)
+	add(18*time.Second, "bob", "zh-CN", long)
+	add(19*time.Second, "bob", "zh-CN", "新段落。")
+	room.summarizeWindow(room.generation, start.Add(30*time.Second))
+	want := []string{"周五发布，张三回归。\n先跑测试。\nRun the smoke tests.\nReport results.\nUnknown speaker.\nAnother unknown speaker.", "Next window.\nSeparate sentence.\n" + long + "\n新段落。"}
+	if !reflect.DeepEqual(inputs, want) {
+		t.Fatalf("summary inputs = %q, want %q", inputs, want)
+	}
+	if cards := room.cardsSince(0); len(cards) != 2 || cards[1].Seq != 2 || !cards[0].EndTime.Equal(start.Add(15*time.Second)) {
+		t.Fatalf("unexpected card sequence or interval: %+v", cards)
+	}
+}
+
 func TestMinutesCardsRetainedAndLateResultDiscarded(t *testing.T) {
 	room := new(minutesRoom)
 	summarize := func(context.Context, string) (string, error) { return "周五发布新版本", nil }
 	room.startSummary(context.Background(), time.Hour, summarize)
 	t.Cleanup(room.stopSummary)
 	now := time.Now().UTC()
-	room.addFinal(now, "周五发布")
+	room.addFinal(insights.MinutesFinalEvent{At: now, Text: "周五发布"})
 	room.summarizeWindow(room.generation, now.Add(time.Second))
-	room.addFinal(now.Add(2*time.Second), "张三负责回归")
+	room.addFinal(insights.MinutesFinalEvent{At: now.Add(2 * time.Second), Text: "张三负责回归"})
 	room.summarizeWindow(room.generation, now.Add(3*time.Second))
 	old := room.generation
 	room.stopSummary()
@@ -164,7 +224,7 @@ func TestMinutesRestartWaitsForCanceledProviderCall(t *testing.T) {
 		return "过期纪要", nil
 	})
 	defer room.stopSummary()
-	room.addFinal(time.Now().UTC(), "旧的转录")
+	room.addFinal(insights.MinutesFinalEvent{At: time.Now().UTC(), Text: "旧的转录"})
 	oldGeneration := room.generation
 	go func() {
 		defer close(done)
@@ -177,7 +237,7 @@ func TestMinutesRestartWaitsForCanceledProviderCall(t *testing.T) {
 		calls++
 		return "新的纪要", nil
 	})
-	room.addFinal(time.Now().UTC(), "新的转录")
+	room.addFinal(insights.MinutesFinalEvent{At: time.Now().UTC(), Text: "新的转录"})
 	room.summarizeWindow(room.generation, time.Now().UTC())
 	close(release)
 	<-done
