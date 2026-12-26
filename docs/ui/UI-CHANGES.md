@@ -11,6 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
+| UI-20261226-04 | 2026-12-26 | **待实现** | 系统管理·会议纪要服务方案：字段停止输入自动保存（失焦/回车立即保存，保存中/已保存/保存失败状态）、点击方案名称即时切换（选中高亮 + 当前方案 Badge，切换前 flush 草稿）、两方案配置独立保留、切换/保存不关闭会议纪要总开关、会管服务 3 URL 可用、术语统一为「阿里百炼 / 会管服务」 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 15 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/58 |
 | UI-20261226-03 | 2026-12-26 | **已实现**（前端 PR #56，merge `69df4ab5`，源 `fd0148b`；后端 PR #55，merge `a9cc0a6c`，源 `e71fb43`；设计 PR #54，merge `5f8a8523`；TC-MI-009/014/015/016、TC-AM-009、TC-MT-006 通过，既有 MI 回归通过、AM 9/9、MT 6/6、RTT 8/8 全绿） | 会议纪要第四轮反馈：页脚 `字幕开/关`（仅显隐本机字幕、同样式无间隙）、`会中总结停止/启动`、`小结` 卡片标题与导出小标题、顶部吸顶可折叠「会议纪要」卡片（展开 160px/折叠 48px、内滚、标题下载）、历史列表 `has_minutes` 下载会议纪要、后台 5 列表页搜索/重置防抖加载态、首页刷新按钮可见反馈 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 25 light/dark、23 light/dark、24 light） | 设计 PR https://github.com/stevenzxs/szmeet/pull/54（merge `5f8a8523`） |
 | UI-20261226-02 | 2026-12-26 | **已实现**（实现 PR #52，merge `05354ddc`，源 `50e4fa7`；后端 #51，merge `8b39388e`，源 `a06dc68`；TC-MI-009~013 5/5 通过，MI 13/13、RTT 8/8 全绿） | 会议纪要第三轮反馈：页脚双控件（字幕 Switch / 会中总结图标）、滚动跟随、折叠方向、转写文本规范、字幕历史打开态 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/50（merge `48518d8f`） |
 | UI-20261226-01 | 2026-12-26 | **已实现**（实现 PR #44，merge `ab2df4c3`；后端 #45，merge `ba19b849`；配套 #46/`9549359e`、#47/`0bcc9520`；TC-MI-001~007 7/7 通过） | 会中纪要：标题／连续转写与独立折叠总结／单图标页脚；工具栏开关即时反馈、后台异步收敛 | `docs/ui/meeting-suite-20261226.fig`（47→49 张，新增 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/43 |
@@ -24,6 +25,60 @@
 | UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
 | UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
 | UI-20261224-01 | 2026-12-24 | **已撤销（优化目标误选，勿实现）** | ~~admin-suite 品牌~~（已撤销；正确目标见 `UI-20261224-02`） | ~~`docs/ui/admin-suite-20261224-zhsz.fig`~~（本批已从仓库移除） | https://github.com/stevenzxs/szmeet/pull/3 |
+
+---
+
+## UI-20261226-04 · 系统管理·会议纪要服务方案：字段自动保存、点击方案名称切换与会管服务可用（2026-12-26）
+
+- 状态：**待实现**（frontend-bot item 72、backend-bot item 71 并行实现，test-bot item 73 验收：`TC-AM-010`、`TC-MI-017`；实现合入并验收后由本台账回填「已实现」与实现 PR/commit）
+- 提出 / 制作：UI bot（test-bot 派单 `msg_37d78466cc88`：2026-12-26 主人在 test-bot Home Chat 第五轮反馈「会议纪要服务方案 修改字段后自动保存，点击方案名称切换。选择会管服务后，会议纪要功能不可用」，并再次指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」；本次 UI 交付仅同步设计稿、设计说明、交互文档与台账，不修改产品源码与 `docs/test/**`）
+- 影响范围：`#/manager` 系统管理页（`15 系统管理 · light/dark`）的「会议纪要服务方案」区块（方案卡片、字段表单、自动保存与切换状态规范）、外观主题说明术语；文档中的会管服务术语统一
+- 对应设计稿：`docs/ui/meeting-suite-20261226.fig`（SHA-256：`8ac7d76e823e49f53030bba7039d31455ea6ed2df69bcaaeffb0cc5019f530d3`，大小 1900259 字节；基线 `b5bc05b57c4366fd0b48f9fba22093121c0a006d90a6d0cca9c9f245c9b4440d`（`UI-20261226-03` 落盘版）；画板仍为 **49** 张，仅更新 `15 系统管理 · light/dark`，其余 47 张画板未动）
+- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（新增「系统管理·会议纪要服务方案自动保存与方案切换（2026-12-26，UI-20261226-04）」章节；更新系统管理设置页术语与系统管理主题说明）；`docs/ui/meeting-suite-20261219-interactions.md`（v1.8：§1 新增「系统设置自动保存与方案切换（15）」；§2.15 元素表更新方案卡片/字段自动保存/状态表；§4 维护约定）。随附素材：无新增。
+- 设计 PR：https://github.com/stevenzxs/szmeet/pull/58
+- 关联实现与测试：frontend-bot item 72 → 前端实现（字段防抖自动保存、切换前 flush 草稿、方案切换/flush/错误反馈、两方案独立、`enabled` 不被误关）；backend-bot item 71 → 后端实现（`PUT /api/v1/admin/system-settings/meeting-notes` 局部更新修复 + 会管服务 provider ASR WebSocket/总结/纪要运行时接入）；test-bot item 73 / 用例 `TC-AM-010`（修改字段不失焦自动保存、点击方案名称切换、两方案独立保留、局部更新不清除 `enabled`）、`TC-MI-017`（选择会管服务后会议纪要转写/会中总结可用）。
+
+### 变更明细表
+
+| 位置 / 范围 | 元素 | 改前 | 改后 | 验收标准 |
+|---|---|---|---|---|
+| 15 板 · 术语 | 方案名称与说明 | 画板/文档使用「会管理服务」「会管理平台」「管理平台」（如「阿里百炼 / 会管理服务」「选择管理平台默认显示主题」） | 统一为 **「会管服务」**（方案名称 `阿里百炼` / `会管服务`，服务标题保持 `会议纪要服务方案`）；外观主题说明改为「选择**管理后台**默认显示主题」（仅术语，主题同步规则不变）；画板可见文本不再出现「会管理 / 会管理平台 / 管理平台」；方案卡片字段组图层名同步「会管」 | 画板/交互文档/设计说明系统管理相关文案统一为「会管服务」；页面副标题保持「管理外观、邮箱 SMTP 与会议纪要服务」；服务区块标题保持「会议纪要服务方案」 |
+| 15 板 · 方案卡片选中态 | 当前方案高亮与 Badge | `阿里百炼` 选中（蓝描边 + 当前方案标签占满余宽），`会管服务` 未选中（灰圆点） | **`会管服务` 为当前方案（选中）**：卡片蓝色高亮（light 底 `#EFF6FF` + 描边 `#2563EB`；dark 底 `#16263F` + 描边 `#60A5FA`），标题左侧 `circle-dot` 主色圆点 + **`当前方案`** 紧凑绿色 Badge（light `#E8F8EF`/`#86EFAC`/`#166534`；dark `#123B2C`/`#166534`/`#2DD17E`）；`阿里百炼` 未选中（灰圆点 `circle` + 中性描边）；两张方案卡并排常显各自表单，标题右侧均显示 `已保存` chip；标题行/卡片增加可点击切换语义 | 选中卡蓝色高亮 + 包含「当前方案」文本；点击 `会管服务` 后 `provider=management-platform`、`enabled=true`，点击 `阿里百炼` 后 `provider=bailian`、`enabled=true`；两方案配置独立保留互不清空（TC-AM-010） |
+| 15 板 · 标题说明与状态规范 | 自动保存与切换说明 | 副说明「选择方案或修改字段后自动生效。」；无保存状态规范 | 副说明：**`点击方案名称即时切换；修改字段停止输入后自动保存（失焦/回车立即保存），失败在字段下方提示。`**；方案卡下方新增 54px「自动保存状态规范」条：状态 chip `保存中…`（loader 主色）、`已保存`（check 成功色）、`保存失败 · 字段下方提示`（alert 危险色）；说明 `无保存按钮；失焦/回车立即保存；切换前先保存草稿，失败停留当前方案。` 与 `点击方案名称（阿里百炼 / 会管服务）即时切换：选中卡片蓝色高亮 +「当前方案」Badge；两方案配置独立保存、不关闭会议纪要总开关；会管服务配置 3 个 URL 后可用。` | 画板可见文案与交互文档一致；无「保存方案 / 保存设置 / 取消」按钮；状态 chip 覆盖保存中/已保存/保存失败三态 |
+| 15 板 · 字段自动保存 | 方案字段保存触发与反馈 | 仅失焦/回车触发，修改后停留输入框不失焦不保存；无保存状态提示；保存字段可能误关 `enabled` | 字段值变化停止输入约 **1–3s 自动保存**（无需失焦/回车/点击保存），测试窗口 4.5s 内持久化到 `GET /api/v1/admin/system-settings`；`blur`/`Enter` 立即保存；保存中显示 `保存中…`（输入框保持可编辑不阻塞），成功显示 `已保存`，失败在**对应字段下方**红色错误提示（保留草稿、可重试）；字段 PUT 发送 `{configProvider, config}` 省略 `enabled` 时后端保留 `enabled=true`；两方案配置独立 | 修改字段保持焦点 4.5s 内 `meetingNotes` 对应值更新且 `enabled` 仍为 `true`；PUT 局部更新仅传 `{configProvider, config}` 或 `{provider}` 时不清除 `enabled`/另一方案配置；显式 `{enabled:false}` 才关闭、`{enabled:true}` 才开启（TC-AM-010） |
+| 15 板 · 点击方案名称切换 | 方案切换与草稿 flush | 方案名称不可作为切换入口（单选卡片），切换前未保存草稿可能丢失；点击方案/仅保存字段可能把省略的 `enabled` 当 false | 点击方案名称 `阿里百炼` / `会管服务` **即时切换**当前方案并保存 `provider`；切换前若当前字段有未保存草稿（防抖未触发/保存中）**先 flush 保存**再切换；草稿保存失败则**中止切换、停留当前方案**并在字段下方提示；切换后目标卡片高亮 + 当前方案 Badge，另一方案取消高亮；切换不清空另一方案配置、不关闭会议纪要总开关（`enabled` 保持 true），界面文案不暗示「切换会停用」 | 修改百炼字段后立即点击会管服务：原方案草稿保存成功、`provider=management-platform`、`enabled=true`、刷新不丢字段；来回切换两方案配置独立保留；草稿保存失败时不切换且字段下方有错误提示 |
+| 15 板 · 会管服务可用性 | 会管服务表单与会议纪要功能 | 选择 `management-platform` 后会议纪要不可用（provider 运行时未实现 + 局部更新 bug），报 `meeting summarization credentials unavailable`/provider 未实现；表单/文档称「会管理服务」 | 选中 `会管服务` 并配置 `ASR WebSocket URL`、`会议总结 URL`、`会议纪要 URL`（3 个字段，保持既有示例值）后，会议纪要功能（实时转写、会中总结、纪要）正常可用；会管表单不含 Token 字段或 Token 相关提示文案（会管 Token 由 Jigasi 部署配置管理，不作为界面内容展示；画板可见文本不含 Token）；百炼 6 字段不变 | 选择会管服务后打开会议纪要面板 45s 内 `GET /api/insights/minutes/status` 返回 `running=true`、`transcription_enabled=true`、`summarization_enabled=true`；60s 内出现真实中文转写；120s 内生成含中文正文的小结卡片；页面无 provider 未实现/凭据缺失/503 错误（TC-MI-017）；会管表单仅 3 个字段且无 Token 文案 |
+
+### 精确文案、状态与接口速查
+
+- 术语：`阿里百炼` / `会管服务`；服务区块标题 `会议纪要服务方案`；会管字段标签精确为 `ASR WebSocket URL`、`会议总结 URL`、`会议纪要 URL`；百炼字段标签 `ASR API Key`、`北京 Workspace ID`、`ASR 模型`、`总结 API Key`、`总结 Endpoint`、`总结模型`；外观主题说明 `选择管理后台默认显示主题，与左下角主题切换实时同步、刷新后保持一致`。
+- 标题副说明：`点击方案名称即时切换；修改字段停止输入后自动保存（失焦/回车立即保存），失败在字段下方提示。`
+- 状态 chip：`保存中…`、`已保存`、`保存失败 · 字段下方提示`；规范文案：`无保存按钮；失焦/回车立即保存；切换前先保存草稿，失败停留当前方案。`、`点击方案名称（阿里百炼 / 会管服务）即时切换：选中卡片蓝色高亮 +「当前方案」Badge；两方案配置独立保存、不关闭会议纪要总开关；会管服务配置 3 个 URL 后可用。`
+- 字段自动保存：输入停止约 1–3s 防抖自动保存；`blur`/`Enter` 立即保存；无保存按钮；保存中不阻塞继续输入；失败在字段下方红字错误提示并保留草稿可重试；字段 PUT 局部更新 `{configProvider, config}`，不携带 `enabled:false`。
+- 方案切换：点击方案名称（`阿里百炼` / `会管服务`，保留 `#bailian-heading` / `#management-platform-heading` 按钮包裹）→ 先 flush 当前草稿 → `PUT /meeting-notes` 切换 `provider`；成功后选中卡高亮 +「当前方案」Badge；草稿 flush 失败则中止切换并停留当前方案；`enabled` 始终保持 `true`（仅显式 `{enabled:false}` 才关闭）。
+- 后端局部更新：`PUT /api/v1/admin/system-settings/meeting-notes` 仅传 `{provider}` 或 `{configProvider, config}`（省略 `enabled`）时保留原 `enabled=true`、当前 provider 与另一方案配置；响应返回最新完整 `meetingNotes`。
+- 会管服务运行时：`platformUrl`（ASR WebSocket）/ `summaryUrl`（会议总结 POST）/ `minutesUrl`（会议纪要 POST）配置后实时转写、会中总结、纪要可用；不得返回 provider 未实现/凭据缺失错误。
+
+### 状态表（会议纪要服务方案）
+
+| 当前状态 | 触发动作 | UI 即时变化 | 后端 / 结果 |
+|---|---|---|---|
+| 初始（会管服务当前、`enabled=true`、三 URL 已配置） | 打开系统管理页 | 会管服务卡蓝色高亮 + 当前方案 Badge；两卡均显示已保存；阿里百炼灰点未选中；两套表单并排显示 | 无请求 |
+| 任一字段输入中 | 修改字段值 | 输入框可编辑；不立即请求（防抖等待停止输入约 1–3s） | 草稿保留 |
+| 停止输入约 1–3s | 无失焦/无回车 | 状态变 `保存中…`（loader），输入框保持可编辑 | `PUT /meeting-notes` 局部更新 `{configProvider, config}`；省略 `enabled` 保留 `enabled=true` 与另一方案配置 |
+| 保存成功 | PUT 200 并持久化 | 状态变 `已保存`（check） | `GET /api/v1/admin/system-settings` 中字段值更新，`enabled=true`，另一方案配置不变 |
+| 保存失败 | PUT 非 200 / 校验失败 | 对应字段下方红色错误提示；状态 `保存失败 · 字段下方提示`；保留草稿与上次已保存值 | `enabled` 保持 `true`；可继续编辑，再次停止输入/失焦/回车重试 |
+| 失焦 / 回车 | 字段 blur 或 Enter | 立即取消防抖并保存 | 同保存流程 |
+| 点击方案名称（有未保存草稿） | 点击 `会管服务` 或 `阿里百炼` 名称 | 先 flush 当前方案草稿，再切换高亮与当前方案 Badge；原方案配置保留 | 先保存原方案草稿，再 `PUT {provider}`；`enabled=true`；两套配置独立保留 |
+| 点击方案名称（草稿保存失败） | 当前草稿 PUT 失败 | 中止切换、停留当前方案；出错字段下方提示 | 不切换 provider（或失败回退保持原 provider）；`enabled=true` |
+| 选择会管服务并配置 3 个 URL 后进房 | 打开会议纪要面板 | 面板正常打开，无 provider 未实现/凭据缺失错误 | `GET /api/insights/minutes/status` 返回 `running=true`、`transcription_enabled=true`、`summarization_enabled=true`；60s 内真实中文转写；120s 内生成含中文小结卡片（TC-MI-017） |
+
+### 明确不在本次改动范围内
+
+- 不改产品业务实现代码（frontend-bot item 72 / backend-bot item 71 实现）与 `docs/test/**`（test-bot 维护）；不在本次验收实现后回填状态（待实现合入验收后由 test-bot 再派单）。
+- 只改 `15 系统管理` light/dark 的会议纪要服务方案区块与外观主题说明术语；不改邮箱 SMTP 设置、主题切换逻辑、注册规则、其他 47 张画板（含 01–14、16–25）。
+- 会管表单不新增字段、不添加 Token 字段或 Token 相关提示文案；不改百炼字段与 API Key 仅写入不回显规则；不改演示 URL 示例值。
+- 不改既有 SMTP「发送测试邮件」独立测试操作；不改变系统管理页其他卡片视觉基线；不新增独立保存按钮。
 
 ---
 
