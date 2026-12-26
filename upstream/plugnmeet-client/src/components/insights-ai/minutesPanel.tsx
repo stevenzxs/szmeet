@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Switch } from '@headlessui/react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Download, PlayerPlay, PlayerStop, X } from '@ricons/tabler';
@@ -10,6 +10,7 @@ import {
   formatTranscriptText,
   toggleMinutesCard,
 } from '../../store/slices/minutesPanelSlice';
+import { setShowLocalSubtitles } from '../../store/slices/speechServicesSlice';
 import { getTranscriptSeparator } from '../../helpers/transcriptText';
 import { Button } from '../ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
@@ -20,7 +21,6 @@ interface MinutesPanelProps {
   blocked: boolean;
   canControl: boolean;
   onToggleSummary: () => void;
-  onToggleTranscription: (enabled: boolean) => void;
 }
 
 type AnchorSession = {
@@ -50,24 +50,22 @@ const findCardHeader = (content: HTMLElement, cardId: string): HTMLButtonElement
   return null;
 };
 
-const MinutesPanel = ({
-  open,
-  blocked,
-  canControl,
-  onToggleSummary,
-  onToggleTranscription,
-}: MinutesPanelProps) => {
+const MinutesPanel = ({ open, blocked, canControl, onToggleSummary }: MinutesPanelProps) => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const { items, actual, optimistic, error } = useAppSelector((state) => state.minutesPanel);
-  const summaryCardTitle = t('productRoom.minutes.summaryCardTitle', '会中总结');
+  const showLocalSubtitles = useAppSelector((state) => state.speechServices.showLocalSubtitles);
+  const summaryCardTitle = t('productRoom.minutes.summaryCardTitle', '小结');
+  const summaryFooterLabel = t('productRoom.minutes.summaryFooterLabel', '会中总结');
+  const summaryRunningText = t('productRoom.minutes.summaryRunning', '停止');
+  const summaryStoppedText = t('productRoom.minutes.summaryStopped', '启动');
   const onText = t('productRoom.minutes.stateOn', '开');
   const offText = t('productRoom.minutes.stateOff', '关');
   const flags = optimistic ?? actual;
-  const transcriptionRunning = flags.transcription_enabled;
   const summaryRunning = flags.summarization_enabled;
   const summaryLabel = summaryRunning ? '停止会中总结' : '启动会中总结';
   const SummaryIcon = summaryRunning ? PlayerStop : PlayerPlay;
+  const [docExpanded, setDocExpanded] = useState(true);
 
   const contentRef = useRef<HTMLDivElement>(null);
   const followingRef = useRef(true);
@@ -226,20 +224,6 @@ const MinutesPanel = ({
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-suite-border px-4 py-2.5 dark:border-suite-border-dark">
           <h3 className="text-sm font-semibold">会议纪要</h3>
           <div className="flex items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="下载会议纪要"
-                  onClick={download}
-                  disabled={blocked}
-                >
-                  <Download width={17} height={17} aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>下载会议纪要</TooltipContent>
-            </Tooltip>
             <Button
               variant="ghost"
               size="icon"
@@ -259,7 +243,7 @@ const MinutesPanel = ({
             if (e.deltaY < 0) followingRef.current = false;
           }}
           style={{ overflowAnchor: 'none' }}
-          className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 [overflow-anchor:none]"
+          className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4 [overflow-anchor:none]"
         >
           {blocked ? (
             <p className="text-sm text-suite-muted dark:text-suite-muted-dark">
@@ -267,99 +251,168 @@ const MinutesPanel = ({
             </p>
           ) : (
             <>
-              {error && (
-                <p role="status" className="text-xs text-suite-danger dark:text-suite-danger-dark">
-                  {error}
-                </p>
-              )}
-              {!items.length && (
-                <p className="text-sm text-suite-muted dark:text-suite-muted-dark">
-                  暂无会议纪要。
-                </p>
-              )}
-              {items.map((item, index) =>
-                item.kind === 'transcript' ? (
-                  <p
-                    key={`transcript-${index}`}
-                    data-minutes-transcript="true"
-                    className="text-sm leading-7 break-words"
-                  >
-                    {formatTranscriptSpeakerPrefix(item.speaker, item.speakerId)}
-                    {item.completedText}
-                    {item.partialText && (
-                      <>
-                        {getTranscriptSeparator(item.completedText, item.partialText)}
-                        <span className="text-suite-muted dark:text-suite-muted-dark">
-                          {item.partialText}
-                        </span>
-                      </>
-                    )}
-                  </p>
-                ) : (
-                  <section
-                    key={item.id}
-                    data-minutes-summary-card="true"
-                    data-minutes-card-id={item.id}
-                    className="rounded-lg border border-suite-border bg-suite-subtle dark:border-suite-border-dark dark:bg-suite-subtle-dark"
-                  >
+              <section
+                data-minutes-document-card="true"
+                className="sticky top-3 z-10 overflow-hidden rounded-[10px] border border-suite-border bg-suite-surface shadow-sm dark:border-suite-border-dark dark:bg-suite-surface-dark"
+              >
+                <div className="flex h-12 items-center justify-between gap-1 border-b border-suite-border px-3 dark:border-suite-border-dark">
+                  <h4 className="text-sm font-semibold text-suite-text dark:text-suite-text-dark">
+                    会议纪要
+                  </h4>
+                  <div className="flex items-center gap-1">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          data-minutes-document-download="true"
+                          aria-label="下载会议纪要"
+                          onClick={download}
+                        >
+                          <Download width={16} height={16} aria-hidden="true" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>下载会议纪要</TooltipContent>
+                    </Tooltip>
                     <Button
                       variant="ghost"
-                      aria-expanded={item.expanded}
-                      className="h-auto w-full justify-between px-3 py-2.5 text-start"
-                      onClick={(e) => handleCardHeaderToggle(item.id, e.currentTarget)}
+                      size="icon"
+                      aria-expanded={docExpanded}
+                      aria-label="折叠会议纪要"
+                      onClick={() => setDocExpanded(!docExpanded)}
                     >
-                      <span className="font-semibold">{summaryCardTitle}</span>
                       <ChevronDown
                         width={15}
                         height={15}
                         aria-hidden="true"
-                        className={item.expanded ? 'rotate-180' : undefined}
+                        className={docExpanded ? 'rotate-180' : undefined}
                       />
                     </Button>
-                    {item.expanded && (
-                      <div className="space-y-2 px-3 pt-0.5 pb-3">
-                        <div className="text-xs text-suite-muted dark:text-suite-muted-dark">
-                          <time dateTime={item.start_time}>{formatTime(item.start_time)}</time>
-                          {'–'}
-                          <time dateTime={item.end_time}>{formatTime(item.end_time)}</time>
-                        </div>
-                        <MarkdownContent text={item.text} className="text-sm leading-6" />
-                      </div>
+                  </div>
+                </div>
+                {docExpanded && (
+                  <div
+                    data-minutes-document-content="true"
+                    className="h-[112px] overflow-y-auto px-3 py-2 text-xs leading-6 text-suite-text dark:text-suite-text-dark"
+                  >
+                    {!items.length ? (
+                      <p className="text-suite-muted dark:text-suite-muted-dark">暂无会议纪要。</p>
+                    ) : (
+                      items.map((item, index) =>
+                        item.kind === 'transcript' ? (
+                          <p key={`doc-transcript-${index}`} className="break-words">
+                            {formatTranscriptText(item)}
+                          </p>
+                        ) : (
+                          <div key={item.id} className="mt-2 first:mt-0">
+                            <p className="font-semibold">
+                              {summaryCardTitle} ({formatTime(item.start_time)}–
+                              {formatTime(item.end_time)})
+                            </p>
+                            <MarkdownContent text={item.text} className="text-xs leading-5" />
+                          </div>
+                        ),
+                      )
                     )}
-                  </section>
-                ),
-              )}
+                  </div>
+                )}
+              </section>
+
+              <div className="mt-4 space-y-4">
+                {error && (
+                  <p
+                    role="status"
+                    className="text-xs text-suite-danger dark:text-suite-danger-dark"
+                  >
+                    {error}
+                  </p>
+                )}
+                {!items.length && (
+                  <p className="text-sm text-suite-muted dark:text-suite-muted-dark">
+                    暂无会议纪要。
+                  </p>
+                )}
+                {items.map((item, index) =>
+                  item.kind === 'transcript' ? (
+                    <p
+                      key={`transcript-${index}`}
+                      data-minutes-transcript="true"
+                      className="text-sm leading-7 break-words"
+                    >
+                      {formatTranscriptSpeakerPrefix(item.speaker, item.speakerId)}
+                      {item.completedText}
+                      {item.partialText && (
+                        <>
+                          {getTranscriptSeparator(item.completedText, item.partialText)}
+                          <span className="text-suite-muted dark:text-suite-muted-dark">
+                            {item.partialText}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  ) : (
+                    <section
+                      key={item.id}
+                      data-minutes-summary-card="true"
+                      data-minutes-card-id={item.id}
+                      className="rounded-lg border border-suite-border bg-suite-subtle dark:border-suite-border-dark dark:bg-suite-subtle-dark"
+                    >
+                      <Button
+                        variant="ghost"
+                        aria-expanded={item.expanded}
+                        className="h-auto w-full justify-between px-3 py-2.5 text-start"
+                        onClick={(e) => handleCardHeaderToggle(item.id, e.currentTarget)}
+                      >
+                        <span className="font-semibold">{summaryCardTitle}</span>
+                        <ChevronDown
+                          width={15}
+                          height={15}
+                          aria-hidden="true"
+                          className={item.expanded ? 'rotate-180' : undefined}
+                        />
+                      </Button>
+                      {item.expanded && (
+                        <div className="space-y-2 px-3 pt-0.5 pb-3">
+                          <div className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                            <time dateTime={item.start_time}>{formatTime(item.start_time)}</time>
+                            {'–'}
+                            <time dateTime={item.end_time}>{formatTime(item.end_time)}</time>
+                          </div>
+                          <MarkdownContent text={item.text} className="text-sm leading-6" />
+                        </div>
+                      )}
+                    </section>
+                  ),
+                )}
+              </div>
             </>
           )}
         </div>
 
         <footer className="flex min-h-14 shrink-0 flex-nowrap items-center justify-between gap-x-2 border-t border-suite-border px-3 py-2 dark:border-suite-border-dark">
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-suite-text dark:text-suite-text-dark">
-              {t('productRoom.minutes.transcriptionLabel', '字幕')}
-            </span>
-            <span
-              data-minutes-transcription-status
-              className="text-suite-muted dark:text-suite-muted-dark"
-            >
-              {transcriptionRunning ? onText : offText}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex shrink-0 items-center text-[15px] font-bold leading-none text-suite-text dark:text-suite-text-dark">
+              <span data-minutes-transcription-label>
+                {t('productRoom.minutes.transcriptionLabel', '字幕')}
+              </span>
+              <span data-minutes-transcription-status>{showLocalSubtitles ? onText : offText}</span>
             </span>
             <Switch
-              checked={transcriptionRunning}
-              onChange={(enabled) => onToggleTranscription(enabled)}
-              disabled={!canControl || blocked}
+              checked={showLocalSubtitles}
+              onChange={(enabled) => dispatch(setShowLocalSubtitles(enabled))}
+              disabled={blocked}
               data-minutes-transcription-toggle="true"
               aria-label={t('productRoom.minutes.transcriptionSwitchLabel', '字幕开关')}
               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-suite-primary/40 ${
-                transcriptionRunning
+                showLocalSubtitles
                   ? 'bg-suite-primary dark:bg-suite-primary-dark'
                   : 'bg-slate-300 dark:bg-slate-600'
-              } ${!canControl || blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+              } ${blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
             >
               <span
                 aria-hidden="true"
                 className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                  transcriptionRunning
+                  showLocalSubtitles
                     ? 'ltr:translate-x-6 rtl:-translate-x-6'
                     : 'ltr:translate-x-1 rtl:-translate-x-1'
                 }`}
@@ -367,13 +420,12 @@ const MinutesPanel = ({
             </Switch>
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-suite-text dark:text-suite-text-dark">{summaryCardTitle}</span>
-            <span
-              data-minutes-summary-status
-              className="text-suite-muted dark:text-suite-muted-dark"
-            >
-              {summaryRunning ? onText : offText}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex shrink-0 items-center text-[15px] font-bold leading-none text-suite-text dark:text-suite-text-dark">
+              <span data-minutes-summary-label>{summaryFooterLabel}</span>
+              <span data-minutes-summary-status>
+                {summaryRunning ? summaryRunningText : summaryStoppedText}
+              </span>
             </span>
             <Tooltip>
               <TooltipTrigger asChild>

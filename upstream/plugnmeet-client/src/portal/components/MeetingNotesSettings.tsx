@@ -3,7 +3,7 @@ import { Badge } from '../../components/ui/badge';
 import { Card, CardContent } from '../../components/ui/card';
 import { cn } from '../../lib/utils';
 import { SettingsField, SettingsHeading } from './SettingsField';
-import { updateMeetingNotes, type MeetingNotes, type Provider } from '../systemSettings';
+import { updateMeetingNotes, type MeetingNotes } from '../systemSettings';
 
 const labels = { bailian: '阿里百炼', 'management-platform': '会管服务' } as const;
 // 字段元数据：[字段名, 标签, 输入类型, 占位提示]

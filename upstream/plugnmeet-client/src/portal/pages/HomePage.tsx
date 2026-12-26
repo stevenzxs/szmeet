@@ -1,5 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bolt, Check, Copy, Download, FileText, Hash, Plus, Refresh, Trash } from '@ricons/tabler';
+import {
+  Bolt,
+  Check,
+  Copy,
+  Download,
+  FileDownload,
+  FileText,
+  Hash,
+  Plus,
+  Refresh,
+  Trash,
+} from '@ricons/tabler';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import {
@@ -18,6 +29,7 @@ import MinutesDetailDialog from '../components/MinutesDetailDialog';
 import PortalRail from '../components/PortalRail';
 import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleMeetingDialog';
 import AdminPagination from '../components/admin/AdminPagination';
+import { downloadMeetingMinutes } from '../minutesDownload';
 import { showToast } from '../toast';
 import {
   buildMeetingLink,
@@ -36,6 +48,8 @@ interface HistoryMeeting {
   status: string;
   has_recording: boolean;
   has_summary: boolean;
+  /** 后端逐条返回：该会议是否已持久化 AI 会议纪要（可下载）。 */
+  has_minutes?: boolean;
   /** 当前请求用户是否为该会议创建者/房主（后端逐条返回）。 */
   is_owner?: boolean;
 }
@@ -91,6 +105,8 @@ const HomePage: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [downloadingRoom, setDownloadingRoom] = useState<string | null>(null);
 
+  const isAdmin = user?.role === 'admin';
+
   const loadLists = useCallback(async () => {
     try {
       // 一次刷新同时请求预定与历史两个接口（MT 回归保护）；两个 tab 各自走后端分页。
@@ -113,8 +129,10 @@ const HomePage: React.FC = () => {
       // 后端越界页码夹紧：响应 page 与请求页不一致时同步回状态，避免停留在空页。
       if (typeof s.page === 'number' && s.page !== schedPage) setSchedPage(s.page);
       if (typeof h.page === 'number' && h.page !== histPage) setHistPage(h.page);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载会议列表失败');
+      return false;
     }
   }, [schedPage, histPage]);
 
@@ -143,11 +161,15 @@ const HomePage: React.FC = () => {
     };
   }, [loadLists]);
 
+  const minDelay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
   const handleRefreshLists = async () => {
     if (refreshing) return;
     setRefreshing(true);
     try {
-      await loadLists();
+      // 忙碌/旋转至少持续 400ms，让用户可感知；同时真实重拉 scheduled/history 两个列表。
+      const [ok] = await Promise.all([loadLists(), minDelay(400)]);
+      if (ok) showToast('会议列表已刷新');
     } finally {
       setRefreshing(false);
     }
@@ -219,6 +241,15 @@ const HomePage: React.FC = () => {
     }
   };
 
+  const downloadMinutes = async (targetRoomId: string) => {
+    setError('');
+    try {
+      await downloadMeetingMinutes(targetRoomId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '下载会议纪要失败');
+    }
+  };
+
   const cancelMeeting = async () => {
     if (!confirmCancel) return;
     try {
@@ -271,6 +302,7 @@ const HomePage: React.FC = () => {
                     title="刷新会议列表"
                     onClick={handleRefreshLists}
                     disabled={refreshing}
+                    aria-busy={refreshing}
                     className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-suite-border bg-suite-surface text-suite-muted transition-colors hover:bg-suite-subtle hover:text-suite-text disabled:cursor-default disabled:opacity-60 dark:border-suite-border-dark dark:bg-suite-surface-dark dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark"
                   >
                     <Refresh
@@ -422,6 +454,22 @@ const HomePage: React.FC = () => {
                             </Button>
                           </TooltipTrigger>
                           <TooltipContent>下载会议录像</TooltipContent>
+                        </Tooltip>
+                      )}
+                      {h.has_minutes === true && (h.is_owner === true || isAdmin) && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              data-history-minutes-download="true"
+                              aria-label="下载会议纪要"
+                              onClick={() => void downloadMinutes(h.room_id)}
+                            >
+                              <FileDownload width={15} height={15} aria-hidden="true" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>下载会议纪要</TooltipContent>
                         </Tooltip>
                       )}
                       <Tooltip>

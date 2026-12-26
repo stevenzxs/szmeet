@@ -1,5 +1,5 @@
-import React from 'react';
-import { Download, FileText } from '@ricons/tabler';
+import React, { useState } from 'react';
+import { Download, FileDownload, FileText } from '@ricons/tabler';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import {
@@ -11,7 +11,9 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { apiRequest } from '../api';
+import { downloadMeetingMinutes } from '../minutesDownload';
 import { formatFullDateTime } from '../scheduleUtils';
+import { showToast } from '../toast';
 
 export interface MinutesMeetingInfo {
   room_id: string;
@@ -21,6 +23,8 @@ export interface MinutesMeetingInfo {
   status: string;
   has_recording: boolean;
   has_summary: boolean;
+  /** 后端逐条返回：是否已持久化 AI 会议纪要（可下载）。 */
+  has_minutes?: boolean;
 }
 
 interface MinutesDetailDialogProps {
@@ -34,10 +38,23 @@ const MinutesDetailDialog: React.FC<MinutesDetailDialogProps> = ({
   onClose,
   onDownloadRecording,
 }) => {
+  const [downloadingMinutes, setDownloadingMinutes] = useState(false);
+
   if (!meeting) return null;
 
   const copyRoomId = async () => {
     await window.navigator.clipboard?.writeText(meeting.room_id);
+  };
+
+  const handleDownloadMinutes = async () => {
+    setDownloadingMinutes(true);
+    try {
+      await downloadMeetingMinutes(meeting.room_id);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '下载会议纪要失败');
+    } finally {
+      setDownloadingMinutes(false);
+    }
   };
 
   return (
@@ -102,6 +119,12 @@ const MinutesDetailDialog: React.FC<MinutesDetailDialogProps> = ({
             <Button onClick={() => onDownloadRecording(meeting.room_id)}>
               <Download width={15} height={15} aria-hidden="true" />
               下载会议录制
+            </Button>
+          )}
+          {(meeting.has_summary || meeting.has_minutes) && (
+            <Button onClick={handleDownloadMinutes} disabled={downloadingMinutes}>
+              <FileDownload width={15} height={15} aria-hidden="true" />
+              下载会议纪要
             </Button>
           )}
         </DialogFooter>

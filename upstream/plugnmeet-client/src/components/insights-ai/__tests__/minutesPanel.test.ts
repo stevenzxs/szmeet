@@ -11,9 +11,9 @@ import minutesReducer, {
   addMinutesCards,
   addMinutesTranscript,
   setActualMinutesFlags,
-  setOptimisticMinutesFlags,
   toggleMinutesCard,
 } from '../../../store/slices/minutesPanelSlice';
+import { setShowLocalSubtitles } from '../../../store/slices/speechServicesSlice';
 import MinutesPanel from '../minutesPanel';
 
 type PanelState = ReturnType<typeof minutesReducer>;
@@ -21,6 +21,7 @@ type PanelState = ReturnType<typeof minutesReducer>;
 const { mockState, dispatch } = vi.hoisted(() => ({
   mockState: {
     minutesPanel: null as unknown as PanelState,
+    speechServices: { showLocalSubtitles: true },
     session: {
       currentRoom: { metadata: { roomFeatures: {} } },
       currentUser: { metadata: { isAdmin: true } },
@@ -40,19 +41,18 @@ vi.mock('../../../store', () => ({
 }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
 }));
 
 let container: HTMLDivElement;
 let root: Root;
 let onToggleSummary: Mock<() => void>;
-let onToggleTranscription: Mock<(enabled: boolean) => void>;
 
 const renderPanel = (canControl = true, overrides?: { blocked?: boolean; open?: boolean }) => {
   act(() => {
     root.render(
       React.createElement(MinutesPanel, {
         onToggleSummary,
-        onToggleTranscription,
         canControl,
         blocked: overrides?.blocked ?? false,
         open: overrides?.open ?? true,
@@ -152,8 +152,8 @@ const appendFinal = (text: string, speaker: string, id: string) => {
 describe('minutes panel', () => {
   beforeEach(() => {
     mockState.minutesPanel = seedTimeline();
+    mockState.speechServices.showLocalSubtitles = true;
     onToggleSummary = vi.fn();
-    onToggleTranscription = vi.fn();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -181,14 +181,15 @@ describe('minutes panel', () => {
     expect(panel.textContent).not.toMatch(/会议概览|行动项|启用会议摘要|AI 洞察观点|转写未开启/);
   });
 
-  it('labels summary cards 会中总结 and renders markdown with real <strong> and no literal **', () => {
+  it('labels summary cards 小结 and renders markdown with real <strong> and no literal **', () => {
     renderPanel();
     const cards = container.querySelectorAll('[data-minutes-summary-card="true"]');
     expect(cards).toHaveLength(1);
     const card = cards[0];
     const toggleBtn = card.querySelector('button[aria-expanded]')!;
     expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
-    expect(toggleBtn.textContent).toBe('会中总结');
+    expect(toggleBtn.textContent).toBe('小结');
+    expect(card.textContent).not.toContain('会中总结');
     expect(card.textContent).not.toContain('阶段总结');
 
     const body = card.querySelector('.markdown-content') as HTMLElement;
@@ -224,7 +225,7 @@ describe('minutes panel', () => {
     }
   });
 
-  it('exports downloaded Markdown with ## 会中总结 (...), speaker prefixes, punctuation and clean Chinese spacing', async () => {
+  it('exports downloaded Markdown with ## 小结 (...), speaker prefixes, punctuation and clean Chinese spacing', async () => {
     let exported: Blob | undefined;
     vi.spyOn(URL, 'createObjectURL').mockImplementation((obj) => {
       exported = obj as Blob;
@@ -245,7 +246,7 @@ describe('minutes panel', () => {
       reader.readAsText(exported!);
     });
     expect(text).toContain('# 会议纪要');
-    expect(text).toMatch(/## 会中总结 \([^\n]+\)/);
+    expect(text).toMatch(/## 小结 \([^\n]+\)/);
     expect(text).not.toContain('阶段总结');
     expect(text).toContain('管理员(u-15-aaa): 大家好！今天我们讨论，');
     expect(text).toContain('张三(u-15-bbb): 好的没问题。');
@@ -255,6 +256,56 @@ describe('minutes panel', () => {
       expect(line).not.toMatch(/[一-龥。，、！？；：]\s+[一-龥]/);
       expect(line).not.toContain('\n');
     }
+  });
+
+  it('renders a sticky collapsible 会议纪要 document card that mirrors the download content', () => {
+    renderPanel();
+    const card = container.querySelector<HTMLElement>('[data-minutes-document-card="true"]')!;
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain('会议纪要');
+
+    const toggle = card.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    const downloadBtn = card.querySelector<HTMLButtonElement>(
+      'button[data-minutes-document-download]',
+    )!;
+    expect(downloadBtn).not.toBeNull();
+    expect(downloadBtn.getAttribute('aria-label')).toBe('下载会议纪要');
+    expect(downloadBtn.textContent).toBe('');
+
+    // The document body mirrors the transcript + summary content without re-using the
+    // interactive data-minutes-transcript / data-minutes-summary-card attributes.
+    const content = card.querySelector<HTMLElement>('[data-minutes-document-content="true"]')!;
+    expect(content).not.toBeNull();
+    expect(content.textContent).toContain('管理员(u-15-aaa): 大家好！今天我们讨论，');
+    expect(content.textContent).toContain('张三(u-15-bbb): 好的没问题。');
+    expect(content.textContent).toContain('小结');
+    expect(content.querySelector('[data-minutes-transcript]')).toBeNull();
+    expect(content.querySelector('[data-minutes-summary-card]')).toBeNull();
+
+    // Collapsing hides the body (aria-expanded=false), expanding restores it.
+    act(() => {
+      toggle.click();
+    });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(card.querySelector('[data-minutes-document-content="true"]')).toBeNull();
+    act(() => {
+      toggle.click();
+    });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(card.querySelector('[data-minutes-document-content="true"]')).not.toBeNull();
+  });
+
+  it('renders the sticky document card before the transcript stream inside the content area', () => {
+    renderPanel();
+    const content = container.querySelector<HTMLElement>('[data-minutes-content="true"]')!;
+    const card = content.querySelector<HTMLElement>('[data-minutes-document-card="true"]')!;
+    const firstTranscript = content.querySelector<HTMLElement>('[data-minutes-transcript="true"]')!;
+    expect(
+      card.compareDocumentPosition(firstTranscript) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('keeps the footer summary control pure icon with summary-only callback', () => {
@@ -270,7 +321,6 @@ describe('minutes panel', () => {
       summaryBtn.click();
     });
     expect(onToggleSummary).toHaveBeenCalledOnce();
-    expect(onToggleTranscription).not.toHaveBeenCalled();
     expect(dispatch).not.toHaveBeenCalled();
 
     mockState.minutesPanel = minutesReducer(
@@ -287,10 +337,9 @@ describe('minutes panel', () => {
     ).toBe('启动会中总结');
   });
 
-  it('renders transcription switch and summary 开/关 statuses bound to optimistic ?? actual flags', () => {
+  it('renders the local subtitle switch and footer 字幕/会中总结 label+status contract', () => {
     renderPanel();
-    const panel = container.querySelector('[data-minutes-panel="true"]')!;
-    const footer = panel.querySelector('footer')!;
+    const footer = container.querySelector('[data-minutes-panel="true"] footer')!;
     expect(footer).not.toBeNull();
 
     const switchEl = footer.querySelector<HTMLButtonElement>(
@@ -301,20 +350,23 @@ describe('minutes panel', () => {
     expect(switchEl.getAttribute('aria-checked')).toBe('true');
     expect(switchEl.getAttribute('aria-label')).toBe('字幕开关');
     expect(switchEl.disabled).toBe(false);
-    expect(footer.textContent).toContain('字幕');
-    expect(footer.textContent).toContain('会中总结');
-    expect(footer.querySelector('[data-minutes-transcription-status]')?.textContent).toBe('开');
-    expect(footer.querySelector('[data-minutes-summary-status]')?.textContent).toBe('开');
 
-    // Optimistic state wins over stale actual for both flags.
-    mockState.minutesPanel = minutesReducer(
-      mockState.minutesPanel,
-      setOptimisticMinutesFlags({
-        running: false,
-        transcription_enabled: false,
-        summarization_enabled: true,
-      }),
-    );
+    // label/status share the same parent container and read as continuous text with no whitespace.
+    const tLabel = footer.querySelector('[data-minutes-transcription-label]')!;
+    const tStatus = footer.querySelector('[data-minutes-transcription-status]')!;
+    expect(tLabel.textContent).toBe('字幕');
+    expect(tStatus.textContent).toBe('开');
+    expect(tLabel.parentElement).toBe(tStatus.parentElement);
+    expect(tLabel.parentElement!.textContent).toBe('字幕开');
+
+    const sLabel = footer.querySelector('[data-minutes-summary-label]')!;
+    const sStatus = footer.querySelector('[data-minutes-summary-status]')!;
+    expect(sLabel.textContent).toBe('会中总结');
+    expect(sStatus.textContent).toBe('停止');
+    expect(sLabel.parentElement).toBe(sStatus.parentElement);
+    expect(sLabel.parentElement!.textContent).toBe('会中总结停止');
+
+    // Summary status flips to 启动 when summarization is off; the icon button aria-label follows.
     mockState.minutesPanel = minutesReducer(
       mockState.minutesPanel,
       setActualMinutesFlags({
@@ -324,68 +376,62 @@ describe('minutes panel', () => {
       }),
     );
     renderPanel();
-    expect(switchEl.getAttribute('aria-checked')).toBe('false');
-    expect(footer.querySelector('[data-minutes-transcription-status]')?.textContent).toBe('关');
-    expect(footer.querySelector('[data-minutes-summary-status]')?.textContent).toBe('开');
+    let footer2 = container.querySelector('[data-minutes-panel="true"] footer')!;
+    expect(footer2.querySelector('[data-minutes-summary-status]')?.textContent).toBe('启动');
     expect(
-      footer.querySelector('button[data-minutes-summary-toggle]')?.getAttribute('aria-label'),
-    ).toBe('停止会中总结');
+      footer2.querySelector('button[data-minutes-summary-toggle]')?.getAttribute('aria-label'),
+    ).toBe('启动会中总结');
 
-    // Optimistic summary off while actual summary on.
-    mockState.minutesPanel = minutesReducer(
-      mockState.minutesPanel,
-      setOptimisticMinutesFlags({
-        running: false,
-        transcription_enabled: true,
-        summarization_enabled: false,
-      }),
-    );
+    // Local subtitle switch reflects LOCAL display state, independent of the backend
+    // transcription_enabled flag (which stays true while subtitles are hidden).
+    mockState.speechServices.showLocalSubtitles = false;
     renderPanel();
-    expect(switchEl.getAttribute('aria-checked')).toBe('true');
-    expect(footer.querySelector('[data-minutes-transcription-status]')?.textContent).toBe('开');
-    expect(footer.querySelector('[data-minutes-summary-status]')?.textContent).toBe('关');
+    footer2 = container.querySelector('[data-minutes-panel="true"] footer')!;
     expect(
-      footer.querySelector('button[data-minutes-summary-toggle]')?.getAttribute('aria-label'),
+      footer2
+        .querySelector('button[data-minutes-transcription-toggle]')
+        ?.getAttribute('aria-checked'),
+    ).toBe('false');
+    expect(footer2.querySelector('[data-minutes-transcription-status]')?.textContent).toBe('关');
+    expect(
+      footer2.querySelector('button[data-minutes-summary-toggle]')?.getAttribute('aria-label'),
     ).toBe('启动会中总结');
   });
 
-  it('calls onToggleTranscription with next boolean on switch click without closing panel or touching summary callback', () => {
+  it('toggles only local subtitle visibility on switch click without closing the panel or touching summary', () => {
     renderPanel();
-    const switchEl = container.querySelector<HTMLButtonElement>(
+    let switchEl = container.querySelector<HTMLButtonElement>(
       'button[data-minutes-transcription-toggle]',
     )!;
 
     act(() => {
       switchEl.click();
     });
-    expect(onToggleTranscription).toHaveBeenCalledTimes(1);
-    expect(onToggleTranscription).toHaveBeenLastCalledWith(false);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenLastCalledWith(setShowLocalSubtitles(false));
     expect(onToggleSummary).not.toHaveBeenCalled();
-    expect(dispatch).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-minutes-panel="true"]')).not.toBeNull();
 
-    mockState.minutesPanel = minutesReducer(
-      mockState.minutesPanel,
-      setActualMinutesFlags({
-        running: true,
-        transcription_enabled: false,
-        summarization_enabled: true,
-      }),
-    );
+    // Turning back on dispatches the local action again (never a backend transcription action).
+    mockState.speechServices.showLocalSubtitles = false;
     renderPanel();
-    expect(switchEl.getAttribute('aria-checked')).toBe('false');
+    switchEl = container.querySelector<HTMLButtonElement>(
+      'button[data-minutes-transcription-toggle]',
+    )!;
     act(() => {
       switchEl.click();
     });
-    expect(onToggleTranscription).toHaveBeenCalledTimes(2);
-    expect(onToggleTranscription).toHaveBeenLastCalledWith(true);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(dispatch).toHaveBeenLastCalledWith(setShowLocalSubtitles(true));
   });
 
-  it('disables both footer controls for read-only attendees and disables transcription switch for E2EE blocked rooms', () => {
+  it('keeps the subtitle switch enabled for read-only attendees and disables it only for E2EE blocked rooms', () => {
+    // 纯本机显示控制：非管理员也可以开关本机字幕。
     renderPanel(false);
     expect(
       container.querySelector<HTMLButtonElement>('button[data-minutes-transcription-toggle]')!
         .disabled,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       container.querySelector<HTMLButtonElement>('button[data-minutes-summary-toggle]')!.disabled,
     ).toBe(true);
@@ -398,7 +444,7 @@ describe('minutes panel', () => {
     act(() => {
       switchBlocked.click();
     });
-    expect(onToggleTranscription).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('keeps root flex column with shrink-0 footer and min-h-0 flex-1 overflow-y-auto content without scroll anchoring', () => {
@@ -606,7 +652,9 @@ describe('minutes panel', () => {
       content.dispatchEvent(new Event('scroll'));
     });
 
-    const header = container.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    const header = container.querySelector<HTMLButtonElement>(
+      '[data-minutes-summary-card] button[aria-expanded]',
+    )!;
     vi.spyOn(header, 'getBoundingClientRect').mockImplementation(
       () => ({ top: 60 - content.scrollTop }) as DOMRect,
     );
@@ -632,8 +680,11 @@ describe('minutes panel', () => {
 });
 
 describe('minutes i18n entries', () => {
-  it('zh-CN uses 会中总结/字幕/开/关 and keeps en key structure in sync', () => {
-    expect(zhCn.productRoom.minutes.summaryCardTitle).toBe('会中总结');
+  it('zh-CN uses 小结/字幕/开/关 + 会中总结/停止/启动 and keeps en key structure in sync', () => {
+    expect(zhCn.productRoom.minutes.summaryCardTitle).toBe('小结');
+    expect(zhCn.productRoom.minutes.summaryFooterLabel).toBe('会中总结');
+    expect(zhCn.productRoom.minutes.summaryRunning).toBe('停止');
+    expect(zhCn.productRoom.minutes.summaryStopped).toBe('启动');
     expect(zhCn.productRoom.minutes.transcriptionLabel).toBe('字幕');
     expect(zhCn.productRoom.minutes.stateOn).toBe('开');
     expect(zhCn.productRoom.minutes.stateOff).toBe('关');
@@ -644,5 +695,6 @@ describe('minutes i18n entries', () => {
     expect(typeof en.productRoom.minutes.summaryCardTitle).toBe('string');
     expect(en.productRoom.minutes.summaryCardTitle.length).toBeGreaterThan(0);
     expect(en.productRoom.minutes.transcriptionLabel.length).toBeGreaterThan(0);
+    expect(en.productRoom.minutes.summaryFooterLabel.length).toBeGreaterThan(0);
   });
 });

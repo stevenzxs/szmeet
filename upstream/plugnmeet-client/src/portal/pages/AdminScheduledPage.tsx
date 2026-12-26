@@ -3,7 +3,7 @@ import { Copy, Dots, Plus, Trash, Video } from '@ricons/tabler';
 import { apiRequest, PortalUser } from '../api';
 import AdminViewToggle from '../components/AdminViewToggle';
 import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleMeetingDialog';
-import AdminDataCard from '../components/admin/AdminDataCard';
+import AdminDataCard, { LoadingOverlay } from '../components/admin/AdminDataCard';
 import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
 import AdminPagination from '../components/admin/AdminPagination';
 import { showToast } from '../toast';
@@ -219,99 +219,101 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
         toolbar={<AdminViewToggle value={view} onChange={setView} label="会议预定显示方式" />}
         footer={<AdminPagination total={total} page={page} pageSize={10} onPageChange={setPage} />}
       >
-        {loading ? (
-          <p className="py-10 text-center text-xs text-suite-muted dark:text-suite-muted-dark">
-            加载中…
-          </p>
-        ) : filtered.length === 0 ? (
-          <div className="rounded-[10px] border border-dashed border-suite-border py-16 text-center text-xs text-suite-muted dark:border-suite-border-dark dark:text-suite-muted-dark">
-            暂无预定会议
-          </div>
-        ) : view === 'table' ? (
-          <div className="flex flex-col gap-3">
-            {filtered.map((m) => (
-              <article
-                key={m.id}
-                data-meeting-card
-                className="flex min-w-0 flex-col gap-3 rounded-[10px] border border-suite-border bg-suite-surface p-[18px] dark:border-suite-border-dark dark:bg-suite-surface-dark"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h2 className="text-sm text-suite-text dark:text-suite-text-dark">{m.title}</h2>
+        <div className="relative" aria-busy={loading}>
+          {!loading && filtered.length === 0 ? (
+            <div className="rounded-[10px] border border-dashed border-suite-border py-16 text-center text-xs text-suite-muted dark:border-suite-border-dark dark:text-suite-muted-dark">
+              暂无预定会议
+            </div>
+          ) : view === 'table' ? (
+            <div className="flex flex-col gap-3">
+              {filtered.map((m) => (
+                <article
+                  key={m.id}
+                  data-meeting-card
+                  className="flex min-w-0 flex-col gap-3 rounded-[10px] border border-suite-border bg-suite-surface p-[18px] dark:border-suite-border-dark dark:bg-suite-surface-dark"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h2 className="text-sm text-suite-text dark:text-suite-text-dark">
+                        {m.title}
+                      </h2>
+                      {statusBadge(m)}
+                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" aria-label={`${m.title} 更多操作`}>
+                          <Dots width={18} height={18} aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => copyLink(m)}>复制链接</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => enter(m)}>进入会议</DropdownMenuItem>
+                        <DropdownMenuItem destructive onClick={() => setDeleteTarget(m)}>
+                          取消预定
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Badge
+                      variant="secondary"
+                      className="font-normal text-suite-text dark:text-suite-text-dark"
+                    >
+                      日程　{formatScheduleRange(m.start_time, m.end_time)}
+                    </Badge>
+                    <Badge
+                      variant="secondary"
+                      className="font-normal text-suite-text dark:text-suite-text-dark"
+                    >
+                      会议号　{formatRoomId(m.room_id)}
+                    </Badge>
+                    <Badge
+                      variant="secondary"
+                      className="font-normal text-suite-text dark:text-suite-text-dark"
+                    >
+                      主持人　{m.host_username}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => copyLink(m)}
+                      className="min-w-0 break-all text-left text-xs text-suite-muted hover:text-suite-primary dark:text-suite-muted-dark dark:hover:text-suite-primary-dark"
+                    >
+                      {m.meeting_link || buildMeetingLink(window.location.origin, m.room_id)}
+                    </button>
+                    {renderActions(m)}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+              {filtered.map((m) => (
+                <article
+                  key={m.id}
+                  className="flex min-w-0 flex-col gap-3 rounded-[10px] border border-suite-border bg-suite-surface p-4 dark:border-suite-border-dark dark:bg-suite-surface-dark"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="break-words text-sm text-suite-text dark:text-suite-text-dark">
+                      {m.title}
+                    </h2>
                     {statusBadge(m)}
                   </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" aria-label={`${m.title} 更多操作`}>
-                        <Dots width={18} height={18} aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => copyLink(m)}>复制链接</DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => enter(m)}>进入会议</DropdownMenuItem>
-                      <DropdownMenuItem destructive onClick={() => setDeleteTarget(m)}>
-                        取消预定
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Badge
-                    variant="secondary"
-                    className="font-normal text-suite-text dark:text-suite-text-dark"
-                  >
-                    日程　{formatScheduleRange(m.start_time, m.end_time)}
-                  </Badge>
-                  <Badge
-                    variant="secondary"
-                    className="font-normal text-suite-text dark:text-suite-text-dark"
-                  >
-                    会议号　{formatRoomId(m.room_id)}
-                  </Badge>
-                  <Badge
-                    variant="secondary"
-                    className="font-normal text-suite-text dark:text-suite-text-dark"
-                  >
-                    主持人　{m.host_username}
-                  </Badge>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => copyLink(m)}
-                    className="min-w-0 break-all text-left text-xs text-suite-muted hover:text-suite-primary dark:text-suite-muted-dark dark:hover:text-suite-primary-dark"
-                  >
+                  <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                    {formatScheduleRange(m.start_time, m.end_time)} · 会议号{' '}
+                    {formatRoomId(m.room_id)}
+                  </p>
+                  <p className="break-all text-xs text-suite-muted dark:text-suite-muted-dark">
                     {m.meeting_link || buildMeetingLink(window.location.origin, m.room_id)}
-                  </button>
+                  </p>
                   {renderActions(m)}
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((m) => (
-              <article
-                key={m.id}
-                className="flex min-w-0 flex-col gap-3 rounded-[10px] border border-suite-border bg-suite-surface p-4 dark:border-suite-border-dark dark:bg-suite-surface-dark"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="break-words text-sm text-suite-text dark:text-suite-text-dark">
-                    {m.title}
-                  </h2>
-                  {statusBadge(m)}
-                </div>
-                <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
-                  {formatScheduleRange(m.start_time, m.end_time)} · 会议号 {formatRoomId(m.room_id)}
-                </p>
-                <p className="break-all text-xs text-suite-muted dark:text-suite-muted-dark">
-                  {m.meeting_link || buildMeetingLink(window.location.origin, m.room_id)}
-                </p>
-                {renderActions(m)}
-              </article>
-            ))}
-          </div>
-        )}
+                </article>
+              ))}
+            </div>
+          )}
+          {loading && <LoadingOverlay />}
+        </div>
       </AdminDataCard>
 
       {showSchedule && (

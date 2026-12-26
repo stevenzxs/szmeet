@@ -14,6 +14,11 @@ export interface ISpeechServices {
   interimText?: TextWithInfo;
   finalText?: TextWithInfo;
   lastFinalTexts: TextWithInfo[];
+  /**
+   * 本机字幕显示开关（TC-MI-009）：仅控制本机实时字幕、字幕历史入口与
+   * `.speechService` 的显示/隐藏，不调用后端 stop_transcription/start_transcription。
+   */
+  showLocalSubtitles: boolean;
 }
 
 export interface ISpeechSubtitleText {

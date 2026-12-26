@@ -57,7 +57,9 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(homePage).toContain('md:h-dvh md:overflow-hidden');
     expect(homePage).toContain('<PortalRail className="h-dvh max-md:hidden"');
     // 两个 section 的文档顺序与 order 类前缀保持不变（黑盒定位器依赖）。
-    expect(homePage).toContain('<section className="order-2 min-w-0 flex-1 min-h-0 md:overflow-y-auto');
+    expect(homePage).toContain(
+      '<section className="order-2 min-w-0 flex-1 min-h-0 md:overflow-y-auto',
+    );
     expect(homePage).toContain('<section className="order-1 max-lg:w-full lg:h-dvh');
   });
 
@@ -84,11 +86,31 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(homePage).toContain('disabled={refreshing}');
   });
 
-  it('refreshes both scheduled and history lists with one click (UI-20261224-06)', () => {
+  it('refreshes both scheduled and history lists with one click and a min 400ms busy window', () => {
     expect(homePage).toContain("'/api/v1/meetings/scheduled'");
     expect(homePage).toContain("'/api/v1/meetings/history'");
     expect(homePage).toContain('Promise.all');
-    expect(homePage).toContain('await loadLists()');
+    expect(homePage).toContain('loadLists()');
+    expect(homePage).toContain('minDelay(400)');
+    expect(homePage).toContain('aria-busy={refreshing}');
+    expect(homePage).toContain('会议列表已刷新');
+  });
+
+  it('shows a conditional 下载会议纪要 icon button on history cards (TC-MI-014)', () => {
+    expect(homePage).toContain('data-history-minutes-download');
+    expect(homePage).toContain('aria-label="下载会议纪要"');
+    expect(homePage).toContain('<TooltipContent>下载会议纪要</TooltipContent>');
+    expect(homePage).toContain('has_minutes === true');
+    expect(homePage).toContain('is_owner === true || isAdmin');
+    expect(homePage).toContain('downloadMinutes');
+    expect(homePage).toContain('minutes-download');
+    // 操作区顺序：状态 → 下载会议录像 → 下载会议纪要 → 查看会议纪要。
+    const recordingIdx = homePage.indexOf('aria-label="下载会议录像"');
+    const minutesIdx = homePage.indexOf('data-history-minutes-download');
+    const viewIdx = homePage.indexOf('aria-label="查看会议纪要"');
+    expect(recordingIdx).toBeGreaterThan(-1);
+    expect(minutesIdx).toBeGreaterThan(recordingIdx);
+    expect(viewIdx).toBeGreaterThan(minutesIdx);
   });
 
   it('keeps list rows mounted while refreshing (no pre-clear, no flicker)', () => {
@@ -113,7 +135,9 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(homePage).toContain('showToast');
     expect(homePage).toContain('会议号 ${roomIdToCopy} 的邀请链接已复制');
     expect(homePage).toContain('会议“${m.title}”预定成功，会议号 ${m.room_id}');
-    expect(homePage).toContain('在“会议历史”中选择已结束会议，点击“查看会议纪要”图标可查看概览与生成状态');
+    expect(homePage).toContain(
+      '在“会议历史”中选择已结束会议，点击“查看会议纪要”图标可查看概览与生成状态',
+    );
   });
 
   it('keeps the 预定会议 tab before the quick action in document order (UI-20261224-06)', () => {
