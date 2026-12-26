@@ -11,7 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
-| UI-20261226-04 | 2026-12-26 | **待实现** | 系统管理·会议纪要服务方案：字段停止输入自动保存（失焦/回车立即保存，保存中/已保存/保存失败状态）、点击方案名称即时切换（选中高亮 + 当前方案 Badge，切换前 flush 草稿）、两方案配置独立保留、切换/保存不关闭会议纪要总开关、会管服务 3 URL 可用、术语统一为「阿里百炼 / 会管服务」 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 15 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/58 |
+| UI-20261226-04 | 2026-12-26 | **已实现**（前端 PR #59/#60/#62，merge `62f5de6e` / `a6987d76` / `42e7279c`；后端 PR #61，merge `d9c4c037`；设计 PR #58，merge `14721eff`；TC-AM-010、TC-MI-017 通过，AM 10/10、MI 17/17、MT 6/6、RTT 8/8 全绿 41/41） | 系统管理·会议纪要服务方案：字段停止输入自动保存（失焦/回车立即保存，保存中/已保存/保存失败状态）、点击方案名称即时切换（选中高亮 + 当前方案 Badge，切换前 flush 草稿）、两方案配置独立保留、切换/保存不关闭会议纪要总开关、会管服务 3 URL 可用、术语统一为「阿里百炼 / 会管服务」 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 15 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/58（merge `14721eff`） |
 | UI-20261226-03 | 2026-12-26 | **已实现**（前端 PR #56，merge `69df4ab5`，源 `fd0148b`；后端 PR #55，merge `a9cc0a6c`，源 `e71fb43`；设计 PR #54，merge `5f8a8523`；TC-MI-009/014/015/016、TC-AM-009、TC-MT-006 通过，既有 MI 回归通过、AM 9/9、MT 6/6、RTT 8/8 全绿） | 会议纪要第四轮反馈：页脚 `字幕开/关`（仅显隐本机字幕、同样式无间隙）、`会中总结停止/启动`、`小结` 卡片标题与导出小标题、顶部吸顶可折叠「会议纪要」卡片（展开 160px/折叠 48px、内滚、标题下载）、历史列表 `has_minutes` 下载会议纪要、后台 5 列表页搜索/重置防抖加载态、首页刷新按钮可见反馈 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 25 light/dark、23 light/dark、24 light） | 设计 PR https://github.com/stevenzxs/szmeet/pull/54（merge `5f8a8523`） |
 | UI-20261226-02 | 2026-12-26 | **已实现**（实现 PR #52，merge `05354ddc`，源 `50e4fa7`；后端 #51，merge `8b39388e`，源 `a06dc68`；TC-MI-009~013 5/5 通过，MI 13/13、RTT 8/8 全绿） | 会议纪要第三轮反馈：页脚双控件（字幕 Switch / 会中总结图标）、滚动跟随、折叠方向、转写文本规范、字幕历史打开态 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/50（merge `48518d8f`） |
 | UI-20261226-01 | 2026-12-26 | **已实现**（实现 PR #44，merge `ab2df4c3`；后端 #45，merge `ba19b849`；配套 #46/`9549359e`、#47/`0bcc9520`；TC-MI-001~007 7/7 通过） | 会中纪要：标题／连续转写与独立折叠总结／单图标页脚；工具栏开关即时反馈、后台异步收敛 | `docs/ui/meeting-suite-20261226.fig`（47→49 张，新增 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/43 |
@@ -30,13 +30,14 @@
 
 ## UI-20261226-04 · 系统管理·会议纪要服务方案：字段自动保存、点击方案名称切换与会管服务可用（2026-12-26）
 
-- 状态：**待实现**（frontend-bot item 72、backend-bot item 71 并行实现，test-bot item 73 验收：`TC-AM-010`、`TC-MI-017`；实现合入并验收后由本台账回填「已实现」与实现 PR/commit）
+- 状态：**已实现**（设计 PR https://github.com/stevenzxs/szmeet/pull/58，merge `14721effb9681965b1c377030918834214933a5c`；前端实现 PR https://github.com/stevenzxs/szmeet/pull/59，merge `62f5de6e36303b8d56481f7486afc764a56f929e`、PR https://github.com/stevenzxs/szmeet/pull/60，merge `a6987d7678edb91cfb857b6a949f2181bafdab8e`、PR https://github.com/stevenzxs/szmeet/pull/62，merge `42e7279c33535c666ecfe3405620844f1c2c6c37`；后端 PR https://github.com/stevenzxs/szmeet/pull/61，merge `d9c4c037c38de879c6c60786d4220085b6d624c6`；test-bot 本地重建 `dist`（`portal.Bm4SJ36E`）+ 重建 api/caddy 后独立验收：`TC-AM-010` 通过且 AM 10/10 全绿、`TC-MI-017` 通过（会管服务下真实中文转写 10~12 字 + 含中文小结卡片 1 张、状态 `running`、无 provider/凭据报错）且 MI 17/17 全绿、MT 6/6、RTT 8/8 全绿，合计 41/41 通过；验收后 DB 配置已恢复 `enabled=true, provider=bailian`）
 - 提出 / 制作：UI bot（test-bot 派单 `msg_37d78466cc88`：2026-12-26 主人在 test-bot Home Chat 第五轮反馈「会议纪要服务方案 修改字段后自动保存，点击方案名称切换。选择会管服务后，会议纪要功能不可用」，并再次指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」；本次 UI 交付仅同步设计稿、设计说明、交互文档与台账，不修改产品源码与 `docs/test/**`）
 - 影响范围：`#/manager` 系统管理页（`15 系统管理 · light/dark`）的「会议纪要服务方案」区块（方案卡片、字段表单、自动保存与切换状态规范）、外观主题说明术语；文档中的会管服务术语统一
 - 对应设计稿：`docs/ui/meeting-suite-20261226.fig`（SHA-256：`8ac7d76e823e49f53030bba7039d31455ea6ed2df69bcaaeffb0cc5019f530d3`，大小 1900259 字节；基线 `b5bc05b57c4366fd0b48f9fba22093121c0a006d90a6d0cca9c9f245c9b4440d`（`UI-20261226-03` 落盘版）；画板仍为 **49** 张，仅更新 `15 系统管理 · light/dark`，其余 47 张画板未动）
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（新增「系统管理·会议纪要服务方案自动保存与方案切换（2026-12-26，UI-20261226-04）」章节；更新系统管理设置页术语与系统管理主题说明）；`docs/ui/meeting-suite-20261219-interactions.md`（v1.8：§1 新增「系统设置自动保存与方案切换（15）」；§2.15 元素表更新方案卡片/字段自动保存/状态表；§4 维护约定）。随附素材：无新增。
-- 设计 PR：https://github.com/stevenzxs/szmeet/pull/58
-- 关联实现与测试：frontend-bot item 72 → 前端实现（字段防抖自动保存、切换前 flush 草稿、方案切换/flush/错误反馈、两方案独立、`enabled` 不被误关）；backend-bot item 71 → 后端实现（`PUT /api/v1/admin/system-settings/meeting-notes` 局部更新修复 + 会管服务 provider ASR WebSocket/总结/纪要运行时接入）；test-bot item 73 / 用例 `TC-AM-010`（修改字段不失焦自动保存、点击方案名称切换、两方案独立保留、局部更新不清除 `enabled`）、`TC-MI-017`（选择会管服务后会议纪要转写/会中总结可用）。
+- 设计 PR：https://github.com/stevenzxs/szmeet/pull/58（merge `14721effb9681965b1c377030918834214933a5c`）
+- 关联实现与测试：frontend-bot item 72 → 前端实现 PR https://github.com/stevenzxs/szmeet/pull/59（merge `62f5de6e`，源 `f6e526e`：字段防抖自动保存、失焦/回车立即保存、保存状态 chip、方案切换与草稿 flush）、PR https://github.com/stevenzxs/szmeet/pull/60（merge `a6987d76`，源 `6340e66`：切换草稿 flush 失败时中止方案切换）、PR https://github.com/stevenzxs/szmeet/pull/62（merge `42e7279c`，源 `c5796d4`：保存状态 chip 与文案对齐）；backend-bot item 71 → 后端 PR https://github.com/stevenzxs/szmeet/pull/61（merge `d9c4c037`，源 `1754a13`：`PUT /api/v1/admin/system-settings/meeting-notes` 局部更新语义修复（省略 `enabled` 保持原值；仅传 provider/config 不改 enabled/另一方案；显式 false/true 生效）+ `management-platform` 会管服务 provider 运行时接入（ASR WebSocket `platformUrl`、`POST summaryUrl`、minutes 能力、空 apiKey 允许、meetingId=roomTableId））；test-bot item 73 / 用例 `TC-AM-010`（修改字段不失焦自动保存、点击方案名称切换、两方案独立保留、局部更新不清除 `enabled`）、`TC-MI-017`（选择会管服务后会议纪要转写/会中总结可用）。部署验收结果：`TC-AM-010` 通过且 AM 10/10 全绿；`TC-MI-017` 通过（真实中文转写 10~12 字、含中文小结卡片 1 张、`running=true`、无 provider/凭据报错）且 MI 17/17 全绿；MT 6/6、RTT 8/8 全绿；合计 41/41 通过。
+- 实现与设计核对说明（非契约级，非阻塞）：15 板副说明精确文案、两卡初始「已保存」、`保存中…`→`已保存`/失败提示、`当前方案` Badge、`#bailian-heading` & `#management-platform-heading` 按钮结构、会管 3 字段无 Token、术语统一「阿里百炼 / 会管服务」、外观主题副说明「选择管理后台默认显示主题」均一致；字段自动保存前端实际防抖约 600ms（设计描述为输入停止约 1–3s，仍满足 4.5s 自动保存验收窗口，非阻塞差异）。
 
 ### 变更明细表
 
@@ -75,7 +76,7 @@
 
 ### 明确不在本次改动范围内
 
-- 不改产品业务实现代码（frontend-bot item 72 / backend-bot item 71 实现）与 `docs/test/**`（test-bot 维护）；不在本次验收实现后回填状态（待实现合入验收后由 test-bot 再派单）。
+- 不改产品业务实现代码（frontend-bot item 72 / backend-bot item 71 实现）与 `docs/test/**`（test-bot 维护）。
 - 只改 `15 系统管理` light/dark 的会议纪要服务方案区块与外观主题说明术语；不改邮箱 SMTP 设置、主题切换逻辑、注册规则、其他 47 张画板（含 01–14、16–25）。
 - 会管表单不新增字段、不添加 Token 字段或 Token 相关提示文案；不改百炼字段与 API Key 仅写入不回显规则；不改演示 URL 示例值。
 - 不改既有 SMTP「发送测试邮件」独立测试操作；不改变系统管理页其他卡片视觉基线；不新增独立保存按钮。
