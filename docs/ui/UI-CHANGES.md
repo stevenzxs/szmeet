@@ -11,7 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
-| UI-20261226-01 | 2026-12-26 | **待实现** | 会中纪要：标题／连续转写与独立折叠总结／单图标页脚；工具栏开关即时反馈、后台异步收敛 | `docs/ui/meeting-suite-20261226.fig`（47→49 张，新增 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/43 |
+| UI-20261226-01 | 2026-12-26 | **已实现**（实现 PR #44，merge `ab2df4c3`；后端 #45，merge `ba19b849`；配套 #46/`9549359e`、#47/`0bcc9520`；TC-MI-001~007 7/7 通过） | 会中纪要：标题／连续转写与独立折叠总结／单图标页脚；工具栏开关即时反馈、后台异步收敛 | `docs/ui/meeting-suite-20261226.fig`（47→49 张，新增 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/43 |
 | UI-20261225-04 | 2026-12-25 | **已实现**（实现 PR #40，merge `3fa0c5aa`；后端 #41，merge `b5361d4`；TC-PM-001~008 8/8 通过） | 门户首页（#/home）5 组 + 管理后台分页统一：① 桌面端三栏固定布局（左侧 PortalRail 72px 与「我的会议」面板 448px 固定不动，仅右侧预定/历史列表区滚动；移动端 <md 不变）；② 预定/历史双 tab 列表分页（每页 10 条，total≤10 不显示分页栏，total>10 显示：共 N 条/上一页/页码窗口(≤5 连续、随当前页滑动)/下一页/每页 10 条，翻页带 `page`、`page_size=10` 走后端分页接口）；③ 历史卡片「查看纪要」文字按钮 →「查看会议纪要」图标按钮（tooltip 精确 `查看会议纪要`，按钮内无文字，命中区 44×44）；④ 有云录制且本人创建的历史卡片新增「下载会议录像」图标按钮（条件 `has_recording && is_owner`，tooltip 精确 `下载会议录像`，点击取属主临时签名地址新标签页下载 MP4）；⑤ 业务规则：预定到达结束时间（start_time+duration_minutes）服务端强制结束整场（仍有参会者也结束），移入历史标「已结束」，前端无倒计时弹窗；⑥ #/manager 全部列表页（users/scheduled/history/permissions/menus）统一 AdminPagination 受控分页 + 搜索/重置服务端查询联动（邮箱筛选也走服务端，页码重置第 1 页，筛选后 ≤10 条收起分页栏） | `docs/ui/meeting-suite-20261219.fig`（44→47 张画板：新增 `23 门户首页布局与历史操作` light/dark、`24 后台分页查询规范` light；01–22 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/39 |
 | UI-20261225-03 | 2026-12-25 | **已实现**（实现 PR #34，merge `4d8b630`；配套 #35/`fde39d9`、#36/`c2e072c`、#37/`08c1e17`） | 会议室录制方式弹窗（recordingModal）：① 删除「云记录」「本地录音 ·此装置」分组标题，三选项纯平铺；② 「录制到您的计算机」更名「屏幕录制」并更新描述；③ 新增「房间视音流录制」选项（原 `cloud-media-only-recording`「云录制：仅媒体」词条改名，对自托管非 E2EE 开放显示）；④ 云录制描述改写消除「录用户屏幕」歧义 | `docs/ui/meeting-suite-20261219.fig`（42→44 张画板：新增 `22 录制方式弹窗规格` light/dark；01–21 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/33 |
 | UI-20261225-02 | 2026-12-25 | **已实现**（实现 PR #31，merge `b58dbf3`） | 会议室 4 项：① 顶栏 REC 去除文字 Tooltip（hover 无气泡，**取代 -01 的向下弹出方案**）；② 投票面板三段式 flex 布局防遮（「创建新投票」完整可见，`bottom ≤ 主内容区底边/工具栏顶边 +1`）；③ 「更多选择」三点图标水平居中（偏差 ≤2px，不得动 `[&_.menu]` 全局规则）；④ Export 中文化（菜单「导出会议数据」+ zh-CN `export-hub` 完整 47 key） | `docs/ui/meeting-suite-20261219.fig`（40→42 张画板：新增 `21 会议室交互与导出中文化规格` light/dark；修改 `20` 板卡片① 与副标题） | 设计 PR https://github.com/stevenzxs/szmeet/pull/30；实现 PR https://github.com/stevenzxs/szmeet/pull/31 |
@@ -27,10 +27,11 @@
 
 ## UI-20261226-01 · 会议纪要右侧面板精简与工具栏异步联动（2026-12-26）
 
-- 状态：**待实现**。影响范围：会议室底部工具栏「会议纪要」、右侧会中纪要面板，以及房间语音转写与会中周期总结的启停。
+- 状态：**已实现**（实现 PR https://github.com/stevenzxs/szmeet/pull/44，merge commit `ab2df4c3`；后端 https://github.com/stevenzxs/szmeet/pull/45，merge commit `ba19b849`；配套 https://github.com/stevenzxs/szmeet/pull/46，merge commit `9549359e`；https://github.com/stevenzxs/szmeet/pull/47，merge commit `0bcc9520`；test-bot 独立黑盒验收 `TC-MI-001`~`TC-MI-007` 7/7 通过，2026-12-26）。影响范围：会议室底部工具栏「会议纪要」、右侧会中纪要面板，以及房间语音转写与会中周期总结的启停。
 - 对应设计稿：`docs/ui/meeting-suite-20261226.fig`（基线 `docs/ui/meeting-suite-20261219.fig`；47 → **49** 张，新增 `25 会议纪要右侧面板精简规格 · light` 与 `25 会议纪要右侧面板精简规格 · dark`；25 号规格优先于 06 号旧抽屉）。
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（本条编号同名章节）、`docs/ui/meeting-suite-20261219-interactions.md`（§2.24 元素表、状态表与异步规则）。随附素材：无新增。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/43
+- 实现与验收（2026-12-26 回填）：前端实现 PR #44（merge `ab2df4c3`）、后端实现 PR #45（merge `ba19b849`）、通知气泡避让 PR #46（merge `9549359e`）、弹窗 portal 去重 PR #47（merge `0bcc9520`）均已合入 `main`；test-bot 独立真实黑盒验收 `TC-MI-001`~`TC-MI-007` **7/7 通过**（修复前 7/7 红色复现 → 部署后 7/7 全绿：面板三段精简与假数据清除、真实百炼 ASR 转写文字无换行/句内无标点/自动吸底、2 张周期 LLM 总结卡保留不替换且独立折叠、页脚只启停总结、Markdown 真实导出、频繁连点后状态严格一致），关联浏览器回归 **48/48 全绿**（RTT 8/8、RC 4/4、MR 3/3、MU 4/4、MT 5/5、PB 5/5、Logo 4/4、AM 8/8），根目录 `npm test` 82/82、前端 `vitest` 749/749、`tsc --noEmit` 0 error；本条由本回填 PR 标为「已实现」。
 
 ### 变更明细表
 
