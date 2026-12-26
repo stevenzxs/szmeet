@@ -12,6 +12,7 @@ import { useMainAreaState } from './hooks/useMainAreaState';
 import { useMainAreaCustomCSS } from './hooks/useMainAreaCustomCSS';
 import { APP_LAYOUT_CLASSES, MAIN_AREA_DIMENSIONS } from '../../helpers/dimensions';
 import { useSidePanelResize } from './hooks/useSidePanelResize';
+import { useMinutesSessionSync } from './hooks/useMinutesSessionSync';
 import { triggerRefreshWhiteboard } from '../../store/slices/whiteboard';
 import { updateIsSidePanelOpened } from '../../store/slices/roomSettingsSlice';
 import { getMediaServerConn } from '../../helpers/livekit/utils';
@@ -34,6 +35,7 @@ const MainArea = () => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const mediaServerConn = getMediaServerConn();
+  const minutesSession = useMinutesSessionSync();
 
   const { isRecorder, roomFeatures } = useMemo(() => {
     const session = store.getState().session;
@@ -333,7 +335,7 @@ const MainArea = () => {
           onResetWidth={resetRightWidth}
           anyPanelActive={anyRightPanelActive}
         >
-          <MinutesPanel />
+          <MinutesPanel open={activeSidePanel === 'MINUTES'} {...minutesSession} />
         </SidePanel>
         {roomFeatures?.pollsFeatures?.isAllow && (
           <SidePanel

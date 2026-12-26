@@ -17,6 +17,7 @@ import { getNotepadController } from '../../components/shared-notepad/NotepadCon
 import { fromJsonString } from '@bufbuild/protobuf';
 import { TextWithInfo } from '../../store/slices/interfaces/speechServices';
 import { addSpeechSubtitleText } from '../../store/slices/speechServicesSlice';
+import { addMinutesTranscript } from '../../store/slices/minutesPanelSlice';
 import { getEffectiveSubtitleLang } from '../../components/translation-transcription/helpers/supportedLangs';
 import { addAllChatMessages, selectPublicChatMessages } from '../../store/slices/chatMessagesSlice';
 import { PnmConnectionQuality } from '../livekit/ConnectionQualityMonitor';
@@ -173,11 +174,21 @@ export default class HandleDataMessage {
     if (message === '') {
       return;
     }
+    const data = fromJsonString(InsightsTranscriptionResultSchema, message);
+    const { currentRoom } = store.getState().session;
+    const e2ee = currentRoom.metadata?.roomFeatures?.endToEndEncryptionFeatures;
+    if (
+      currentRoom.sid &&
+      this.connectNats.currentRoomInfo?.sid === currentRoom.sid &&
+      !e2ee?.enabledSelfInsertEncryptionKey
+    ) {
+      store.dispatch(addMinutesTranscript({ text: data.text, isPartial: data.isPartial }));
+    }
+
     // Never use a raw empty selected language here: fall back to the room's
     // default subtitle language / first allowed spoken language so incoming
     // subtitles are never silently dropped.
     const lang = getEffectiveSubtitleLang();
-    const data = fromJsonString(InsightsTranscriptionResultSchema, message);
 
     if (lang !== '') {
       const d = new Date();
