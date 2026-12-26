@@ -1,7 +1,13 @@
 import { store } from '../../store';
 import { getAccessToken, getConfigValue } from '../utils';
 
-export type MinutesSessionAction = 'start' | 'stop' | 'start_summary' | 'stop_summary';
+export type MinutesSessionAction =
+  | 'start'
+  | 'stop'
+  | 'start_summary'
+  | 'stop_summary'
+  | 'start_transcription'
+  | 'stop_transcription';
 
 export interface MinutesFlags {
   running: boolean;

@@ -179,4 +179,183 @@ describe('minutes session synchronization', () => {
     expect(encrypted.readStatus).not.toHaveBeenCalled();
     expect(encrypted.readCards).not.toHaveBeenCalled();
   });
+
+  it('setTranscription posts stop_transcription / start_transcription with optimistic flags and leaves summary unchanged', async () => {
+    const { controller, commands, optimistic, settle, sync, resolve } = setUp();
+    sync(true);
+    await resolve(flags(true, true), 10);
+
+    optimistic.mockClear();
+    settle.mockClear();
+    controller.setTranscription(false);
+    expect(commands.map(({ action }) => action)).toEqual(['start', 'stop_transcription']);
+    expect(optimistic).toHaveBeenCalledTimes(1);
+    expect(optimistic).toHaveBeenLastCalledWith(flags(false, true));
+    await resolve(flags(false, true), 11);
+    expect(settle).toHaveBeenCalledExactlyOnceWith(flags(false, true));
+
+    controller.setTranscription(true);
+    expect(commands.map(({ action }) => action)).toEqual([
+      'start',
+      'stop_transcription',
+      'start_transcription',
+    ]);
+    expect(optimistic).toHaveBeenLastCalledWith(flags(true, true));
+    await resolve(flags(true, true), 12);
+    expect(settle).toHaveBeenLastCalledWith(flags(true, true));
+    expect(commands[0].seq).toBeLessThan(commands[1].seq);
+    expect(commands[1].seq).toBeLessThan(commands[2].seq);
+  });
+
+  it('setTranscription keeps a single write in flight, coalesces rapid clicks and converges with summary intent', async () => {
+    const { controller, commands, optimistic, settle, sync, resolve } = setUp();
+    sync(true);
+    await resolve(flags(true, true), 10);
+    settle.mockClear();
+
+    controller.setTranscription(false);
+    controller.setTranscription(true);
+    controller.setTranscription(false);
+    // Only the first transcription write may be in flight; clicks coalesce.
+    expect(commands.map(({ action }) => action)).toEqual(['start', 'stop_transcription']);
+    expect(optimistic).toHaveBeenLastCalledWith(flags(false, true));
+
+    controller.setSummary(false);
+    expect(optimistic).toHaveBeenLastCalledWith(flags(false, false));
+    expect(commands).toHaveLength(2);
+    expect(settle).not.toHaveBeenCalled();
+
+    const floor = commands[1].seq + 1000;
+    await resolve(flags(false, true), floor);
+    // In-flight stop_transcription already satisfied transcription=false; only summary remains.
+    expect(commands.map(({ action }) => action)).toEqual([
+      'start',
+      'stop_transcription',
+      'stop_summary',
+    ]);
+    expect(commands[2].seq).toBeGreaterThan(floor);
+    expect(settle).not.toHaveBeenCalled();
+
+    await resolve(flags(false, false), commands[2].seq);
+    expect(settle).toHaveBeenCalledExactlyOnceWith(flags(false, false));
+  });
+
+  it('setTranscription converges to a newer opposite intent without settling on stale responses', async () => {
+    const { controller, commands, optimistic, settle, sync, resolve } = setUp();
+    sync(true);
+    await resolve(flags(true, true), 10);
+    settle.mockClear();
+    optimistic.mockClear();
+
+    controller.setTranscription(false);
+    controller.setTranscription(true);
+    expect(optimistic).toHaveBeenLastCalledWith(flags(true, true));
+    expect(commands.map(({ action }) => action)).toEqual(['start', 'stop_transcription']);
+
+    // Old stop_transcription finishes after user asked to turn transcription back on.
+    await resolve(flags(false, true), commands[1].seq + 50);
+    expect(settle).not.toHaveBeenCalled();
+    expect(optimistic).toHaveBeenLastCalledWith(flags(true, true));
+    expect(commands.map(({ action }) => action)).toEqual([
+      'start',
+      'stop_transcription',
+      'start_transcription',
+    ]);
+    expect(commands[2].seq).toBeGreaterThan(commands[1].seq + 50);
+
+    await resolve(flags(true, true), commands[2].seq);
+    expect(settle).toHaveBeenCalledExactlyOnceWith(flags(true, true));
+  });
+
+  it('does not apply poll/card status results over pending transcription intent or stale in-flight polls', async () => {
+    const { controller, readCards, actual, settle, sync, resolve } = setUp();
+    sync(true);
+    await resolve(flags(true, true), 10);
+    await vi.advanceTimersByTimeAsync(0);
+    actual.mockClear();
+    settle.mockClear();
+
+    // Start stop_transcription and keep its write in flight across a 2.5s card poll tick.
+    controller.setTranscription(false);
+    let replyPoll!: (value: MinutesFlags & { cards: never[] }) => void;
+    readCards.mockImplementationOnce(
+      () =>
+        new Promise((resolvePoll) => {
+          replyPoll = resolvePoll;
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(replyPoll).toBeDefined();
+
+    // Write settles while poll is still in flight.
+    await resolve(flags(false, true), 20);
+    expect(settle).toHaveBeenCalledWith(flags(false, true));
+
+    // Now a poll issued during pending intent returns stale transcription_enabled=true.
+    replyPoll({ ...flags(true, true), cards: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(actual).not.toHaveBeenCalled();
+  });
+
+  it('converges combined transcription and summary changes made during one in-flight write without clobbering either flag', async () => {
+    const { controller, commands, settle, sync, resolve } = setUp();
+    sync(true);
+    await resolve(flags(true, true), 10);
+    settle.mockClear();
+
+    controller.setTranscription(false); // in-flight stop_transcription
+    controller.setSummary(false); // summary target -> false
+    controller.setTranscription(true); // transcription target -> true (summary stays false)
+
+    const floor = commands[1].seq + 100;
+    await resolve(flags(false, true), floor);
+    expect(settle).not.toHaveBeenCalled();
+    await resolve(flags(true, true), commands[2].seq);
+    expect(settle).not.toHaveBeenCalled();
+    await resolve(flags(true, false), commands[3].seq);
+
+    expect(commands.map(({ action }) => action)).toEqual([
+      'start',
+      'stop_transcription',
+      'start_transcription',
+      'stop_summary',
+    ]);
+    expect(commands[1].seq).toBeLessThan(commands[2].seq);
+    expect(commands[2].seq).toBeLessThan(commands[3].seq);
+    expect(commands[2].seq).toBeGreaterThan(floor);
+    expect(settle).toHaveBeenCalledExactlyOnceWith(flags(true, false));
+  });
+
+  it('panel close supersedes queued transcription toggles and converges both flags off', async () => {
+    const { controller, commands, optimistic, settle, sync, resolve } = setUp();
+    sync(true);
+    await resolve(flags(true, true), 10);
+    settle.mockClear();
+
+    controller.setTranscription(false);
+    sync(false);
+    expect(optimistic).toHaveBeenLastCalledWith(flags(false, false));
+    await resolve(flags(false, true));
+    expect(settle).not.toHaveBeenCalled();
+    await resolve(flags(false, false));
+    expect(commands.map(({ action }) => action)).toEqual(['start', 'stop_transcription', 'stop']);
+    expect(settle).toHaveBeenCalledExactlyOnceWith(flags(false, false));
+  });
+
+  it('ignores setTranscription when closed, read-only or E2EE-blocked', () => {
+    const closed = setUp(false, true, true);
+    closed.controller.setTranscription(true);
+    expect(closed.commands).toEqual([]);
+    expect(closed.optimistic).not.toHaveBeenCalled();
+
+    const viewer = setUp(true, false, true);
+    viewer.controller.setTranscription(true);
+    expect(viewer.commands).toEqual([]);
+    expect(viewer.optimistic).not.toHaveBeenCalled();
+
+    const encrypted = setUp(true, true, false);
+    encrypted.controller.setTranscription(true);
+    expect(encrypted.commands).toEqual([]);
+    expect(encrypted.optimistic).not.toHaveBeenCalled();
+  });
 });

@@ -1,5 +1,10 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type { MinutesFlags, MinutesSummaryCard } from '../../helpers/api/minutesAPI';
+import {
+  hasTranscriptWord,
+  joinTranscriptText,
+  normalizeTranscriptText,
+} from '../../helpers/transcriptText';
 import { addCurrentRoom } from './sessionSlice';
 
 type TranscriptItem = {
@@ -33,8 +38,7 @@ const initialState: MinutesPanelState = {
   actual: { running: false, transcription_enabled: false, summarization_enabled: false },
 };
 
-const cleanTranscriptWords = (text: string): string =>
-  typeof text === 'string' ? text.replace(/[^\p{L}\p{N}]/gu, '') : '';
+export const cleanTranscriptWords = (text: string): string => normalizeTranscriptText(text);
 
 export const formatTranscriptSpeakerPrefix = (speaker?: string, speakerId?: string): string => {
   const name = typeof speaker === 'string' ? speaker : '';
@@ -51,8 +55,8 @@ export const formatTranscriptText = (item: {
   speaker?: string;
   speakerId?: string;
 }): string => {
-  const wordStream = [item.completedText, item.partialText].filter(Boolean).join(' ');
-  return `${formatTranscriptSpeakerPrefix(item.speaker, item.speakerId)}${wordStream}`;
+  const body = joinTranscriptText(item.completedText, item.partialText);
+  return `${formatTranscriptSpeakerPrefix(item.speaker, item.speakerId)}${body}`;
 };
 
 const minutesPanelSlice = createSlice({
@@ -81,8 +85,8 @@ const minutesPanelSlice = createSlice({
         segment.speakerId !== speakerId
       ) {
         // Seal the previous segment and open a new one for this speaker. Ignore
-        // punctuation-only chunks so we never emit a prefix with no words.
-        if (!cleaned) return;
+        // punctuation-only/whitespace chunks so we never emit a prefix-only segment.
+        if (!hasTranscriptWord(cleaned)) return;
         state.items.push({
           kind: 'transcript',
           speaker,
@@ -94,15 +98,23 @@ const minutesPanelSlice = createSlice({
       }
       if (payload.isPartial) {
         segment.partialText = cleaned;
+        if (!segment.completedText && !segment.partialText) state.items.pop();
         return;
       }
 
-      const sentence = cleaned || segment.partialText;
-      if (sentence) {
-        const separator = segment.completedText ? ' ' : '';
-        segment.completedText += separator + sentence;
+      if (hasTranscriptWord(cleaned)) {
+        segment.completedText = joinTranscriptText(segment.completedText, cleaned);
+      } else if (segment.partialText) {
+        // A punctuation-only final still flushes the pending partial and keeps its punctuation.
+        segment.completedText = joinTranscriptText(
+          segment.completedText,
+          joinTranscriptText(segment.partialText, cleaned),
+        );
+      } else if (cleaned && segment.completedText) {
+        segment.completedText = joinTranscriptText(segment.completedText, cleaned);
       }
       segment.partialText = '';
+      if (!segment.completedText && !segment.partialText) state.items.pop();
     },
     addMinutesCards(state, { payload }: PayloadAction<MinutesSummaryCard[]>) {
       if (state.ended) return;

@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { useAppSelector } from '../../../store';
+import { getTranscriptSeparator } from '../../../helpers/transcriptText';
 import { useLiveCaptions } from './useLiveCaptions';
 
 const LINE_HEIGHT = 1.4;
@@ -71,7 +72,7 @@ const LiveSubtitle = () => {
             >
               <span>{finalBuffer}</span>
 
-              {finalBuffer && interimText && ' '}
+              {finalBuffer && interimText ? getTranscriptSeparator(finalBuffer, interimText) : null}
 
               <span className="opacity-70">{interimText}</span>
             </div>
