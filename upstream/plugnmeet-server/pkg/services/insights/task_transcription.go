@@ -71,7 +71,10 @@ func (t *TranscriptionTask) RunAudioStream(ctx context.Context, audioStream <-ch
 	})
 	run.handleEvent = func(event *insights.TranscriptionEvent) {
 		if ctx.Err() == nil && event.Type == insights.EventTypeFinalResult && event.Result.GetText() != "" {
-			final := insights.MinutesFinalEvent{RoomID: roomId, RoomTableID: roomTableId, At: time.Now().UTC(), Text: event.Result.GetText()}
+			final := insights.MinutesFinalEvent{
+				RoomID: roomId, RoomTableID: roomTableId, At: time.Now().UTC(), Text: event.Result.GetText(),
+				SpeakerID: userId, Language: event.Result.GetLang(),
+			}
 			if payload, err := json.Marshal(final); err == nil {
 				if err = t.natsConn.Publish(insights.MinutesFinalSubject, payload); err != nil {
 					log.WithError(err).Warn("failed to publish original final transcript")

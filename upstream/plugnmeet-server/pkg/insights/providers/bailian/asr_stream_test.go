@@ -232,6 +232,14 @@ func TestBailianSessionUpdatedMarksReadyOnce(t *testing.T) {
 	if !ok || update["type"] != "session.update" {
 		t.Fatalf("expected session.update first, got %v", update)
 	}
+	session, ok := update["session"].(map[string]any)
+	if !ok {
+		t.Fatalf("session.update missing session object: %#v", update)
+	}
+	vad, ok := session["turn_detection"].(map[string]any)
+	if !ok || vad["type"] != "server_vad" || vad["threshold"] != 0.2 || vad["silence_duration_ms"] != float64(900) {
+		t.Fatalf("expected server_vad with 900 ms silence and threshold 0.2, got %#v", vad)
+	}
 
 	waitBailianEvent(t, stream, insights.EventTypeSessionStarted, 2*time.Second)
 
@@ -284,12 +292,12 @@ func TestBailianRealtimeTranscriptionResultsIncludeMetadata(t *testing.T) {
 		t.Fatal("partial result translations map must be initialized")
 	}
 
-	srv.send(`{"type":"conversation.item.input_audio_transcription.completed","event_id":"event_final","transcript":"大家好"}`)
+	srv.send(`{"type":"conversation.item.input_audio_transcription.completed","event_id":"event_final","transcript":"大家好，今天开会。"}`)
 	final := waitBailianEvent(t, stream, insights.EventTypeFinalResult, 2*time.Second)
 	if final.Result == nil {
 		t.Fatal("final result is nil")
 	}
-	if final.Result.Text != "大家好" {
+	if final.Result.Text != "大家好，今天开会。" {
 		t.Fatalf("final transcript mismatch: %q", final.Result.Text)
 	}
 	if final.Result.IsPartial {

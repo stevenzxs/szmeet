@@ -58,6 +58,8 @@ type MinutesFinalEvent struct {
 	RoomTableID uint64    `json:"room_table_id"`
 	At          time.Time `json:"at"`
 	Text        string    `json:"text"`
+	SpeakerID   string    `json:"speaker_id,omitempty"`
+	Language    string    `json:"language,omitempty"`
 }
 
 // ServiceType defines the canonical name for an insights service.

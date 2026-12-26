@@ -7,8 +7,10 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/mynaparrot/plugnmeet-server/pkg/insights"
 )
 
 type MinutesRequest struct {
@@ -19,7 +21,7 @@ type MinutesRequest struct {
 
 func (r MinutesRequest) Valid() bool {
 	switch r.Action {
-	case "start", "stop", "start_summary", "stop_summary":
+	case "start", "stop", "start_summary", "stop_summary", "start_transcription", "stop_transcription":
 		return true
 	default:
 		return false
@@ -72,7 +74,7 @@ type minutesRoom struct {
 	startedAt   time.Time
 	windowStart time.Time
 	windowFloor time.Time
-	window      []string
+	window      []insights.MinutesFinalEvent
 	windowSize  int
 	cards       []MinutesCard
 }
@@ -159,22 +161,60 @@ func (r *minutesRoom) runTicker(ctx context.Context, ticker *time.Ticker, genera
 	}
 }
 
-func (r *minutesRoom) addFinal(at time.Time, text string) {
-	text = strings.TrimSpace(text)
-	if strings.IndexFunc(text, func(c rune) bool { return unicode.IsLetter(c) || unicode.IsNumber(c) }) < 0 {
+func (r *minutesRoom) addFinal(final insights.MinutesFinalEvent) {
+	final.Text = strings.TrimSpace(final.Text)
+	if strings.IndexFunc(final.Text, func(c rune) bool { return unicode.IsLetter(c) || unicode.IsNumber(c) }) < 0 {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	// Cap pending transcript size when the provider is slow, or the interval is long.
-	if r.cancel == nil || at.Before(r.startedAt) || at.Before(r.windowFloor) || r.windowSize+len(text) > 64*1024 {
+	if r.cancel == nil || final.At.Before(r.startedAt) || final.At.Before(r.windowFloor) || r.windowSize+len(final.Text) > 64*1024 {
 		return
 	}
 	if len(r.window) == 0 {
-		r.windowStart = at.UTC()
+		r.windowStart = final.At.UTC()
 	}
-	r.window = append(r.window, text)
-	r.windowSize += len(text) + 1
+	r.window = append(r.window, final)
+	r.windowSize += len(final.Text) + 1
+}
+
+// Build the model input only. The original final is sent to both transcript subscribers unchanged.
+func minutesSummaryText(window []insights.MinutesFinalEvent) string {
+	var text strings.Builder
+	for i, final := range window {
+		if i > 0 {
+			text.WriteString(minutesFinalSeparator(window[i-1], final))
+		}
+		text.WriteString(final.Text)
+	}
+	return text.String()
+}
+
+func minutesFinalSeparator(prev, next insights.MinutesFinalEvent) string {
+	const (
+		maxContinuationGap = 3 * time.Second
+		maxFragmentRunes   = 80
+	)
+	gap := next.At.Sub(prev.At)
+	if next.SpeakerID == "" || next.SpeakerID != prev.SpeakerID || next.Language != prev.Language || gap < 0 || gap > maxContinuationGap {
+		return "\n"
+	}
+	if utf8.RuneCountInString(prev.Text) > maxFragmentRunes || utf8.RuneCountInString(next.Text) > maxFragmentRunes {
+		return "\n"
+	}
+	last, _ := utf8.DecodeLastRuneInString(prev.Text)
+	if strings.ContainsRune("。！？.!?", last) {
+		return "\n"
+	}
+	first, _ := utf8.DecodeRuneInString(next.Text)
+	if strings.ContainsRune("，。！？、；：,.!?;:", first) || strings.ContainsRune("，、；：", last) {
+		return ""
+	}
+	if unicode.In(last, unicode.Han, unicode.Hiragana, unicode.Katakana) || unicode.In(first, unicode.Han, unicode.Hiragana, unicode.Katakana) {
+		return ""
+	}
+	return " "
 }
 
 func (r *minutesRoom) summarizeWindow(generation uint64, end time.Time) {
@@ -185,12 +225,12 @@ func (r *minutesRoom) summarizeWindow(generation uint64, end time.Time) {
 	}
 	r.inFlight = true
 	ctx, cancel := context.WithTimeout(r.ctx, 45*time.Second)
-	summarize, start, text := r.summarize, r.windowStart, strings.Join(r.window, "\n")
+	summarize, start, window := r.summarize, r.windowStart, r.window
 	r.window, r.windowSize = nil, 0
 	r.windowFloor = end
 	r.mu.Unlock()
 
-	summary, err := summarize(ctx, text)
+	summary, err := summarize(ctx, minutesSummaryText(window))
 	if err == nil && ctx.Err() == nil {
 		r.appendSummary(generation, summary, start, end)
 	}
