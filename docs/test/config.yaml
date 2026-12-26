@@ -93,7 +93,7 @@ test:
       priority: ["P0", "P1"]
     mi:
       enabled: false
-      description: "会议纪要右侧框三段精简/语音转写文字流格式与吸底/周期总结可折叠卡片/页脚总结启停/工具栏即启停与频繁点击异步一致（用户反馈自动收录；由 test bot 通过 docs/test/verify-meeting-minutes-panel.mjs 执行，纯 REST 回归跳过）"
+      description: "会议纪要右侧框三段精简/语音转写文字流格式与吸底/周期总结可折叠卡片/页脚字幕开关+总结启停/工具栏即启停与频繁点击异步一致/手动滚动优先与回底恢复/折叠锚定/字幕历史打开不跑顶/转写无多余空格并保留标点（用户反馈自动收录；由 test bot 通过 docs/test/verify-meeting-minutes-panel.mjs 执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
 
 notification:

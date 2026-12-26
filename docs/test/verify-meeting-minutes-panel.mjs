@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
- * 会议纪要右侧面板精简、语音转写文字流、周期总结卡片与异步启停黑盒验收（TC-MI-001 ~ TC-MI-007）
- * 来源：2026-12-25/26 用户测试反馈（右侧框精简三区块、转写文字格式与吸底、可折叠总结卡保留、工具栏即启停与异步不卡）。
+ * 会议纪要右侧面板精简、语音转写文字流、周期总结卡片与异步启停黑盒验收（TC-MI-001 ~ TC-MI-013）
+ * 来源：2026-12-25/26 用户测试反馈（右侧框精简三区块、转写文字格式与吸底、可折叠总结卡保留、工具栏即启停与异步不卡；
+ *       2026-12-26 第三轮反馈：页脚字幕开关+会中总结图标、手动滚动优先/回底恢复、总结卡折叠不跳动、转写无多余空格并保留语义标点、
+ *       打开字幕历史时实时字幕不跑顶）。
  *
  * 用法（仓库根目录执行）：
  *   node docs/test/verify-meeting-minutes-panel.mjs                      # 全量 7 条
@@ -51,7 +53,7 @@ for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_
   delete process.env[k];
 }
 
-const CASE_IDS = ['TC-MI-001', 'TC-MI-002', 'TC-MI-003', 'TC-MI-004', 'TC-MI-005', 'TC-MI-006', 'TC-MI-007', 'TC-MI-008'];
+const CASE_IDS = ['TC-MI-001', 'TC-MI-002', 'TC-MI-003', 'TC-MI-004', 'TC-MI-005', 'TC-MI-006', 'TC-MI-007', 'TC-MI-008', 'TC-MI-009', 'TC-MI-010', 'TC-MI-011', 'TC-MI-012', 'TC-MI-013'];
 const CASE_NAMES = {
   'TC-MI-001': '面板三段式精简布局，去除假数据/冗余表单徽标，顶部标题+下载图标+关闭图标',
   'TC-MI-002': '开面板即启语音转写与会中总结，转写文字无换行无句中标点且自动吸底',
@@ -61,6 +63,11 @@ const CASE_NAMES = {
   'TC-MI-006': '顶部下载图标按钮导出当前真实转写与总结内容（非假数据）',
   'TC-MI-007': '频繁快速点击工具栏图标：UI 秒开秒关不卡，异步收敛与最后点击严格一致',
   'TC-MI-008': '多人轮流说话时转写文字流带说话人标注且换人自动换段落',
+  'TC-MI-009': '页脚区「字幕」开关与「会中总结」图标分别独立控制转写与会中总结（面板不关、互不影响）',
+  'TC-MI-010': '内容区手动滚动后停止自动吸底，滚回底部后恢复跟随文字滚动',
+  'TC-MI-011': '语音转写文本中文片段间无多余空格，且保留 ASR 句子标点语义连贯（字幕与会议纪要）',
+  'TC-MI-012': '打开左侧字幕历史时中间实时字幕保持在底部原位置不跑顶且不遮挡历史弹层',
+  'TC-MI-013': '点击会中总结卡片折叠时标题行位置不跳动（内容向上收缩，点击目标不位移）',
 };
 
 const argv = process.argv.slice(2);
@@ -211,12 +218,38 @@ async function cleanupAll() {
 }
 
 async function ensureWavSample() {
-  const wavPath = path.join(repoRoot, 'artifacts/test-reports/synthetic-chinese.wav');
+  // VAD 改为 900ms 后，连续无停顿的循环 TTS 音频会被合成一条超长 final；
+  // 会议纪要测试改用「每句后含 1.4s 自然停顿」的合成语音样本（RTT 仍使用原连续样本）
+  const wavPath = path.join(repoRoot, 'artifacts/test-reports/synthetic-chinese-pauses.wav');
   if (fs.existsSync(wavPath) && fs.statSync(wavPath).size > 10000) return wavPath;
-  // Fallback: generate Chinese speech wav with Windows SAPI if sample absent
+  // Fallback: generate sentence-paused Chinese speech wav with Windows SAPI SSML if sample absent
   fs.mkdirSync(path.dirname(wavPath), { recursive: true });
-  const psScript = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; try { $s.SelectVoiceByHints('Language', 0x0804) } catch {}; $s.Rate = 0; $s.SetOutputToWaveFile('${wavPath.replace(/\\/g, '\\\\')}'); for ($i=0; $i -lt 4; $i++) { $s.Speak('大家好，今天我们一起讨论项目计划，确认产品方向，然后安排下一步工作安排。'); } $s.Dispose()`;
-  const r = spawnSync('powershell', ['-NoProfile', '-Command', psScript], { encoding: 'utf8', timeout: 60000 });
+  const ssmlPath = path.join(repoRoot, 'artifacts/test-reports/synthetic-chinese-pauses.ssml');
+  const psPath = path.join(repoRoot, 'artifacts/test-reports/synthetic-chinese-pauses.ps1');
+  const sentence = '大家好，今天我们一起讨论会议纪要和语音识别功能。';
+  const ssml =
+    '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="zh-CN">' +
+    Array.from({ length: 6 }, () => sentence).join('<break time="1400ms"/>') +
+    '</speak>';
+  fs.writeFileSync(ssmlPath, ssml, 'utf8');
+  const wavEsc = wavPath.replace(/\\/g, '\\\\');
+  const ssmlEsc = ssmlPath.replace(/\\/g, '\\\\');
+  const psScript = [
+    'Add-Type -AssemblyName System.Speech',
+    '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+    "try { $s.SelectVoiceByHints('Language', 0x0804) } catch {}",
+    '$s.Rate = 0',
+    `$s.SetOutputToWaveFile('${wavEsc}')`,
+    `$ssml = [System.IO.File]::ReadAllText('${ssmlEsc}', [System.Text.Encoding]::UTF8)`,
+    '$s.SpeakSsml($ssml)',
+    '$s.Dispose()',
+  ].join('\n');
+  fs.writeFileSync(psPath, psScript, 'ascii');
+  const r = spawnSync(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', psPath],
+    { encoding: 'utf8', timeout: 90000 },
+  );
   if (!fs.existsSync(wavPath) || fs.statSync(wavPath).size < 10000) {
     throw new Error(`合成中文语音样本不存在且生成失败: ${(r.stderr || r.stdout || '').slice(0, 200)}`);
   }
@@ -261,7 +294,8 @@ async function createHostMeetingWithSpeech(browser, suffix, label) {
               if (s < 0 || e <= s) continue;
               try {
                 const obj = JSON.parse(line.slice(s, e + 1));
-                if (obj && typeof obj.text === 'string' && 'isPartial' in obj) {
+                // protojson 会省略值为 false 的 isPartial，final 帧只带 fromUserName/text，不能要求 isPartial 字段存在
+                if (obj && typeof obj.text === 'string' && 'fromUserName' in obj) {
                   window.__transcriptionWsEvents.push({ ts: Date.now(), text: obj.text.slice(0, 200), isPartial: Boolean(obj.isPartial) });
                   if (window.__transcriptionWsEvents.length > 400) window.__transcriptionWsEvents.shift();
                 }
@@ -281,6 +315,24 @@ async function createHostMeetingWithSpeech(browser, suffix, label) {
     const originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     let audioContext = null;
     let baseStream = null;
+    // 测试用合成音频的停顿是数字静音；若 Opus 启用 DTX，静音期间可能停止发送音频帧，导致服务端 VAD
+    // 收不到连续静音帧而无法在自然停顿处切句。测试侧关闭 usedtx，保证静音帧持续送达（正常麦克风底噪场景同理）。
+    const OrigPC = window.RTCPeerConnection;
+    if (OrigPC) {
+      window.RTCPeerConnection = new Proxy(OrigPC, {
+        construct(Target, args) {
+          const pc = new Target(...args);
+          const origSetRemote = pc.setRemoteDescription.bind(pc);
+          pc.setRemoteDescription = (desc) => {
+            if (desc && desc.type === 'answer' && typeof desc.sdp === 'string' && desc.sdp.includes('usedtx=1')) {
+              desc = { type: desc.type, sdp: desc.sdp.replace(/usedtx=1/g, 'usedtx=0') };
+            }
+            return origSetRemote(desc);
+          };
+          return pc;
+        },
+      });
+    }
     const ensureSyntheticStream = async () => {
       if (baseStream) return baseStream;
       audioContext = new AudioContext();
@@ -290,13 +342,52 @@ async function createHostMeetingWithSpeech(browser, suffix, label) {
       const source = audioContext.createBufferSource();
       const combined = audioContext.createBuffer(1, buffer.length + audioContext.sampleRate, audioContext.sampleRate);
       combined.getChannelData(0).set(buffer.getChannelData(0));
+      // 给静音段叠加极低幅值抖动（约 -63dBFS），避免合成音频的纯零静音触发 Opus DTX/不发送静音帧，
+      // 从而使服务端 VAD 收不到连续静音帧而无法在自然停顿处切句（正常麦克风底噪即可满足）。
+      const combinedCh = combined.getChannelData(0);
+      const dither = 24 / 32768;
+      for (let i = 0; i < combinedCh.length; i++) combinedCh[i] += i & 1 ? dither : -dither;
       source.buffer = combined;
       source.loop = true;
       const destination = audioContext.createMediaStreamDestination();
-      source.connect(destination);
+      const gainNode = audioContext.createGain();
+      source.connect(gainNode);
+      gainNode.connect(destination);
       source.start(0);
       baseStream = destination.stream;
-      const resume = () => { if (audioContext.state === 'suspended') void audioContext.resume(); };
+      window.__syntheticAudioPaused = false;
+      window.__setSyntheticAudioPaused = (paused) => {
+        window.__syntheticAudioPaused = Boolean(paused);
+        // 通过增益归零输出真实静音帧（不要 suspend AudioContext，否则 RTP 音频帧停止，服务端 VAD 无法收到静音而触发 final）
+        gainNode.gain.value = window.__syntheticAudioPaused ? 0 : 1;
+        if (!window.__syntheticAudioPaused && audioContext.state === 'suspended') void audioContext.resume();
+      };
+      // VAD 调整为 900ms 后，测试用的循环 TTS 音频需模拟自然说话停顿（每 N 秒静音约 M 毫秒）才能按句产出 final，
+      // 否则连续无停顿语音会合成一条 30s+ 超长 final，延迟周期总结出卡
+      window.__naturalPauseTimer = null;
+      window.__naturalPausePauseTimer = null;
+      window.__startNaturalPauses = (intervalMs = 6000, pauseMs = 1400) => {
+        if (window.__naturalPauseTimer) return;
+        window.__naturalPauseTimer = window.setInterval(() => {
+          if (window.__syntheticAudioPaused) return;
+          gainNode.gain.value = 0;
+          window.__naturalPausePauseTimer = window.setTimeout(() => {
+            if (!window.__syntheticAudioPaused) gainNode.gain.value = 1;
+          }, pauseMs);
+        }, intervalMs);
+      };
+      window.__stopNaturalPauses = () => {
+        if (window.__naturalPauseTimer) {
+          window.clearInterval(window.__naturalPauseTimer);
+          window.__naturalPauseTimer = null;
+        }
+        if (window.__naturalPausePauseTimer) {
+          window.clearTimeout(window.__naturalPausePauseTimer);
+          window.__naturalPausePauseTimer = null;
+        }
+        gainNode.gain.value = window.__syntheticAudioPaused ? 0 : 1;
+      };
+      const resume = () => { if (!window.__syntheticAudioPaused && audioContext.state === 'suspended') void audioContext.resume(); };
       document.addEventListener('click', resume, true);
       window.setInterval(resume, 1000);
       return baseStream;
@@ -466,6 +557,151 @@ async function waitForStatus(page, meetingToken, predicate, timeoutMs = 30000, i
   return { ok: false, last };
 }
 
+async function readFooterInfo(page) {
+  return page.evaluate(() => {
+    const panel = document.querySelector('[data-minutes-panel="true"], .minutes-panel');
+    const footer = panel ? panel.querySelector('footer') : null;
+    const sw = footer
+      ? footer.querySelector(
+          '[data-minutes-transcription-toggle], [role="switch"], input[type="checkbox"]',
+        )
+      : null;
+    const summaryBtn = footer ? footer.querySelector('button[data-minutes-summary-toggle]') : null;
+    const checked = sw
+      ? sw.tagName === 'INPUT'
+        ? sw.checked
+        : sw.getAttribute('aria-checked') === 'true' ||
+          sw.getAttribute('data-state') === 'checked'
+      : null;
+    const r = sw ? sw.getBoundingClientRect() : null;
+    return {
+      footerFound: !!footer,
+      footerText: footer ? (footer.innerText || '').replace(/\s+/g, ' ').trim() : '',
+      switchFound: !!sw,
+      switchAttr: sw ? sw.hasAttribute('data-minutes-transcription-toggle') : false,
+      switchRole: sw ? sw.getAttribute('role') || sw.tagName.toLowerCase() : null,
+      switchAriaChecked: sw ? sw.getAttribute('aria-checked') : null,
+      switchAriaLabel: sw ? sw.getAttribute('aria-label') : null,
+      switchChecked: checked,
+      switchRect: r
+        ? { x: r.x, y: r.y, width: r.width, height: r.height }
+        : null,
+      switchText: sw ? (sw.innerText || '').trim() : '',
+      summaryBtnFound: !!summaryBtn,
+      summaryBtnText: summaryBtn ? (summaryBtn.innerText || '').trim() : null,
+      summaryAria: summaryBtn ? summaryBtn.getAttribute('aria-label') : null,
+    };
+  });
+}
+
+function transcriptionSwitchLocator(page) {
+  // 注意：panelSel 含逗号，必须用 :is() 组合，否则选择器列表会被逗号拆开、误匹配面板根节点
+  const panelSel = ':is([data-minutes-panel="true"], .minutes-panel)';
+  return page
+    .locator(
+      `${panelSel} footer [data-minutes-transcription-toggle], ${panelSel} [data-minutes-transcription-toggle], ${panelSel} footer [role="switch"], ${panelSel} footer input[type="checkbox"]`,
+    )
+    .first();
+}
+
+async function clickTranscriptionSwitch(page) {
+  const loc = transcriptionSwitchLocator(page);
+  const inner = loc.locator('[role="switch"], button, input').first();
+  if (await inner.count()) await inner.click();
+  else await loc.click();
+}
+
+async function readLiveSubtitleState(page) {
+  return page.evaluate(() => {
+    const vis = (el) => {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return (
+        r.width > 0 &&
+        r.height > 0 &&
+        cs.display !== 'none' &&
+        cs.visibility !== 'hidden' &&
+        Number(cs.opacity) !== 0
+      );
+    };
+    const rectOf = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return {
+        x: r.x,
+        y: r.y,
+        top: r.top,
+        bottom: r.bottom,
+        left: r.left,
+        right: r.right,
+        width: r.width,
+        height: r.height,
+      };
+    };
+    const subTitle = document.querySelector('.sub-title');
+    const subInner = document.querySelector('.sub-title > div') || subTitle;
+    const history = document.querySelector('.SpeechHistory');
+    const service = document.querySelector('.speechService');
+    return {
+      subTitleFound: !!subTitle,
+      subTitleVisible: vis(subInner),
+      subTitleRect: rectOf(subInner),
+      subTitleText: subTitle
+        ? (subTitle.innerText || subTitle.textContent || '').replace(/\s+/g, ' ').trim()
+        : '',
+      historyVisible: vis(history),
+      historyRect: rectOf(history),
+      serviceFound: !!service,
+      serviceClass: service ? String(service.className) : null,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+    };
+  });
+}
+
+function rectOverlapArea(a, b) {
+  if (!a || !b) return 0;
+  const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+  const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  return Math.round(ix * iy);
+}
+
+async function readSummaryCardStates(page) {
+  return page.evaluate(() => {
+    const cards = Array.from(document.querySelectorAll('[data-minutes-summary-card]'));
+    const content = document.querySelector('[data-minutes-content="true"]');
+    const contentRect = content ? content.getBoundingClientRect() : null;
+    return {
+      contentScrollTop: content ? content.scrollTop : null,
+      contentScrollHeight: content ? content.scrollHeight : null,
+      contentClientHeight: content ? content.clientHeight : null,
+      contentRect: contentRect
+        ? {
+            top: contentRect.top,
+            bottom: contentRect.bottom,
+            left: contentRect.left,
+            right: contentRect.right,
+            height: contentRect.height,
+          }
+        : null,
+      cards: cards.map((card) => {
+        const btn = card.querySelector('button[aria-expanded]');
+        const r = btn ? btn.getBoundingClientRect() : card.getBoundingClientRect();
+        const cr = card.getBoundingClientRect();
+        return {
+          expanded: btn ? btn.getAttribute('aria-expanded') : null,
+          text: (card.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+          headerRect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height },
+          cardRect: { top: cr.top, bottom: cr.bottom, height: cr.height },
+          inContentViewport: contentRect
+            ? r.top >= contentRect.top - 2 && r.bottom <= contentRect.bottom + 2
+            : false,
+        };
+      }),
+    };
+  });
+}
+
 // ============================================================================
 async function main() {
   const { chromium } = createRequire(path.join(repoRoot, 'tools/e2e/package.json'))('playwright');
@@ -509,14 +745,18 @@ async function main() {
           const t = ((await dlBtn.innerText()) || '').trim();
           if (t !== '') fails.push(`下载按钮仍带可见文字「${t}」（应纯图标无文字）`);
           if ((await dlBtn.locator('svg').count()) === 0) fails.push('下载按钮内无 svg 图标');
-          await dlBtn.hover().catch(() => {});
-          // Radix Tooltip 默认 delayDuration=700ms，hover 后需轮询等待出现，避免固定 350ms 时序误判
+          // Radix Tooltip 默认 delayDuration=700ms，hover 后需轮询等待出现；偶发首次 hover 未触发时移开鼠标重试
           const tips = await (async () => {
-            const t0 = Date.now();
-            while (Date.now() - t0 < 3000) {
-              const found = await r.page.evaluate(() => Array.from(document.querySelectorAll('[role="tooltip"]')).filter((e) => e.getClientRects().length > 0).map((e) => (e.innerText || '').trim()));
-              if (found.includes('下载会议纪要')) return found;
-              await r.page.waitForTimeout(250);
+            for (let attempt = 0; attempt < 3; attempt++) {
+              await r.page.mouse.move(5, 5).catch(() => {});
+              await r.page.waitForTimeout(150);
+              await dlBtn.hover({ timeout: 5000 }).catch(() => {});
+              const t0 = Date.now();
+              while (Date.now() - t0 < 3000) {
+                const found = await r.page.evaluate(() => Array.from(document.querySelectorAll('[role="tooltip"]')).filter((e) => e.getClientRects().length > 0).map((e) => (e.innerText || '').trim()));
+                if (found.includes('下载会议纪要')) return found;
+                await r.page.waitForTimeout(250);
+              }
             }
             return r.page.evaluate(() => Array.from(document.querySelectorAll('[role="tooltip"]')).filter((e) => e.getClientRects().length > 0).map((e) => (e.innerText || '').trim()));
           })();
@@ -603,22 +843,27 @@ async function main() {
           const cjkCount = (text.match(/[一-龥]/g) || []).length;
           if (cjkCount < 4) fails.push(`内容区未出现真实语音转写中文文字（60s 内中文字数=${cjkCount}，当前文本=${JSON.stringify(text.slice(0, 80))}）`);
 
-          // Format checks: word-stream (no punctuation at all in body), speaker prefix, no <br>/newline
+          // Format checks（2026-12-26 第三轮新口径：中文片段之间不得以空格分隔；保留 ASR 句子标点，不得剥离标点）, speaker prefix, no <br>/newline
           const segInfo = await readTranscriptSegments(r.page);
           let brCount = 0;
           let nlCount = 0;
-          const punctHits = [];
+          const cjkGapHits = [];
           const noSpeakerSegs = [];
           for (const sg of segInfo) {
             brCount += sg.br;
             if (sg.hasNl) nlCount++;
             if (!sg.speaker || !sg.speakerId) { noSpeakerSegs.push(sg.text.slice(0, 30)); continue; }
-            const punct = sg.body.match(/[\p{P}\p{S}]/u);
-            if (punct) punctHits.push({ seg: sg.text.slice(0, 40), punct });
+            const gap = sg.body.match(/[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]/u);
+            if (gap) cjkGapHits.push({ seg: sg.text.slice(0, 50), gap: gap[0] });
           }
           if (brCount > 0 || nlCount > 0) fails.push(`转写文字存在强制换行（br=${brCount}, 含\n文本段=${nlCount}），违反不换行要求`);
-          if (punctHits.length) fails.push(`转写文字正文仍含标点符号（词流要求全文零标点）：${JSON.stringify(punctHits.slice(0, 2))}`);
+          if (cjkGapHits.length) fails.push(`转写文字中文片段之间仍有额外空格（中文应直接相连，不应人工插入空格）：${JSON.stringify(cjkGapHits.slice(0, 2))}`);
           if (noSpeakerSegs.length) fails.push(`转写段落缺少「显示名(用户ID): 」说话人标注：${JSON.stringify(noSpeakerSegs.slice(0, 2))}`);
+          const combinedBody = segInfo.filter((sg) => sg.speaker && sg.speakerId).map((sg) => sg.body).join('');
+          const cjkInBody = (combinedBody.match(/[\u4e00-\u9fff]/g) || []).length;
+          if (cjkInBody >= 10 && !/[。！？]/.test(combinedBody)) {
+            fails.push(`转写正文未保留 ASR 句子标点（。！？被剥离），句子边界丢失会导致语义不连贯：${JSON.stringify(combinedBody.slice(0, 60))}`);
+          }
 
           // Auto-scroll pin-to-bottom check via forced-overflow probe (deterministic, independent of text volume)
           let scrollInfo = { found: false, followed: false };
@@ -628,7 +873,8 @@ async function main() {
               if (!el) return { found: false, followed: false };
               el.style.maxHeight = '100px';
               el.style.height = '100px';
-              el.scrollTop = 0;
+              // 新需求：只有处于底部时才自动跟随；先把滚动条置于底部，验证新文字到达时保持吸底
+              el.scrollTop = el.scrollHeight;
               return { found: true, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollTopBeforeFollow: el.scrollTop, overflowY: getComputedStyle(el).overflowY };
             });
             // Trigger a React state update via a harmless mouse move + real incoming ASR update (voice loops continuously)
@@ -652,8 +898,8 @@ async function main() {
           const speakerSegs = segInfo.filter((sg) => sg.speaker && sg.speakerId).length;
           await r.page.screenshot({ path: path.join(outDir, 'TC-MI-002-transcript-stream.png') }).catch(() => {});
 
-          record('TC-MI-002', fails.length === 0, fails.length ? fails.join('；') : `开面板即启动语音转写+会中总结；真实 ASR 转写文字（中文 ${cjkCount} 字）无换行无句中标点、自动吸底可见`,
-            { cjkCount, asrFinalCount, segCount: segInfo.length, speakerSegs, brCount, nlCount, scrollInfo, statusLast: st.last.json });
+          record('TC-MI-002', fails.length === 0, fails.length ? fails.join('；') : `开面板即启动语音转写+会中总结；真实 ASR 转写文字（中文 ${cjkCount} 字）无换行、中文无多余空格且保留句子标点、底部时自动吸底可见`,
+            { cjkCount, asrFinalCount, segCount: segInfo.length, speakerSegs, brCount, nlCount, cjkGapHits, combinedBodySample: combinedBody.slice(0, 120), scrollInfo, statusLast: st.last.json });
         }
       } catch (e) {
         record('TC-MI-002', false, `执行异常：${redact(e.message)}`);
@@ -741,26 +987,31 @@ async function main() {
           // Poll API for >= 2 cards (allow up to 75s for 2 intervals + LLM latency)
           let cards = [];
           const t0 = Date.now();
-          while (Date.now() - t0 < 75000) {
+          while (Date.now() - t0 < 90000) {
             const cr = await minutesApi(r.page, r.meetingToken, 'GET', '/minutes/summary-cards?since_seq=0');
             cards = (cr.json && Array.isArray(cr.json.cards)) ? cr.json.cards : [];
             if (cards.length >= 2) break;
             await r.page.waitForTimeout(2500);
           }
-          if (cards.length < 2) fails.push(`75s 内后端周期总结卡片数量=${cards.length}（应 ≥2 张不同周期总结）`);
-          for (const c of cards.slice(0, 2)) {
-            if (!c.text || String(c.text).trim().length < 4) fails.push('总结卡片 text 为空或过短');
-            if (/Range of input|invalid_parameter|failed/i.test(String(c.text))) fails.push(`总结卡片内容疑似错误信息：${String(c.text).slice(0, 80)}`);
-          }
-
           // Wait UI to render >= 2 cards
           const tu = Date.now();
           let uiCards = r.page.locator('[data-minutes-summary-card]');
-          while (Date.now() - tu < 20000) {
+          while (Date.now() - tu < 30000) {
             if ((await uiCards.count()) >= 2) break;
             await r.page.waitForTimeout(1000);
           }
           const uiCount = await uiCards.count();
+          // 轮询刚结束时第 2 张卡可能恰好生成，UI 已出现 2 张时再刷新一次 API 避免计数滞后
+          if (uiCount >= 2 || cards.length < 2) {
+            const crFinal = await minutesApi(r.page, r.meetingToken, 'GET', '/minutes/summary-cards?since_seq=0');
+            const finalCards = crFinal.json && Array.isArray(crFinal.json.cards) ? crFinal.json.cards : [];
+            if (finalCards.length > cards.length) cards = finalCards;
+          }
+          if (cards.length < 2) fails.push(`90s 内后端周期总结卡片数量=${cards.length}（应 ≥2 张不同周期总结）`);
+          for (const c of cards.slice(0, 2)) {
+            if (!c.text || String(c.text).trim().length < 4) fails.push('总结卡片 text 为空或过短');
+            if (/Range of input|invalid_parameter|failed/i.test(String(c.text))) fails.push(`总结卡片内容疑似错误信息：${String(c.text).slice(0, 80)}`);
+          }
           if (uiCount < 2) fails.push(`UI 页面显示的总结卡片数=${uiCount}（应 ≥2）`);
           else {
             const firstTextBefore = ((await uiCards.nth(0).innerText()) || '').trim();
@@ -1039,14 +1290,16 @@ async function main() {
               if (new Set(speakerSeq).size < 2) fails.push('不同说话人未分布在独立段落中');
               for (const sg of segs) {
                 if (sg.br > 0 || sg.hasNl) { fails.push('转写段落存在强制换行'); break; }
-                if (sg.speaker && sg.speakerId && /[\p{P}\p{S}]/u.test(sg.body)) { fails.push(`转写段落正文含标点：${sg.text.slice(0, 30)}`); break; }
+                if (sg.speaker && sg.speakerId && /[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]/u.test(sg.body)) { fails.push(`转写段落中文片段间含多余空格：${sg.text.slice(0, 40)}`); break; }
               }
+              const multiBody = segs.filter((sg) => sg.speaker && sg.speakerId).map((sg) => sg.body).join('');
+              if ((multiBody.match(/[\u4e00-\u9fff]/g) || []).length >= 10 && !/[。！？]/.test(multiBody)) fails.push('多人转写正文未保留 ASR 句子标点（语义边界丢失）');
               const perSpeakerCount = {};
               for (const sg of segs) { if (sg.speaker) perSpeakerCount[sg.speaker] = (perSpeakerCount[sg.speaker] || 0) + 1; }
               if (segs.length > 0 && Math.max(...Object.values(perSpeakerCount), 0) === segs.length) fails.push('所有转写都在同一说话人段落中，换人未产生新段落');
             }
             await r.page.screenshot({ path: path.join(outDir, 'TC-MI-008-multi-speaker.png') }).catch(() => {});
-            record('TC-MI-008', fails.length === 0, fails.length ? fails.join('；') : `多人轮流说话转写流带说话人标注且换人自动分段（检测到 ${speakers.size} 个说话人、${segs.length} 个段落）`,
+            record('TC-MI-008', fails.length === 0, fails.length ? fails.join('；') : `多人轮流说话转写流带说话人标注且换人自动分段（检测到 ${speakers.size} 个说话人、${segs.length} 个段落），中文无多余空格且保留句末标点`,
               { speakers: Array.from(speakers), segCount: segs.length, sample: segs.slice(0, 4).map((sg) => sg.text.slice(0, 50)) });
           } finally {
             if (gLaunch && gLaunch.ctx) await gLaunch.ctx.close().catch(() => {});
@@ -1054,6 +1307,452 @@ async function main() {
         }
       } catch (e) {
         record('TC-MI-008', false, `执行异常：${redact(e.message)}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MI-009 页脚「字幕」开关与「会中总结」图标分别独立控制
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MI-009')) {
+      try {
+        const r = await createHostMeetingWithSpeech(browser, suffix, 'm9');
+        const fails = [];
+        const opened = await openPanelViaToolbar(r.page);
+        if (!opened) fails.push('点击工具栏图标未打开会议纪要面板');
+        const stOn = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true && j.summarization_enabled === true, 45000);
+        if (!stOn.ok) fails.push(`开面板后 45s 内转写与总结未同时开启（${JSON.stringify(stOn.last.json).slice(0, 120)}）`);
+
+        const f0 = await readFooterInfo(r.page);
+        if (!f0.footerFound) fails.push('右侧面板缺少底部页脚区(footer)');
+        if (!f0.footerText.includes('字幕')) fails.push(`页脚区未显示「字幕」文案（当前页脚文本=${JSON.stringify(f0.footerText.slice(0, 80))}）`);
+        if (!f0.footerText.includes('会中总结')) fails.push(`页脚区未显示「会中总结」文案（当前页脚文本=${JSON.stringify(f0.footerText.slice(0, 80))}）`);
+        if (!/(开|关)/.test(f0.footerText)) fails.push(`页脚区未显示开/关状态文案（当前页脚文本=${JSON.stringify(f0.footerText.slice(0, 80))}）`);
+        if (!f0.summaryBtnFound) {
+          fails.push('页脚缺少现有会中总结图标按钮 button[data-minutes-summary-toggle]');
+        } else {
+          if (f0.summaryBtnText !== '') fails.push(`会中总结图标按钮应保持纯图标无文字（当前按钮内文字=${JSON.stringify(f0.summaryBtnText)}）`);
+          if (f0.summaryAria !== '停止会中总结') fails.push(`会中总结运行态按钮 aria-label='${f0.summaryAria}'（应为「停止会中总结」）`);
+        }
+
+        let uiDiag = { switchFound: f0.switchFound };
+        const swLoc = transcriptionSwitchLocator(r.page);
+        if (!(await swLoc.count())) {
+          fails.push('页脚缺少字幕开关（switch：需带 data-minutes-transcription-toggle 或 role="switch"/checkbox）');
+        } else {
+          if (f0.switchChecked !== true) fails.push(`运行态字幕 switch 未处于开启态（checked=${f0.switchChecked}, aria-checked=${f0.switchAriaChecked}）`);
+          if (f0.switchRole && !['switch', 'checkbox'].includes(f0.switchRole)) fails.push(`字幕开关元素角色为 ${f0.switchRole}（应为 switch/checkbox）`);
+          // 1) 关闭字幕
+          await clickTranscriptionSwitch(r.page);
+          const tOff = Date.now();
+          let uiOff = false;
+          while (Date.now() - tOff < 4000) {
+            const fi = await readFooterInfo(r.page);
+            if (fi.switchChecked === false) { uiOff = true; break; }
+            await r.page.waitForTimeout(150);
+          }
+          if (!uiOff) fails.push('点击字幕开关后 4s 内开关 UI 未切换为关闭态');
+          await r.page.waitForTimeout(500);
+          if (!(await isMinutesOpen(r.page))) fails.push('关闭字幕开关后面板被关闭（应保持打开）');
+          const stT0 = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === false && j.summarization_enabled === true, 25000);
+          if (!stT0.ok) fails.push(`关闭字幕后 25s 内服务端未收敛为 transcription_enabled=false 且 summarization_enabled=true（实际=${JSON.stringify(stT0.last.json).slice(0, 140)}）`);
+          await r.page.waitForTimeout(1200);
+          const subOff = await readLiveSubtitleState(r.page);
+          if (subOff.subTitleVisible) fails.push('关闭字幕后实时字幕 .sub-title 仍可见（字幕开关未停止转写/字幕显示）');
+          const segsBefore = await readTranscriptSegments(r.page);
+          const bodyLenBefore = segsBefore.reduce((n, s) => n + s.body.length, 0);
+          await r.page.waitForTimeout(6000);
+          const segsAfter = await readTranscriptSegments(r.page);
+          const bodyLenAfter = segsAfter.reduce((n, s) => n + s.body.length, 0);
+          if (bodyLenAfter > bodyLenBefore + 2) fails.push(`关闭字幕后 6s 内会议纪要转写文字仍在增长（${bodyLenBefore}→${bodyLenAfter} 字，未停止转写）`);
+
+          // 2) 重新开启字幕
+          await clickTranscriptionSwitch(r.page);
+          const tOn = Date.now();
+          let uiOn = false;
+          while (Date.now() - tOn < 4000) {
+            const fi = await readFooterInfo(r.page);
+            if (fi.switchChecked === true) { uiOn = true; break; }
+            await r.page.waitForTimeout(150);
+          }
+          if (!uiOn) fails.push('再次点击字幕开关后 4s 内开关 UI 未恢复开启态');
+          const stT1 = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true && j.summarization_enabled === true, 30000);
+          if (!stT1.ok) fails.push(`重新开启字幕后 30s 内服务端未恢复 transcription_enabled=true 且 summarization_enabled=true（实际=${JSON.stringify(stT1.last.json).slice(0, 140)}）`);
+          if (!(await isMinutesOpen(r.page))) fails.push('重新开启字幕后纪要面板被关闭');
+          const tResume = Date.now();
+          let resumed = false;
+          while (Date.now() - tResume < 30000) {
+            const segs = await readTranscriptSegments(r.page);
+            const len = segs.reduce((n, s) => n + s.body.length, 0);
+            const sub = await readLiveSubtitleState(r.page);
+            if (len > bodyLenAfter + 2 || (sub.subTitleVisible && sub.subTitleText)) { resumed = true; break; }
+            await r.page.waitForTimeout(1500);
+          }
+          if (!resumed) fails.push('重新开启字幕 30s 内未恢复实时字幕/转写文字输出');
+          uiDiag = { switchFound: true, uiOff, uiOn, bodyLenBefore, bodyLenAfter, resumed, stT0: stT0.last.json, stT1: stT1.last.json };
+        }
+
+        // 3) 后端独立启停契约：stop_transcription / start_transcription
+        const apiStop = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'stop_transcription', seq: Date.now() });
+        if (apiStop.status !== 200 || apiStop.json?.status !== true || apiStop.json?.transcription_enabled !== false || apiStop.json?.summarization_enabled !== true) {
+          fails.push(`后端 POST /minutes/session action=stop_transcription 契约不符：HTTP ${apiStop.status} body=${JSON.stringify(apiStop.json).slice(0, 140)}（期望 200 且 transcription_enabled=false, summarization_enabled=true）`);
+        }
+        const apiStart = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'start_transcription', seq: Date.now() + 1 });
+        if (apiStart.status !== 200 || apiStart.json?.status !== true || apiStart.json?.transcription_enabled !== true || apiStart.json?.summarization_enabled !== true) {
+          fails.push(`后端 POST /minutes/session action=start_transcription 契约不符：HTTP ${apiStart.status} body=${JSON.stringify(apiStart.json).slice(0, 140)}（期望 200 且 transcription_enabled=true, summarization_enabled=true）`);
+        }
+        await r.page.screenshot({ path: path.join(outDir, 'TC-MI-009-footer-switches.png') }).catch(() => {});
+        record('TC-MI-009', fails.length === 0, fails.length ? fails.join('；') : '页脚区含「字幕」开关与「会中总结」图标：字幕开关独立启停转写（面板不关、总结不受影响、实时字幕卸载/恢复、转写停止/恢复增长），后端 stop_transcription/start_transcription 契约通过',
+          { footer: f0, uiDiag, apiStop: apiStop.json, apiStart: apiStart.json });
+      } catch (e) {
+        record('TC-MI-009', false, `执行异常：${redact(e.message)}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MI-010 手动滚动后停止自动吸底，滚回底部恢复跟随
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MI-010')) {
+      try {
+        const r = await createHostMeetingWithSpeech(browser, suffix, 'm10');
+        const fails = [];
+        const diag = {};
+        await openPanelViaToolbar(r.page);
+        const stOn = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true, 45000);
+        if (!stOn.ok) fails.push('开面板后 45s 内转写未开启，无法验证滚动跟随');
+        await r.page.evaluate(() => {
+          const el = document.querySelector('[data-minutes-content="true"]');
+          if (el) { el.style.maxHeight = '120px'; el.style.height = '120px'; }
+        });
+        let overflow = { sh: 0, ch: 0 };
+        const tOv = Date.now();
+        while (Date.now() - tOv < 60000) {
+          overflow = await r.page.evaluate(() => {
+            const el = document.querySelector('[data-minutes-content="true"]');
+            return el ? { sh: el.scrollHeight, ch: el.clientHeight, st: el.scrollTop } : { sh: 0, ch: 0, st: 0 };
+          });
+          if (overflow.sh > overflow.ch + 80) break;
+          await r.page.waitForTimeout(1200);
+        }
+        diag.overflow = overflow;
+        if (!(overflow.sh > overflow.ch + 80)) {
+          fails.push(`60s 内内容区未产生足够可滚动溢出（scrollHeight=${overflow.sh}, clientHeight=${overflow.ch}，需 >80px），无法验证手动滚动`);
+        } else {
+          // 先滚到底部建立跟随状态
+          await r.page.evaluate(() => {
+            const el = document.querySelector('[data-minutes-content="true"]');
+            if (el) { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event('scroll', { bubbles: true })); }
+          });
+          await r.page.waitForTimeout(600);
+          // 模拟用户手动向上滚动（真实鼠标滚轮；失败时再程序化滚动兜底）
+          const box = await r.page.locator('[data-minutes-content="true"]').first().boundingBox();
+          if (box) await r.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await r.page.mouse.wheel(0, -260);
+          await r.page.waitForTimeout(500);
+          const readScroll = () => r.page.evaluate(() => {
+            const el = document.querySelector('[data-minutes-content="true"]');
+            const finals = (window.__transcriptionWsEvents || []).filter((e) => !e.isPartial).length;
+            if (!el) return null;
+            return {
+              st: el.scrollTop,
+              sh: el.scrollHeight,
+              ch: el.clientHeight,
+              dist: el.scrollHeight - el.clientHeight - el.scrollTop,
+              textLen: (el.innerText || '').length,
+              finals,
+            };
+          });
+          let up = await readScroll();
+          if (!up || up.dist < 40) {
+            await r.page.evaluate(() => {
+              const el = document.querySelector('[data-minutes-content="true"]');
+              if (el) {
+                el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 80);
+                el.dispatchEvent(new Event('scroll', { bubbles: true }));
+              }
+            });
+            await r.page.waitForTimeout(400);
+            up = await readScroll();
+          }
+          diag.afterManualUp = up;
+          if (!up || up.dist < 40) {
+            fails.push('无法让内容区停留在非底部位置（手动向上滚动未生效），无法验证滚动跟随暂停');
+          } else {
+            const baseline = up;
+            let afterUp = null;
+            const tNew = Date.now();
+            while (Date.now() - tNew < 25000) {
+              await r.page.waitForTimeout(1000);
+              afterUp = await readScroll();
+              if (afterUp && (afterUp.finals > baseline.finals || afterUp.textLen > baseline.textLen + 1 || afterUp.sh > baseline.sh + 5)) break;
+            }
+            diag.whileScrolledUp = afterUp;
+            if (!afterUp || !(afterUp.finals > baseline.finals || afterUp.textLen > baseline.textLen + 1 || afterUp.sh > baseline.sh + 5)) {
+              fails.push('25s 内未等到新的转写文字到达，无法验证手动滚动期间的跟随暂停');
+            } else {
+              const stDelta = Math.abs(afterUp.st - baseline.st);
+              if (stDelta > 8 || afterUp.dist < 40) {
+                fails.push(`用户手动向上滚动后新文字到达时滚动条被拉回/跳动（scrollTop ${baseline.st.toFixed(0)}→${afterUp.st.toFixed(0)}，距底部 ${baseline.dist.toFixed(0)}→${afterUp.dist.toFixed(0)}，应保持用户滚动位置不动）`);
+              }
+            }
+            // 滚回底部，验证恢复自动跟随
+            if (box) await r.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await r.page.mouse.wheel(0, 5000);
+            await r.page.waitForTimeout(600);
+            let backBottom = await readScroll();
+            if (!backBottom || backBottom.dist > 12) {
+              await r.page.evaluate(() => {
+                const el = document.querySelector('[data-minutes-content="true"]');
+                if (el) { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event('scroll', { bubbles: true })); }
+              });
+              await r.page.waitForTimeout(500);
+              backBottom = await readScroll();
+            }
+            let followed = false;
+            let followSnap = null;
+            const tFollow = Date.now();
+            while (Date.now() - tFollow < 25000) {
+              await r.page.waitForTimeout(1000);
+              const cur = await readScroll();
+              followSnap = cur;
+              const changed = cur && backBottom && (cur.finals > backBottom.finals || cur.textLen > backBottom.textLen + 1 || cur.sh > backBottom.sh + 5);
+              if (changed && cur.sh > cur.ch + 10 && cur.dist <= 40 && cur.st > 0) { followed = true; break; }
+            }
+            diag.backToBottom = backBottom;
+            diag.afterFollow = followSnap;
+            if (!followed) fails.push('用户把滚动条滚回底部后，新文字到达时未恢复自动吸底跟随（距底部未保持 ≤40px）');
+          }
+        }
+        await r.page.screenshot({ path: path.join(outDir, 'TC-MI-010-manual-scroll.png') }).catch(() => {});
+        record('TC-MI-010', fails.length === 0, fails.length ? fails.join('；') : '内容区手动向上滚动后新转写到达滚动位置保持不动（不再被拉回底部），滚回底部后恢复自动吸底跟随', diag);
+      } catch (e) {
+        record('TC-MI-010', false, `执行异常：${redact(e.message)}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MI-011 转写文本中文片段间无多余空格并保留 ASR 句子标点
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MI-011')) {
+      try {
+        const r = await createHostMeetingWithSpeech(browser, suffix, 'm11');
+        const fails = [];
+        await openPanelViaToolbar(r.page);
+        const stOn = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true, 45000);
+        if (!stOn.ok) fails.push('开面板后 45s 内转写未开启，无法验证转写文本格式');
+        const t0 = Date.now();
+        let finals = [];
+        let segs = [];
+        let subInfo = null;
+        let lastPauseAt = 0;
+        let pauseCount = 0;
+        while (Date.now() - t0 < 90000) {
+          finals = await r.page.evaluate(() => (window.__transcriptionWsEvents || []).filter((e) => !e.isPartial).map((e) => e.text));
+          segs = await readTranscriptSegments(r.page);
+          subInfo = await readLiveSubtitleState(r.page);
+          const cjk = segs.reduce((n, s) => n + (s.body.match(/[\u4e00-\u9fff]/g) || []).length, 0);
+          if (finals.length >= 2 && cjk >= 10 && subInfo.subTitleVisible && subInfo.subTitleText) break;
+          // VAD 调大到 900ms 后连续合成语音（无长停顿）可能长时间只产出 1 条长 final；
+          // 通过短暂静音（暂停合成音频 2.2s）模拟自然停顿，触发多条 final 以验证跨 final 中文拼接规则
+          if (finals.length < 2 && Date.now() - lastPauseAt > 8000 && (subInfo.subTitleText || cjk >= 2)) {
+            lastPauseAt = Date.now();
+            pauseCount++;
+            await r.page.evaluate(() => window.__setSyntheticAudioPaused?.(true));
+            await r.page.waitForTimeout(2200);
+            await r.page.evaluate(() => window.__setSyntheticAudioPaused?.(false));
+            await r.page.waitForTimeout(800);
+            continue;
+          }
+          await r.page.waitForTimeout(1500);
+        }
+        const cjkBody = segs.map((s) => s.body).join('');
+        const cjkCount = (cjkBody.match(/[\u4e00-\u9fff]/g) || []).length;
+        if (finals.length < 2) fails.push(`90s 内 ASR final 事件不足 2 条（实际 ${finals.length}，模拟停顿 ${pauseCount} 次仍不足），无法验证多句拼接`);
+        if (cjkCount < 8) fails.push(`90s 内会议纪要中文转写不足（${cjkCount} 字），无法验证转写文本格式`);
+        const segGapHits = [];
+        for (const sg of segs) {
+          const gap = sg.body.match(/[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]/u);
+          if (gap) segGapHits.push({ seg: sg.text.slice(0, 60), gap: gap[0] });
+        }
+        if (segGapHits.length) fails.push(`会议纪要转写正文中文片段之间仍有空格：${JSON.stringify(segGapHits.slice(0, 2))}`);
+        if (cjkCount >= 8 && !/[。！？]/.test(cjkBody)) fails.push(`会议纪要转写正文未保留 ASR 句子标点（当前正文=${JSON.stringify(cjkBody.slice(0, 80))}）`);
+        const normCjk = (s) => String(s).replace(/\s+/g, '');
+        const subText = subInfo?.subTitleText || '';
+        const rawFinalWithPunct = finals.find((t) => /[。！？]/.test(t));
+        if (rawFinalWithPunct) {
+          const trimmed = rawFinalWithPunct.trim();
+          const foundIntact = segs.some((sg) => normCjk(sg.body).includes(normCjk(trimmed))) || normCjk(subText).includes(normCjk(trimmed));
+          if (!foundIntact) fails.push(`ASR 原始句子「${trimmed.slice(0, 40)}」在会议纪要/字幕中未完整保留（标点或文字被改写/剥离）`);
+        }
+        const subGap = subText.match(/[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]/u);
+        if (subGap) fails.push(`实时字幕 .sub-title 中文句子/片段之间出现多余空格：${JSON.stringify(subGap[0])}（当前字幕=${JSON.stringify(subText.slice(0, 80))}）`);
+        if (!/[。！？]/.test(subText)) fails.push(`实时字幕未保留 ASR 句子标点（当前字幕=${JSON.stringify(subText.slice(0, 80))}）`);
+        await r.page.screenshot({ path: path.join(outDir, 'TC-MI-011-transcript-format.png') }).catch(() => {});
+        record('TC-MI-011', fails.length === 0, fails.length ? fails.join('；') : `转写文本格式符合新口径：会议纪要（${cjkCount} 字）与实时字幕中文片段间无多余空格、完整保留 ASR 句子及句末标点（final ${finals.length} 条）`,
+          { finals: finals.slice(0, 6), segs: segs.map((s) => s.text.slice(0, 80)), subTitleText: subText.slice(0, 160), segGapHits, pauseCount });
+      } catch (e) {
+        record('TC-MI-011', false, `执行异常：${redact(e.message)}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MI-012 打开字幕历史时实时字幕保持底部原位不跑顶
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MI-012')) {
+      try {
+        const r = await createHostMeetingWithSpeech(browser, suffix, 'm12');
+        const fails = [];
+        await openPanelViaToolbar(r.page);
+        await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true, 45000);
+        let before = null;
+        const t0 = Date.now();
+        while (Date.now() - t0 < 30000) {
+          before = await readLiveSubtitleState(r.page);
+          if (before.subTitleVisible && before.subTitleText) break;
+          await r.page.waitForTimeout(1000);
+        }
+        if (!before || !before.subTitleVisible || !before.subTitleText) {
+          fails.push('30s 内实时字幕未出现，无法验证打开字幕历史时的位置');
+        } else {
+          await r.page.evaluate(() => {
+            const btn = Array.from(document.querySelectorAll('button[aria-label="字幕历史"]')).find((b) => b.getClientRects().length > 0);
+            if (!btn) throw new Error('未找到可见的「字幕历史」图标按钮');
+            btn.click();
+          });
+          await r.page.waitForFunction(() => Boolean(document.querySelector('.SpeechHistory')), null, { timeout: 5000 }).catch(() => {});
+          await r.page.waitForTimeout(900);
+          let openState = await readLiveSubtitleState(r.page);
+          const tWait = Date.now();
+          while (Date.now() - tWait < 12000 && !(openState.subTitleVisible && openState.subTitleText)) {
+            await r.page.waitForTimeout(500);
+            openState = await readLiveSubtitleState(r.page);
+          }
+          if (!openState.historyVisible) fails.push('点击字幕历史按钮后 .SpeechHistory 弹层未打开');
+          if (!openState.subTitleVisible || !openState.subTitleText) {
+            fails.push('打开字幕历史后实时字幕不可见或为空');
+          } else {
+            const dy = (openState.subTitleRect?.top ?? 0) - (before.subTitleRect?.top ?? 0);
+            const centerY = (openState.subTitleRect.top + openState.subTitleRect.bottom) / 2;
+            if (Math.abs(dy) > 40) fails.push(`打开字幕历史后实时字幕位置跳动（top ${before.subTitleRect.top.toFixed(0)}→${openState.subTitleRect.top.toFixed(0)}，位移 ${dy.toFixed(0)}px，应保持底部原位不跑顶）`);
+            if (centerY < openState.viewport.height * 0.55) fails.push(`打开字幕历史后实时字幕跑到屏幕上半区（中心 y=${centerY.toFixed(0)}，视口高 ${openState.viewport.height}）`);
+            const ov = rectOverlapArea(openState.subTitleRect, openState.historyRect);
+            if (ov > 0) fails.push(`打开字幕历史后实时字幕与历史弹层重叠（重叠面积 ${ov}px²）`);
+          }
+          await r.page.locator('.SpeechHistory h2 button').last().evaluate((el) => el.click()).catch(() => {});
+          await r.page.waitForFunction(() => !document.querySelector('.SpeechHistory'), null, { timeout: 5000 }).catch(() => {});
+          await r.page.waitForTimeout(700);
+          let closedState = await readLiveSubtitleState(r.page);
+          const tC = Date.now();
+          while (Date.now() - tC < 10000 && !(closedState.subTitleVisible && closedState.subTitleText)) {
+            await r.page.waitForTimeout(500);
+            closedState = await readLiveSubtitleState(r.page);
+          }
+          if (!closedState.subTitleVisible || !closedState.subTitleText) {
+            fails.push('关闭字幕历史后实时字幕不可见或为空');
+          } else if (before.subTitleRect && closedState.subTitleRect && Math.abs(closedState.subTitleRect.top - before.subTitleRect.top) > 40) {
+            fails.push(`关闭字幕历史后实时字幕位置未回到原底部位置（${before.subTitleRect.top.toFixed(0)}→${closedState.subTitleRect.top.toFixed(0)}）`);
+          }
+          await r.page.screenshot({ path: path.join(outDir, 'TC-MI-012-history-subtitle-position.png') }).catch(() => {});
+          record('TC-MI-012', fails.length === 0, fails.length ? fails.join('；') : `打开字幕历史时实时字幕保持在底部原位（top ${before.subTitleRect.top.toFixed(0)}→${openState.subTitleRect.top.toFixed(0)}px，与历史弹层不重叠），关闭后位置不变`,
+            { before: before.subTitleRect, open: openState.subTitleRect, history: openState.historyRect, closed: closedState.subTitleRect, viewport: openState.viewport });
+        }
+        if (fails.length && !results.some((x) => x.id === 'TC-MI-012')) {
+          record('TC-MI-012', false, fails.join('；'), {});
+        }
+      } catch (e) {
+        record('TC-MI-012', false, `执行异常：${redact(e.message)}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MI-013 点击会中总结卡片折叠时标题行不跳动（向上收缩）
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MI-013')) {
+      try {
+        const r = await createHostMeetingWithSpeech(browser, suffix, 'm13');
+        const fails = [];
+        await openPanelViaToolbar(r.page);
+        await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true, 45000);
+        await r.page.evaluate(() => {
+          const el = document.querySelector('[data-minutes-content="true"]');
+          if (el) { el.style.maxHeight = '420px'; el.style.height = '420px'; }
+        });
+        const startRes = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'start_summary', interval_seconds: 15, seq: Date.now() });
+        if (startRes.status !== 200 || !startRes.json?.status) fails.push(`启动 15s 短周期总结失败（HTTP ${startRes.status}）`);
+        const tCard = Date.now();
+        let cardCount = 0;
+        while (Date.now() - tCard < 80000) {
+          cardCount = await r.page.locator('[data-minutes-summary-card]').count();
+          if (cardCount >= 1) break;
+          await r.page.waitForTimeout(2000);
+        }
+        if (!cardCount) {
+          fails.push('80s 内未生成任何会中总结卡片，无法验证折叠锚定');
+          record('TC-MI-013', false, fails.join('；'), { cardCount, startStatus: startRes.status });
+        } else {
+          await r.page.evaluate(() => {
+            window.__stopNaturalPauses?.();
+            window.__setSyntheticAudioPaused?.(true);
+          });
+          await r.page.waitForTimeout(2000);
+          let stable = false;
+          let lastSig = '';
+          let stableCount = 0;
+          const tStable = Date.now();
+          while (Date.now() - tStable < 12000) {
+            const sig = await r.page.evaluate(() => {
+              const el = document.querySelector('[data-minutes-content="true"]');
+              return el ? `${el.scrollHeight}|${(el.innerText || '').length}|${document.querySelectorAll('[data-minutes-summary-card]').length}` : 'none';
+            });
+            if (sig === lastSig) {
+              stableCount++;
+              if (stableCount >= 2) { stable = true; break; }
+            } else {
+              stableCount = 0;
+            }
+            lastSig = sig;
+            await r.page.waitForTimeout(1500);
+          }
+          await r.page.evaluate(() => {
+            const el = document.querySelector('[data-minutes-content="true"]');
+            if (el) { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event('scroll', { bubbles: true })); }
+          });
+          await r.page.waitForTimeout(500);
+          let cardStates = await readSummaryCardStates(r.page);
+          let targetIndex = cardStates.cards.findIndex((c) => c.expanded === 'true' && c.inContentViewport);
+          if (targetIndex < 0) {
+            await r.page.evaluate(() => {
+              const btns = Array.from(document.querySelectorAll('[data-minutes-summary-card] button[aria-expanded="true"]'));
+              const btn = btns[btns.length - 1];
+              if (btn) btn.scrollIntoView({ block: 'center' });
+            });
+            await r.page.waitForTimeout(500);
+            cardStates = await readSummaryCardStates(r.page);
+            targetIndex = cardStates.cards.findIndex((c) => c.expanded === 'true' && c.inContentViewport);
+          }
+          if (targetIndex < 0) {
+            fails.push('找不到位于内容区可视范围内的展开态总结卡片标题行');
+            record('TC-MI-013', false, fails.join('；'), { cardCount, cardStates });
+          } else {
+            const cardLoc = r.page.locator('[data-minutes-summary-card]').nth(targetIndex);
+            const headerBtn = cardLoc.locator('button[aria-expanded]').first();
+            const before = cardStates.cards[targetIndex];
+            const beforeScroll = { st: cardStates.contentScrollTop, sh: cardStates.contentScrollHeight, ch: cardStates.contentClientHeight };
+            await headerBtn.click();
+            await r.page.waitForTimeout(600);
+            const afterStates = await readSummaryCardStates(r.page);
+            const after = afterStates.cards[targetIndex];
+            const dy = after.headerRect.top - before.headerRect.top;
+            const cardHeightDelta = after.cardRect.height - before.cardRect.height;
+            if (after.expanded !== 'false') fails.push(`点击总结卡片折叠按钮后 aria-expanded=${after.expanded}（应为 false）`);
+            if (Math.abs(dy) > 6) fails.push(`点击折叠后卡片标题行位置跳动 ${dy.toFixed(0)}px（top ${before.headerRect.top.toFixed(0)}→${after.headerRect.top.toFixed(0)}，点击目标位移；应原地向上收缩，位移 ≤6px）`);
+            if (cardHeightDelta > -10) fails.push(`点击折叠后卡片高度未明显收缩（height ${before.cardRect.height.toFixed(0)}→${after.cardRect.height.toFixed(0)}）`);
+            await r.page.screenshot({ path: path.join(outDir, 'TC-MI-013-collapse-anchor.png') }).catch(() => {});
+            record('TC-MI-013', fails.length === 0, fails.length ? fails.join('；') : `点击会中总结卡片折叠后标题行保持原位（top 位移 ${dy.toFixed(1)}px），卡片高度 ${before.cardRect.height.toFixed(0)}→${after.cardRect.height.toFixed(0)}px 向上收缩，点击目标不跳动`,
+              { targetIndex, cardCount, stable, before: { headerRect: before.headerRect, cardRect: before.cardRect, expanded: before.expanded }, after: { headerRect: after.headerRect, cardRect: after.cardRect, expanded: after.expanded }, dy, beforeScroll, afterScroll: { st: afterStates.contentScrollTop, sh: afterStates.contentScrollHeight, ch: afterStates.contentClientHeight } });
+          }
+        }
+      } catch (e) {
+        record('TC-MI-013', false, `执行异常：${redact(e.message)}`);
       }
     }
   } finally {

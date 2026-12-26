@@ -604,8 +604,9 @@
 - 退出码: 0
 - 输出包含: "[PASS] TC-RTT-003"
 - 个人会话启动成功（`userSession` START 成功且 `userStatus.isActive=true`）；麦克风 RTP 正常发送；50 秒内浏览器收到非空转写结果文本（NATS 帧或 `.sub-title` 字幕非空）；个人弹窗「字幕语言」下拉显示非空可读语言（如中文）
+- room-wide 模式补充（2026-12-26 第三轮）：纪要链路房间级会话运行中个人启动入口按设计隐藏；VAD 调整为 `silence_duration_ms=900` 后连续语音的 final 可能晚于弹窗操作时刻到达，本用例核心意图（ASR 文本经 NATS 到达浏览器）以 NATS ws 探针捕获的非空事件（partial 或 final）验收；final 级标点/空格格式由 TC-MI-011 专项覆盖
 
-**状态**: ✅ 通过（2026-12-24 最终回归实测）
+**状态**: ✅ 通过（2026-12-24 最终回归实测；2026-12-26 第三轮 PR #51/#52 部署后全量 RTT 8/8 复测通过：room-wide 模式 ws 探针捕获非空事件 42 条（partial 42/final 0）且实时字幕文本非空；绿色证据 `docs/test/reports/rt-evidence-round3-final/rtt-result.json`）
 
 ---
 
@@ -695,7 +696,7 @@
 
 ---
 
-> **2026-12-26 验收路径说明（room-wide 模式）**：room-wide 房间级会话运行中个人会话无入口、不被自动拉起（userSession START 调用 0 次、isActive 保持 false）即通过；个人会话停止闭环由 TC-RTT-006 房间级停止覆盖。
+> **2026-12-26 验收路径说明（room-wide 模式）**：room-wide 房间级会话运行中个人会话无入口、不被自动拉起（userSession START 调用 0 次、isActive 保持 false）即通过；个人会话停止闭环由 TC-RTT-006 房间级停止覆盖。2026-12-26 第三轮起：VAD 900ms 可能延后 final，NATS ws 探针以非空事件（partial/final）计为已到达；全量 RTT 8/8 复测通过（证据 `docs/test/reports/rt-evidence-round3-final/`）。
 
 ### TC-RTT-008: 个人会话运行中弹窗状态一致、可停止个人转写且不被自动拉起
 
@@ -1661,7 +1662,10 @@
 > - 本模块（`TC-MI-*`）由 2026-12-25/26 用户明确报告的会议纪要右侧框问题自动收录（主人同时指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」）：
 >   - 右侧框太复杂需精简：顶部标题栏（会议纪要、图标下载不要文字、关闭图标），内容区（出语音转写文字：转写文字不换行、句内不用标点符号、只有一句话说完才使用标点符号；滚动条跟随文字滚动、文字始终可见；会中总结以可折叠卡片插入文字流中——如每 5 分钟插一张总结卡，所有卡片保留可折叠，不是后一个替换前一个），底部页脚区（启动/停止图标按钮，功能为启动/停止会中总结）。
 >   - 底部工具栏会议纪要图标：点击弹出右侧会议纪要并即启动语言转译（语音转写）、会中总结、会议纪要；再点关闭会议纪要并停止语音转写与会中总结；频繁点击时面板弹出与实际功能启停异步（后台启停不能让页面卡顿）。
+>   - **2026-12-26 第三轮主人反馈自动收录（`TC-MI-009`~`TC-MI-013`，同轮再次指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」）**：① 会议纪要底部页脚区变更为「字幕 开/关 + Switch」与「会中总结 开/关 + 现有图标（图标不变）」，两者分别独立控制转写与会中总结；② 内容区用户手动滚动时停止自动吸底跟随，直到用户重新滚回底部才恢复跟随；③ 语音转译内容中文片段之间不应插空格，且保留 ASR 原始句子标点（取代上一轮「词流零标点空格分隔」口径；语义连贯整改含后端 ASR 分段优化）；④ 打开左侧字幕历史时中间实时字幕保持底部原位不跑顶；⑤ 点击会中总结卡片折叠时标题行位置不跳动、卡片向上收缩，而不是整卡向下收缩。
 > - 已查实的现状根因（代码级）：① 当前 `minutesPanel.tsx` 写死渲染假数据卡片（`00:00 项目拆分`、`08:20 VIP 权限与遗漏`、`24:10 行动项确认`、固定 2 项待办等），内嵌 `MeetingSummarization` 开关表单与设置齿轮/导出文字按钮/底部假输入框；② 底部 `meetingMinutes.tsx` 点击只 `setActiveSidePanel('MINUTES')` 开关面板，完全不启动/停止转写与总结；③ 后端会中总结 `MeetingSummarizingTask` 只录一整段 WAV 到关闭才提交一次 job，且 `providers/bailian/summarize.go` 用 `os.ReadFile` 把 **WAV 二进制音频文件直接当字符串读出来**拼进文本 prompt 发给百炼文本 LLM（实测百炼报 `Range of input length should be [1, 983616]` 输入为 0，重试 3 次全失败），根本没有每 5 分钟周期总结卡片；④ 启停接口同步 NATS request 最长等 5s，且 stop 在 agent 返回失败时提前 return err 不更新 metadata `isEnabled=false`，重复启停不幂等易卡死状态。
+> - 第三轮已核实的现状根因（代码级，2026-12-26）：① `minutesPanelSlice.ts` 的 `cleanTranscriptWords` 剥离全部标点、每个 final/partial 片段之间以 `' '` 拼接，`useLiveCaptions.ts` 实时字幕 final 之间 `${previous} ${text}`、`liveSubtitle.tsx` final/interim 间也插空格，导致中文空格与句子边界丢失；② `bailian/asr_stream.go` `server_vad.silence_duration_ms=400` 使长句被 400ms 停顿切碎；③ `translation-transcription/index.tsx` 打开字幕历史时把实时字幕容器 `-translate-y-[450px]` 上移导致「中间字幕跑到上面」；④ `minutesPanel.tsx` `useLayoutEffect` 在 `items` 任何变化（含点击折叠卡片）时无条件 `scrollTop = scrollHeight`，且无手动滚动暂停跟随状态，导致滚动/折叠时滚动条跳动。
+> - **2026-12-26 第三轮部署后全量复测（MI 13/13 全绿）**：UI 设计 PR #50（merge `48518d8fa1154c5cdaeb068412759181e7bd64ee`）、后端 PR #51（merge `8b39388ec04cf0df9d40a7b3c356104ff7fd7d5e`）、前端 PR #52（merge `05354ddc957b225bffc2fcaf7c38d194be693565`）合入 main，本地重建 `dist`（`index.Cfj3ZZME.js`）并重建 `plugnmeet-api`/`caddy` 后实测通过；绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`，报告 `docs/test/reports/test-report-20261226-1615.md`（本地，`/docs/test/reports` 已 .gitignore）。
 > - 执行方式（仓库根目录）：全量 `node docs/test/verify-meeting-minutes-panel.mjs`；单条 `--case TC-MI-00X`；`--out-dir` 指定目录（默认 gitignored `artifacts/test-reports/mi-latest`）。纯 REST 执行器跳过（`config.yaml` 中 `mi.enabled: false`）。
 > - 安全与清理：仅用临时测试账号（`miu_*`）与自建测试房验收（绝不使用聊天中用户粘贴的 token）；测试房结束后清理临时账号、测试房间/预定行与残留 agent 任务；不输出 token/密码/密钥；语音样本复用本地 `artifacts/test-reports/synthetic-chinese.wav`（缺失时脚本内用真实 TTS/合成生成并缓存，不修改产品代码）。
 
@@ -1685,9 +1689,9 @@
 - 面板根节点 [data-minutes-panel="true"]（兼容保留 .minutes-panel）可见，内含顶部标题栏、滚动内容区 [data-minutes-content="true"] 与底部页脚三段
 - 面板内不再出现以下旧内容：「会议概览」「转写未开启」「AI 纪要已开启」「启用会议摘要」「停止服务」「章节」「项目拆分」「VIP 权限与遗漏」「AI 纪要时间线」「AI 会议助手 · 刚刚」「行动项」「确认项目拆分与负责人」「排查网络与遗漏项并跟进」「AI 洞察观点」
 - 顶部标题栏含「会议纪要」标题；只有「下载」与「关闭」两个图标按钮：button[aria-label="下载会议纪要"] 无可见文字且含 svg 图标（hover tooltip 精确为「下载会议纪要」）、button[aria-label="关闭会议纪要"] 为纯图标关闭按钮；不再有设置齿轮按钮和「导出」文字按钮
-- 底部页脚存在启动/停止会中总结图标按钮 button[data-minutes-summary-toggle]（纯图标无可见文字），不再有 AI 助手文字输入提示或发送按钮
+- 底部页脚存在现有启动/停止会中总结图标按钮 button[data-minutes-summary-toggle]（纯图标无可见文字），并新增「字幕」开关（页脚双控件细节与独立启停行为由 TC-MI-009 专项验收）；不再有 AI 助手文字输入提示或发送按钮
 
-**状态**: ✅ 通过（2026-12-26 frontend-bot PR #49（merge ffccee5）部署后 8/8 全量复测通过：卡片标题「会中总结」、正文 Markdown 真实渲染无裸 **、tooltip 轮询等待修复后通过）
+**状态**: ✅ 通过（2026-12-26 第三轮 PR #50/#51/#52 部署后 13/13 全量复测通过：卡片标题「会中总结」、正文 Markdown 真实渲染无裸 **、tooltip 轮询重试稳定；页脚双控件细节由 TC-MI-009 覆盖）
 
 ---
 
@@ -1708,12 +1712,12 @@
 - 输出包含: "[PASS] TC-MI-002"
 - 打开面板后服务端真实进入运行状态：GET /api/insights/minutes/status 返回 transcription_enabled=true 且 summarization_enabled=true
 - 内容区 [data-minutes-transcript] 真实出现由百炼 ASR 识别合成中文语音得到的非空中文文字（中文字符数 ≥4，不是硬编码静态文案）
-- 转写文字为词流追加：各 `[data-minutes-transcript]` 段正文（说话人前缀之后）不含任何标点符号（逗号/顿号/句号/问号/叹号/冒号等均不允许），词与词之间以空格分隔连续追加（2026-12-26 主人新需求取代上一版「句末才加标点」规则）
+- 转写文字格式（2026-12-26 第三轮主人反馈取代上一轮「词流全文零标点空格分隔」口径）：各 `[data-minutes-transcript]` 段正文中文片段之间不得出现多余空格（不得命中 `[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]`）；保留 ASR 原始句子标点（正文中文≥10 字时至少含一个 `。！？`，不得剥离标点），保证句子边界与语义连贯；格式细则与原始 final 完整性由 TC-MI-011 专项验收
 - 转写段带说话人标注：段文本以 `显示名(用户ID): ` 前缀开头（显示名与括号内 ID 来自 ASR 消息的 fromUserName/fromUserId），同一人连续发言保持在同一段，不同人说话自动另起新段落（由 TC-MI-008 多人场景专项验证）
 - 各转写段内没有 <br> 换行标签、不含换行符（换行仅通过不同说话人分段 `<p>` 实现）
-- 滚动条跟随文字自动吸底：当内容超过容器高度后，滚动容器 scrollHeight - (scrollTop + clientHeight) ≤ 40px，最新文字始终在可视区域内
+- 滚动条跟随文字自动吸底：处于底部时（内容超过容器高度后）新文字到达继续保持 scrollHeight - (scrollTop + clientHeight) ≤ 40px，最新文字在可视区域内（手动上滚暂停/滚回底部恢复由 TC-MI-010 专项验收）
 
-**状态**: ✅ 通过（2026-12-26 PR #49 部署后复测通过：转写词流全文零标点空格分隔、段落带「显示名(用户ID): 」说话人标注，TC-MI-008 多人分段同步通过）
+**状态**: ✅ 通过（2026-12-26 第三轮 PR #52 部署后 13/13 全量复测通过：中文片段无多余空格、保留 ASR 句子标点、段落带「显示名(用户ID): 」说话人标注、底部状态自动吸底；旧「零标点空格分隔」口径已按 2026-12-26 第三轮反馈更新）
 
 ---
 
@@ -1760,7 +1764,7 @@
 - 第 2 张新卡片到达时第 1 张卡片仍在 DOM 中且文本内容完全不变（不是新卡片替换旧卡片），所有卡片持续保留
 - 每张卡片可独立折叠/展开：点击第 1 张卡片折叠按钮后其正文收起（aria-expanded=false）而第 2 张不受影响，再次点击可展开恢复
 
-**状态**: ✅ 通过（2026-12-26 三方 PR #43/#44/#45 + 通知避让 #46 + 双弹窗去重 #47 合入并完成本地 deploy/dev 部署后实测通过：15 秒短周期真实生成 ≥2 张百炼文本 LLM 总结卡（UI 2 张保留不替换、按序插入、独立折叠展开）；修复前 7/7 红色复现证据见 mi-evidence-red/mi-results.json，绿色证据见 mi-evidence-green/）
+**状态**: ✅ 通过（2026-12-26 第三轮 PR #50/#51/#52 部署后 13/13 全量复测通过：15 秒短周期真实生成 ≥2 张百炼文本 LLM 总结卡（UI 2 张保留不替换、按序插入、独立折叠展开）；VAD 900ms 后使用含自然停顿的测试语音样本并允许 UI 渲染后二次刷新 API 卡片计数）
 
 ---
 
@@ -1826,9 +1830,9 @@
 - 输出包含: "[PASS] TC-MI-008"
 - 转写文字流至少出现 2 个不同说话人的段落（段首 `显示名(用户ID): ` 前缀中的显示名或用户 ID 不同）
 - 同一人连续识别文本合并在其所属段落内（不被拆散到其它说话人段落），不同说话人内容分别位于独立 `<p data-minutes-transcript>` 段落中（DOM 按时间顺序排列）
-- 每个转写段正文无标点、无 <br>、无换行符（格式规则同 TC-MI-002）
+- 每个转写段正文无中文片段间多余空格、无 <br>、无换行符，并保留 ASR 句子标点（中文≥10 字时至少含 `。！？`；2026-12-26 第三轮新口径，格式规则同 TC-MI-002）
 
-**状态**: ✅ 通过（2026-12-26 PR #49 部署后实测：两人轮流说话检测到 2 个说话人独立分段，段格式符合词流+标注规则）
+**状态**: ✅ 通过（2026-12-26 第三轮 PR #52 部署后 13/13 全量复测通过：两人轮流说话检测到 2 个说话人、6 个独立分段，段格式符合中文无空格+保留句末标点+标注规则）
 
 ---
 
@@ -1852,5 +1856,123 @@
 - 从开启态再连点 9 次停在「关」后，面板立即关闭，异步收敛（≤30s）且状态稳定，后端 transcription_enabled=false 且 summarization_enabled=false（不会因工作线程乱序回跳到开）
 
 **状态**: ✅ 通过（2026-12-26 三方 PR #43/#44/#45 + 通知避让 #46 + 双弹窗去重 #47 合入并完成本地 deploy/dev 部署后实测通过：连点 7/9 次 UI 均即时响应无阻塞，异步收敛后状态与最后点击完全一致；修复前 7/7 红色复现证据见 mi-evidence-red/mi-results.json，绿色证据见 mi-evidence-green/）
+
+---
+
+### TC-MI-009: 页脚区「字幕」开关与「会中总结」图标分别独立控制转写与会中总结
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 deploy/dev 运行；临时房主账号建快速会议进房并注入循环合成中文语音；会议纪要面板已打开且转写与会中总结均运行中 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-009
+- 操作步骤: 点击工具栏会议纪要图标打开面板，读取页脚控件文本与开关；点击页脚「字幕」Switch 关闭再开启，轮询 GET /api/insights/minutes/status 并观察实时字幕/转写文字增长；再直接调用 POST /api/insights/minutes/session 验证 action=stop_transcription / start_transcription 契约
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-009"
+- 页脚区可见文案包含「字幕」「会中总结」及开/关状态；「字幕」为 Switch 控件（`data-minutes-transcription-toggle` 或 `role="switch"`/checkbox，`aria-checked` 绑定 `transcription_enabled`），运行态为开；现有会中总结纯图标按钮 `button[data-minutes-summary-toggle]` 保留（按钮内无文字、图标不变、`aria-label="停止会中总结"`）
+- 点击字幕 Switch 关闭：UI 4s 内切为关；纪要面板保持打开；25s 内 GET status 收敛为 `transcription_enabled=false` 且 `summarization_enabled=true`；实时字幕 `.sub-title` 不可见；6s 内会议纪要转写文字不再增长
+- 再次点击字幕 Switch 开启：UI 切回开；30s 内 `transcription_enabled=true` 且 `summarization_enabled=true`；实时字幕/转写文字恢复输出；面板仍打开
+- 后端契约：POST /api/insights/minutes/session `{action:"stop_transcription"}` 返回 HTTP 200 且 `transcription_enabled=false`、`summarization_enabled=true`；`{action:"start_transcription"}` 返回 HTTP 200 且两项均为 true
+
+**状态**: ✅ 通过（2026-12-26 第三轮修复 PR #50/#51/#52 合入（merge `48518d8f`/`8b39388e`/`05354ddc`）并本地部署后实测通过：页脚含「字幕」Switch（`data-minutes-transcription-toggle`）与「会中总结」纯图标按钮；关闭字幕面板不关/总结保持开启/实时字幕卸载/转写停止增长，再开恢复；后端 `stop_transcription`/`start_transcription` 契约返回 200 且状态正确；红色复现证据 `docs/test/reports/mi-evidence-third-red/TC-MI-009.json`，绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`）
+
+---
+
+### TC-MI-010: 内容区手动滚动后停止自动吸底，滚回底部后恢复跟随文字滚动
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 会议纪要面板已打开、语音转写运行中并持续注入合成中文语音；内容区已产生可滚动溢出 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-010
+- 操作步骤: 面板打开后固定内容区高度 120px 等待新转写文字产生 >80px 溢出；先滚到底部，再用真实鼠标滚轮向上滚动离开底部；保持语音输入等待新的 ASR final 转写到达，记录 scrollTop/距底部；随后滚回底部，再等待新转写到达
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-010"
+- 用户手动向上滚动离开底部后，新转写文字到达时滚动条保持用户当前位置不动（scrollTop 变化 ≤8px，距底部仍 ≥40px），不再自动拉回底部
+- 用户把滚动条滚回底部后，新转写文字到达时恢复自动吸底跟随（距底部保持 ≤40px 且 scrollTop 随内容增长）
+- 面板初始打开/位于底部时仍正常吸底（TC-MI-002 覆盖）
+
+**状态**: ✅ 通过（2026-12-26 第三轮修复 PR #52 部署后实测通过：手动上滚后新转写到达 scrollTop 保持不动、距底保持 >40px，滚回底部后新文字到达恢复吸底跟随；红色复现证据 `docs/test/reports/mi-evidence-third-red/TC-MI-010.json`，绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`）
+
+---
+
+### TC-MI-011: 语音转写文本中文片段间无多余空格，且保留 ASR 句子标点语义连贯（实时字幕与会议纪要）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 会议纪要面板已打开、语音转写运行中并持续注入合成中文语音；浏览器内保留 ASR 原始 final 事件文本探针 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-011
+- 操作步骤: 打开面板等待至少 2 条 ASR final 且会议纪要中文 ≥10 字、实时字幕可见非空；读取 `[data-minutes-transcript]` 段正文与 `.sub-title` 字幕文本，并对照浏览器探针记录的 ASR 原始 final 文本
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-011"
+- 会议纪要转写正文中文片段之间不存在多余空格（不得命中 `[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]`）
+- 会议纪要转写正文保留 ASR 原始句子标点（中文 ≥10 字时至少包含一个 `。！？`，不得剥离标点）
+- 实时字幕 `.sub-title` 中文句子/片段之间不存在多余空格（不得命中 `[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]`）且保留句末标点（`。！？`）
+- 至少一条带句末标点的 ASR 原始 final 文本在会议纪要或实时字幕中完整保留（去空白后为完整子串，文字与标点未被改写/剥离）
+- 说明（test-bot 分析结论）：空格根因在前端拼接（`useLiveCaptions.ts`/`liveSubtitle.tsx`/`minutesPanelSlice.ts` 硬插空格）与会议纪要剥离标点；语义碎片化另由后端 `bailian/asr_stream.go` `server_vad.silence_duration_ms=400` 导致，需前后端共同整改（详见新时间戳测试报告）
+
+**状态**: ✅ 通过（2026-12-26 第三轮修复 PR #51/#52 部署后实测通过：会议纪要与实时字幕中文片段间无多余空格、保留 ASR 句子及句末标点、原始 final 完整保留（final 2 条/中文 35 字）；红色复现证据 `docs/test/reports/mi-evidence-third-red/TC-MI-011.json`，绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`）
+
+---
+
+### TC-MI-012: 打开左侧字幕历史时中间实时字幕保持在底部原位置不跑顶且不遮挡历史弹层
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 会议纪要面板已打开、语音转写运行中、页面底部实时字幕 `.sub-title` 正在显示非空文字 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-012
+- 操作步骤: 记录打开前 `.sub-title` 可视框位置；点击左下角「字幕历史」图标按钮打开 `.SpeechHistory`，等待动画结束后测量 `.sub-title` 位置、与历史弹层重叠面积；关闭历史后再次测量
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-012"
+- 打开字幕历史后实时字幕仍挂载可见非空，位置保持在底部原位（top 位移 ≤40px，垂直中心位于视口下半区，不得跑到屏幕上半区）
+- 实时字幕与左侧 `.SpeechHistory` 弹层几何不重叠（重叠面积 0）
+- 关闭字幕历史后实时字幕可见非空且位置仍与打开前一致（top 位移 ≤40px）
+
+**状态**: ✅ 通过（2026-12-26 第三轮修复 PR #52 部署后实测通过：打开字幕历史时实时字幕 top 753→753px 保持底部原位、与历史弹层不重叠，关闭后位置不变；红色复现证据 `docs/test/reports/mi-evidence-third-red/TC-MI-012.json`，绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`）
+
+---
+
+### TC-MI-013: 点击会中总结卡片折叠时标题行位置不跳动（内容向上收缩，点击目标不位移）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 会议纪要面板已打开、转写运行中；通过 session 接口启动 15s 短周期总结并等待至少 1 张总结卡片渲染；内容区固定高度 420px 产生可滚动溢出 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-013
+- 操作步骤: 暂停合成语音等待内容稳定，滚动内容区使展开态总结卡片标题行位于可视区；记录卡片标题行 `button[aria-expanded]` 与卡片外框位置，点击折叠，等待 600ms 后再次记录 `aria-expanded`、标题行位置与卡片高度
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-013"
+- 点击后卡片 `aria-expanded` 变为 false，正文收起、卡片高度明显收缩（收缩 ≥10px）
+- 卡片标题行视口位置保持原位（top 位移 ≤6px，鼠标点击目标不跳动），卡片底边向上收缩（不得整卡向下滚动跳动）
+- 即使面板处于自动吸底状态，折叠操作也不得触发整页滚到底部导致点击目标位移
+
+**状态**: ✅ 通过（2026-12-26 第三轮修复 PR #52 部署后实测通过：点击折叠后卡片标题行 top 位移 0.0px、卡片高度 156→46px 向上收缩、aria-expanded=false；红色复现证据 `docs/test/reports/mi-evidence-third-red/TC-MI-013.json`，绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`）
 
 ---
