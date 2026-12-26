@@ -1,0 +1,185 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import MeetingNotesSettings from '../components/MeetingNotesSettings';
+import { updateMeetingNotes, type MeetingNotes } from '../systemSettings';
+
+vi.hoisted(() => {
+  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+type NotesPatch = Parameters<typeof updateMeetingNotes>[0];
+type SaveFn = (patch: NotesPatch) => Promise<void>;
+
+function setInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+  setter.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function makeNotes(overrides: Partial<MeetingNotes> = {}): MeetingNotes {
+  return {
+    enabled: true,
+    provider: 'bailian',
+    prompt: '',
+    configs: {
+      bailian: {
+        asrApiKeyConfigured: false,
+        workspaceId: '',
+        asrAppKey: '',
+        llmApiKeyConfigured: false,
+        summaryEndpoint: '',
+        llmModelId: '',
+      },
+      'management-platform': {
+        platformUrl: '',
+        summaryUrl: '',
+        minutesUrl: '',
+      },
+    },
+    ...overrides,
+  };
+}
+
+const makeSave = () => vi.fn(async (_patch: NotesPatch): Promise<void> => {});
+
+let container: HTMLDivElement;
+let root: Root;
+
+function renderNotes(notes: MeetingNotes, save: SaveFn) {
+  act(() => {
+    root.render(React.createElement(MeetingNotesSettings, { notes, save }));
+  });
+}
+
+function buttonByLabel(label: string) {
+  return Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    (b.textContent || '').includes(label),
+  )!;
+}
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('MeetingNotesSettings plan switching', () => {
+  it('flushes a pending draft to the original plan before switching provider', async () => {
+    vi.useFakeTimers();
+    const save = makeSave();
+    renderNotes(makeNotes(), save);
+
+    const workspace = container.querySelector<HTMLInputElement>('#bailian-workspaceId')!;
+    act(() => setInputValue(workspace, 'ws-123'));
+    expect(save).not.toHaveBeenCalled();
+
+    await act(async () => {
+      buttonByLabel('会管服务').click();
+    });
+
+    // Draft saved first, then the provider switch — in that order.
+    expect(save.mock.calls.map((c) => c[0])).toEqual([
+      { configProvider: 'bailian', config: { workspaceId: 'ws-123' } },
+      { provider: 'management-platform' },
+    ]);
+  });
+
+  it('sends only {provider} when switching and never includes enabled', async () => {
+    const save = makeSave();
+    renderNotes(makeNotes(), save);
+
+    await act(async () => {
+      buttonByLabel('会管服务').click();
+    });
+
+    expect(save).toHaveBeenCalledTimes(1);
+    const body = save.mock.calls[0][0];
+    expect(body).toEqual({ provider: 'management-platform' });
+    expect(body).not.toHaveProperty('enabled');
+    expect(body).not.toHaveProperty('config');
+    expect(body).not.toHaveProperty('configProvider');
+  });
+
+  it('sends only {configProvider, config} for field edits and never includes enabled', async () => {
+    vi.useFakeTimers();
+    const save = makeSave();
+    renderNotes(makeNotes(), save);
+
+    const model = container.querySelector<HTMLInputElement>('#bailian-llmModelId')!;
+    act(() => setInputValue(model, 'qwen-plus'));
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+
+    expect(save).toHaveBeenCalledTimes(1);
+    const body = save.mock.calls[0][0];
+    expect(body).toEqual({ configProvider: 'bailian', config: { llmModelId: 'qwen-plus' } });
+    expect(body).not.toHaveProperty('enabled');
+  });
+
+  it('keeps the two plans configurable independently', async () => {
+    vi.useFakeTimers();
+    const save = makeSave();
+    renderNotes(makeNotes(), save);
+
+    act(() =>
+      setInputValue(container.querySelector<HTMLInputElement>('#bailian-workspaceId')!, 'ws-1'),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+
+    act(() =>
+      setInputValue(
+        container.querySelector<HTMLInputElement>('#management-platformUrl')!,
+        'wss://mgmt',
+      ),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+
+    expect(save.mock.calls.map((c) => c[0])).toEqual([
+      { configProvider: 'bailian', config: { workspaceId: 'ws-1' } },
+      { configProvider: 'management-platform', config: { platformUrl: 'wss://mgmt' } },
+    ]);
+  });
+
+  it('disables the active plan button and shows the 当前方案 badge', () => {
+    renderNotes(makeNotes(), makeSave());
+
+    const bailian = buttonByLabel('阿里百炼');
+    const management = buttonByLabel('会管服务');
+    expect(bailian.disabled).toBe(true);
+    expect(bailian.getAttribute('aria-pressed')).toBe('true');
+    expect(management.disabled).toBe(false);
+    expect(container.textContent).toContain('当前方案');
+  });
+
+  it('keeps the original plan and reports an error when the switch fails', async () => {
+    const save = vi.fn(async (patch: NotesPatch): Promise<void> => {
+      if ('provider' in patch) throw new Error('provider validation failed');
+    });
+    renderNotes(makeNotes(), save);
+
+    await act(async () => {
+      buttonByLabel('会管服务').click();
+    });
+
+    // save was called for the switch only (no field drafts), and it failed.
+    expect(save).toHaveBeenCalledTimes(1);
+    const status = Array.from(container.querySelectorAll<HTMLElement>('[role="alert"]')).find(
+      (el) => (el.textContent || '').includes('切换'),
+    );
+    expect(status).toBeTruthy();
+  });
+});

@@ -1,9 +1,15 @@
+import { useCallback, useRef, useState } from 'react';
 import { Circle, CircleDot, FileText } from '@ricons/tabler';
 import { Badge } from '../../components/ui/badge';
 import { Card, CardContent } from '../../components/ui/card';
 import { cn } from '../../lib/utils';
-import { SettingsField, SettingsHeading } from './SettingsField';
-import { updateMeetingNotes, type MeetingNotes } from '../systemSettings';
+import { SettingsField, SettingsHeading, settingsDanger, settingsMuted } from './SettingsField';
+import {
+  settingsError,
+  updateMeetingNotes,
+  type MeetingNotes,
+  type Provider,
+} from '../systemSettings';
 
 const labels = { bailian: '阿里百炼', 'management-platform': '会管服务' } as const;
 // 字段元数据：[字段名, 标签, 输入类型, 占位提示]
@@ -21,10 +27,41 @@ const managementFields = [
   ['minutesUrl', '会议纪要 URL', 'url', 'https://...'],
 ] as const;
 
-export default function MeetingNotesSettings({ notes, save }: {
+export default function MeetingNotesSettings({
+  notes,
+  save,
+}: {
   notes: MeetingNotes;
   save: (patch: Parameters<typeof updateMeetingNotes>[0]) => Promise<void>;
 }) {
+  const [switchError, setSwitchError] = useState('');
+  const [switching, setSwitching] = useState(false);
+  const switchingRef = useRef(false);
+  // 每个字段把「立即保存当前草稿」注册进来，切换方案前统一 flush，避免丢失未保存输入。
+  const flushRegistry = useRef<Record<string, () => Promise<void>>>({});
+  const registerFlush = useCallback((id: string, flush: () => Promise<void>) => {
+    flushRegistry.current[id] = flush;
+  }, []);
+
+  async function switchProvider(target: Provider) {
+    if (target === notes.provider || switchingRef.current) return;
+    switchingRef.current = true;
+    setSwitching(true);
+    setSwitchError('');
+    try {
+      // 先顺序 flush 所有字段草稿到原方案，再保存切换；writeQueue 保证先后顺序。
+      for (const flush of Object.values(flushRegistry.current)) {
+        await flush();
+      }
+      await save({ provider: target });
+    } catch (cause) {
+      setSwitchError(settingsError(cause, '切换方案失败，请重试。'));
+    } finally {
+      switchingRef.current = false;
+      setSwitching(false);
+    }
+  }
+
   // 值来自服务端持久化配置；未配置时为空，由用户输入后自动保存
   const bailian = {
     asrApiKeyConfigured: notes.configs.bailian?.asrApiKeyConfigured ?? false,
@@ -41,52 +78,100 @@ export default function MeetingNotesSettings({ notes, save }: {
   };
   return (
     <Card>
-      <SettingsHeading icon={<FileText width={14} height={14} />} title="会议纪要服务方案" description="修改字段后自动保存，点击方案名称切换。" />
+      <SettingsHeading
+        icon={<FileText width={14} height={14} />}
+        title="会议纪要服务方案"
+        description="修改字段后自动保存，点击方案名称切换。"
+      />
       <CardContent className="space-y-3 px-3">
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {(['bailian', 'management-platform'] as const).map((provider) => {
             const active = notes.provider === provider;
             const Icon = active ? CircleDot : Circle;
             return (
-              <section key={provider} aria-labelledby={`${provider}-heading`} className={cn(
-                'min-w-0 space-y-2 rounded-lg border p-2.5',
-                active ? 'border-suite-primary dark:border-suite-primary-dark' : 'border-suite-border dark:border-suite-border-dark',
-              )}>
+              <section
+                key={provider}
+                aria-labelledby={`${provider}-heading`}
+                className={cn(
+                  'min-w-0 space-y-2 rounded-lg border p-2.5',
+                  active
+                    ? 'border-suite-primary dark:border-suite-primary-dark'
+                    : 'border-suite-border dark:border-suite-border-dark',
+                )}
+              >
                 <div className="flex min-h-[22px] flex-wrap items-center justify-between gap-1">
                   <button
                     type="button"
-                    onClick={() => !active && void save({ provider })}
-                    disabled={active}
+                    onClick={() => void switchProvider(provider)}
+                    disabled={active || switching}
+                    aria-pressed={active}
                     className={cn(
-                      "flex items-center gap-2 text-sm font-bold transition-colors rounded px-2 py-1",
-                      active 
-                        ? "text-suite-primary dark:text-suite-primary-dark cursor-default"
-                        : "text-suite-text dark:text-suite-text-dark cursor-pointer hover:bg-suite-hover dark:hover:bg-suite-hover-dark hover:text-suite-primary dark:hover:text-suite-primary-dark"
+                      'flex items-center gap-2 text-sm font-bold transition-colors rounded px-2 py-1',
+                      active
+                        ? 'text-suite-primary dark:text-suite-primary-dark cursor-default'
+                        : 'text-suite-text dark:text-suite-text-dark cursor-pointer hover:bg-suite-hover dark:hover:bg-suite-hover-dark hover:text-suite-primary dark:hover:text-suite-primary-dark',
                     )}
                   >
-                    <Icon width={14} height={14} aria-hidden="true" className={active ? 'text-suite-primary dark:text-suite-primary-dark' : 'text-suite-muted dark:text-suite-muted-dark'} />
+                    <Icon
+                      width={14}
+                      height={14}
+                      aria-hidden="true"
+                      className={
+                        active
+                          ? 'text-suite-primary dark:text-suite-primary-dark'
+                          : 'text-suite-muted dark:text-suite-muted-dark'
+                      }
+                    />
                     <span id={`${provider}-heading`}>{labels[provider]}</span>
                   </button>
-                  {active && <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">当前方案</Badge>}
+                  {active && (
+                    <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
+                      当前方案
+                    </Badge>
+                  )}
                 </div>
                 {provider === 'bailian' ? (
                   <div className="grid gap-2 sm:grid-cols-2">
                     {bailianFields.map(([key, label, type, placeholder]) => (
-                      <SettingsField key={key} id={`bailian-${key}`} label={label} type={type} compact
+                      <SettingsField
+                        key={key}
+                        id={`bailian-${key}`}
+                        label={label}
+                        type={type}
+                        compact
+                        autoSave
                         value={key === 'asrApiKey' || key === 'llmApiKey' ? '' : bailian[key]}
-                        configured={key === 'asrApiKey' ? bailian.asrApiKeyConfigured : key === 'llmApiKey' ? bailian.llmApiKeyConfigured : undefined}
+                        configured={
+                          key === 'asrApiKey'
+                            ? bailian.asrApiKeyConfigured
+                            : key === 'llmApiKey'
+                              ? bailian.llmApiKeyConfigured
+                              : undefined
+                        }
                         placeholder={placeholder}
-                        save={(value) => save({ configProvider: 'bailian', config: { [key]: value } })}
+                        registerFlush={registerFlush}
+                        save={(value) =>
+                          save({ configProvider: 'bailian', config: { [key]: value } })
+                        }
                       />
                     ))}
                   </div>
                 ) : (
                   <div className="grid gap-2">
                     {managementFields.map(([key, label, type, placeholder]) => (
-                      <SettingsField key={key} id={`management-${key}`} label={label} type={type} compact
+                      <SettingsField
+                        key={key}
+                        id={`management-${key}`}
+                        label={label}
+                        type={type}
+                        compact
+                        autoSave
                         value={management[key]}
                         placeholder={placeholder}
-                        save={(value) => save({ configProvider: 'management-platform', config: { [key]: value } })}
+                        registerFlush={registerFlush}
+                        save={(value) =>
+                          save({ configProvider: 'management-platform', config: { [key]: value } })
+                        }
                       />
                     ))}
                   </div>
@@ -95,6 +180,16 @@ export default function MeetingNotesSettings({ notes, save }: {
             );
           })}
         </div>
+        <p
+          role={switchError ? 'alert' : 'presentation'}
+          className={cn(
+            'min-h-[1.25rem] text-xs',
+            switchError ? settingsDanger : settingsMuted,
+            !switchError && 'invisible',
+          )}
+        >
+          {switchError || '\u00A0'}
+        </p>
       </CardContent>
     </Card>
   );
