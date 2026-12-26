@@ -1,20 +1,19 @@
 import { useAppSelector } from '../../../store';
+import { joinTranscriptText, normalizeTranscriptText } from '../../../helpers/transcriptText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const MAX_BUFFER_CHARS = 400;
 const CLEAR_DELAY = 10_000;
 
-const trimBuffer = (value: string): string => {
-  const normalized = value.replace(/\s+/g, ' ').trim();
+export const trimBuffer = (value: string): string => {
+  const normalized = normalizeTranscriptText(value);
+  const chars = Array.from(normalized);
 
-  if (normalized.length <= MAX_BUFFER_CHARS) {
+  if (chars.length <= MAX_BUFFER_CHARS) {
     return normalized;
   }
 
-  const sliced = normalized.slice(-MAX_BUFFER_CHARS);
-  const firstSpaceIndex = sliced.indexOf(' ');
-
-  return firstSpaceIndex === -1 ? sliced : sliced.slice(firstSpaceIndex + 1);
+  return chars.slice(-MAX_BUFFER_CHARS).join('').trim();
 };
 
 export const useLiveCaptions = () => {
@@ -67,7 +66,7 @@ export const useLiveCaptions = () => {
     setSpeaker(finalText.from);
 
     setFinalBuffer((previous) => {
-      const nextText = speakerChanged ? text : `${previous} ${text}`;
+      const nextText = speakerChanged ? text : joinTranscriptText(previous, text);
 
       return trimBuffer(nextText);
     });

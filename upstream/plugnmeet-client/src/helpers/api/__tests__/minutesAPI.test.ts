@@ -35,6 +35,29 @@ describe('minutes API', () => {
     });
   });
 
+  it('posts transcription-only session actions with seq', async () => {
+    const fetch = vi.fn(async () => Response.json(response));
+    vi.stubGlobal('fetch', fetch);
+    await api.writeMinutesSession('stop_transcription', 21);
+    await api.writeMinutesSession('start_transcription', 22);
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      'https://meet.example.test/api/insights/minutes/session',
+      expect.objectContaining({
+        method: 'POST',
+        body: '{"action":"stop_transcription","seq":21}',
+      }),
+    );
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      'https://meet.example.test/api/insights/minutes/session',
+      expect.objectContaining({
+        method: 'POST',
+        body: '{"action":"start_transcription","seq":22}',
+      }),
+    );
+  });
+
   it('uses the fallback token for a cursor read and rejects a failed status envelope', async () => {
     session.token = '';
     const fetch = vi.fn(async () => Response.json({ status: false }));

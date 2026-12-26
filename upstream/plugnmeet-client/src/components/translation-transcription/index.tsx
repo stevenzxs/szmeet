@@ -34,7 +34,7 @@ const TranslationTranscription = () => {
   );
   const { start, stop } = useSubtitleSpeechSynthesis();
 
-  const [isOpenPopover, setIsOpenPopover] = useState<boolean>(false);
+  const [, setIsOpenPopover] = useState<boolean>(false);
   const [enabledSpeechSynthesis, setEnabledSpeechSynthesis] = useState(false);
   const prevIsEnabledRef = useRef<boolean>(false);
 
@@ -159,16 +159,9 @@ const TranslationTranscription = () => {
           />
           <SubtitleTextsHistory isOpenPopover={setIsOpenPopover} />
         </div>
-        {/* The live subtitle bar must stay mounted while the history popover
-            is open; it is simply lifted above the panel instead of being
-            unmounted. */}
-        <div
-          className={
-            isOpenPopover
-              ? '-translate-y-[450px] transition-transform duration-300'
-              : 'transition-transform duration-300'
-          }
-        >
+        {/* The live subtitle bar stays mounted at its bottom-4 anchor whether
+            or not the history popover is open. */}
+        <div>
           <LiveSubtitle />
         </div>
       </div>

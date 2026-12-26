@@ -38,6 +38,7 @@ let seqFloor = 0;
 export class MinutesSessionController {
   private context?: Context;
   private panelAction?: 'start' | 'stop';
+  private transcriptionAction?: 'start_transcription' | 'stop_transcription';
   private summaryAction?: 'start_summary' | 'stop_summary';
   private intentVersion = 0;
   private failedStart = false;
@@ -65,6 +66,7 @@ export class MinutesSessionController {
 
     if (sameSession && previous.open !== context.open && context.canControl && context.canRead) {
       this.panelAction = context.open ? 'start' : 'stop';
+      this.transcriptionAction = undefined;
       this.summaryAction = undefined;
       this.failedStart = false;
       this.queue(flagsFor(context.open, context.open));
@@ -78,6 +80,12 @@ export class MinutesSessionController {
     this.queue(flagsFor(this.deps.getFlags().transcription_enabled, enabled));
   }
 
+  setTranscription(enabled: boolean) {
+    if (!this.context?.open || !this.context.canControl || !this.context.canRead) return;
+    this.transcriptionAction = enabled ? 'start_transcription' : 'stop_transcription';
+    this.queue(flagsFor(enabled, this.deps.getFlags().summarization_enabled));
+  }
+
   detach() {
     this.stopReading();
     this.clearIntent();
@@ -88,6 +96,7 @@ export class MinutesSessionController {
   private clearIntent() {
     this.intentVersion++;
     this.panelAction = undefined;
+    this.transcriptionAction = undefined;
     this.summaryAction = undefined;
     this.failedStart = false;
   }
@@ -102,10 +111,11 @@ export class MinutesSessionController {
     if (this.processing) return;
     this.processing = true;
     try {
-      while (this.panelAction || this.summaryAction) {
-        // A full opening must reach the server before a later summary-only click.
-        const action = this.panelAction ?? this.summaryAction!;
+      while (this.panelAction || this.transcriptionAction || this.summaryAction) {
+        // A full opening must reach the server before a later single-flag click.
+        const action = this.panelAction ?? this.transcriptionAction ?? this.summaryAction!;
         if (this.panelAction) this.panelAction = undefined;
+        else if (this.transcriptionAction) this.transcriptionAction = undefined;
         else this.summaryAction = undefined;
 
         const version = this.intentVersion;
@@ -126,15 +136,22 @@ export class MinutesSessionController {
           // A failed, bounded write must not block a newer intent.
         }
         this.lastProcessedSeq = seq;
+        // If newer clicks repeated the very flag change just applied successfully,
+        // the in-flight write already satisfied that slot; drop the duplicate.
+        if (response) {
+          if (this.transcriptionAction === action) this.transcriptionAction = undefined;
+          if (this.summaryAction === action) this.summaryAction = undefined;
+        }
         const sameSession = this.context?.generation === generation;
         if (action === 'start' && sameSession && this.context?.canControl && !this.panelAction) {
           this.failedStart = !response;
         }
-        // A queued summary action can be part of the same intent as this start.
+        // A queued single-flag action can be part of the same intent as this write.
         if (
           sameSession &&
           version === this.intentVersion &&
           !this.panelAction &&
+          !this.transcriptionAction &&
           !this.summaryAction
         ) {
           if (!response || this.failedStart) this.deps.settle(response, UPDATE_ERROR);
@@ -179,7 +196,8 @@ export class MinutesSessionController {
     onResult?: (result: T) => void,
   ) {
     const version = this.intentVersion;
-    const pending = this.processing || !!this.panelAction || !!this.summaryAction;
+    const pending =
+      this.processing || !!this.panelAction || !!this.transcriptionAction || !!this.summaryAction;
     const order = ++this.readOrder;
     try {
       const result = await request();
