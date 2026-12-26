@@ -226,14 +226,21 @@ func (m *ProductAdminSystemSettingsModel) SendTestEmail(ctx context.Context, toE
 	return nil
 }
 
-// UpdateMeetingNotes updates meeting notes configuration
-func (m *ProductAdminSystemSettingsModel) UpdateMeetingNotes(ctx context.Context, actorID uint64, enabled bool, provider string, prompt string, configProvider string, config interface{}) error {
-	if err := systemsettingsmerge.ValidateProvider(provider); err != nil {
-		return ErrInvalidNotesConfig
+// UpdateMeetingNotes updates meeting notes configuration using a partial patch.
+// Only fields present in the patch are updated; omitted fields keep their stored
+// values, so a request that only carries {provider} or {configProvider, config}
+// never flips enabled to false or clears an unrelated provider's configuration.
+func (m *ProductAdminSystemSettingsModel) UpdateMeetingNotes(ctx context.Context, actorID uint64, patch systemsettingsmerge.MeetingNotesPatch) error {
+	if patch.Provider != nil && *patch.Provider != "" {
+		if err := systemsettingsmerge.ValidateProvider(*patch.Provider); err != nil {
+			return ErrInvalidNotesConfig
+		}
 	}
 
-	if err := systemsettingsmerge.ValidatePrompt(prompt); err != nil {
-		return ErrInvalidNotesConfig
+	if patch.Prompt != nil {
+		if err := systemsettingsmerge.ValidatePrompt(*patch.Prompt); err != nil {
+			return ErrInvalidNotesConfig
+		}
 	}
 
 	// Get existing settings
@@ -258,64 +265,15 @@ func (m *ProductAdminSystemSettingsModel) UpdateMeetingNotes(ctx context.Context
 		}
 	}
 
-	// Update global fields
-	notesCfg.Enabled = enabled
-	if provider != "" {
-		notesCfg.Provider = provider
+	merged, err := systemsettingsmerge.ApplyMeetingNotesPatch(notesCfg, patch)
+	if err != nil {
+		return err
 	}
-	if prompt != "" {
-		notesCfg.Prompt = prompt
-	}
-
-	if configProvider != "" && config != nil {
-		configBytes, err := json.Marshal(config)
-		if err != nil {
-			return err
-		}
-
-		switch configProvider {
-		case "bailian":
-			var patch BailianConfig
-			if err := json.Unmarshal(configBytes, &patch); err != nil {
-				return err
-			}
-
-			merged := systemsettingsmerge.MergeBailianConfig(notesCfg.Configs.Bailian, &patch)
-			if patch.AsrApiKey != "" && !m.isEncrypted(merged.AsrApiKey) {
-				encrypted, err := m.encryptSecret(merged.AsrApiKey)
-				if err != nil {
-					return err
-				}
-				merged.AsrApiKey = encrypted
-			}
-			if patch.LlmApiKey != "" && !m.isEncrypted(merged.LlmApiKey) {
-				encrypted, err := m.encryptSecret(merged.LlmApiKey)
-				if err != nil {
-					return err
-				}
-				merged.LlmApiKey = encrypted
-			}
-			notesCfg.Configs.Bailian = merged
-
-		case "management-platform":
-			var patch ManagementPlatformConfig
-			if err := json.Unmarshal(configBytes, &patch); err != nil {
-				return err
-			}
-
-			merged := systemsettingsmerge.MergeManagementPlatformConfig(notesCfg.Configs.ManagementPlatform, &patch)
-			if patch.ApiKey != "" && !m.isEncrypted(merged.ApiKey) {
-				encrypted, err := m.encryptSecret(merged.ApiKey)
-				if err != nil {
-					return err
-				}
-				merged.ApiKey = encrypted
-			}
-			notesCfg.Configs.ManagementPlatform = merged
-		}
+	if err := m.encryptMeetingNotesSecrets(&merged); err != nil {
+		return err
 	}
 
-	configJSON, err := json.Marshal(notesCfg)
+	configJSON, err := json.Marshal(merged)
 	if err != nil {
 		return err
 	}
@@ -335,11 +293,43 @@ func (m *ProductAdminSystemSettingsModel) UpdateMeetingNotes(ctx context.Context
 	m.logger.WithFields(logrus.Fields{
 		"audit_action":    "update_meeting_notes",
 		"actor_id":        actorID,
-		"provider":        notesCfg.Provider,
-		"enabled":         notesCfg.Enabled,
-		"config_provider": configProvider,
+		"provider":        merged.Provider,
+		"enabled":         merged.Enabled,
+		"config_provider": patch.ConfigProvider,
 	}).Info("system settings audit")
 
+	return nil
+}
+
+// encryptMeetingNotesSecrets encrypts any plaintext provider secrets left in the
+// merged config. It is idempotent: already-encrypted values (detected by their
+// ciphertext prefix) are left untouched, so only newly provided keys are written.
+func (m *ProductAdminSystemSettingsModel) encryptMeetingNotesSecrets(cfg *MeetingNotesConfig) error {
+	if cfg.Configs.Bailian != nil {
+		if cfg.Configs.Bailian.AsrApiKey != "" && !m.isEncrypted(cfg.Configs.Bailian.AsrApiKey) {
+			encrypted, err := m.encryptSecret(cfg.Configs.Bailian.AsrApiKey)
+			if err != nil {
+				return err
+			}
+			cfg.Configs.Bailian.AsrApiKey = encrypted
+		}
+		if cfg.Configs.Bailian.LlmApiKey != "" && !m.isEncrypted(cfg.Configs.Bailian.LlmApiKey) {
+			encrypted, err := m.encryptSecret(cfg.Configs.Bailian.LlmApiKey)
+			if err != nil {
+				return err
+			}
+			cfg.Configs.Bailian.LlmApiKey = encrypted
+		}
+	}
+	if cfg.Configs.ManagementPlatform != nil {
+		if cfg.Configs.ManagementPlatform.ApiKey != "" && !m.isEncrypted(cfg.Configs.ManagementPlatform.ApiKey) {
+			encrypted, err := m.encryptSecret(cfg.Configs.ManagementPlatform.ApiKey)
+			if err != nil {
+				return err
+			}
+			cfg.Configs.ManagementPlatform.ApiKey = encrypted
+		}
+	}
 	return nil
 }
 

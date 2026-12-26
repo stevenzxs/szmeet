@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"encoding/json"
 	"errors"
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/types"
@@ -87,6 +88,71 @@ func MergeManagementPlatformConfig(existing, patch *types.ManagementPlatformConf
 		existing.ApiKey = patch.ApiKey
 	}
 	return existing
+}
+
+// MeetingNotesPatch is a partial update to the global meeting notes settings.
+// Pointer fields distinguish "field not provided" (nil) from "explicit value"
+// (e.g. enabled=false or provider=""). A nil Provider is equivalent to an empty
+// provider: both leave the active provider unchanged.
+type MeetingNotesPatch struct {
+	Enabled        *bool       `json:"enabled"`
+	Provider       *string     `json:"provider"`
+	Prompt         *string     `json:"prompt"`
+	ConfigProvider string      `json:"configProvider"`
+	Config         interface{} `json:"config"`
+}
+
+// ApplyMeetingNotesPatch returns a new MeetingNotesConfig with the patch applied,
+// following the partial-update contract:
+//
+//   - Enabled nil → keep existing value; otherwise overwrite (true or false).
+//   - Provider nil or empty → keep existing value; otherwise validate and switch.
+//   - Prompt nil → keep existing value; otherwise overwrite (empty string clears).
+//   - ConfigProvider empty or Config nil → no provider config is touched.
+//   - ConfigProvider + Config → only that provider's config is merged; the other
+//     provider, the active provider and enabled stay unchanged. Empty keys in the
+//     patch keep their existing values (secrets are never cleared via empty).
+//
+// The returned config contains the merged, not-yet-encrypted secret values; the
+// caller is responsible for encrypting newly provided plaintext keys.
+func ApplyMeetingNotesPatch(existing types.MeetingNotesConfig, patch MeetingNotesPatch) (types.MeetingNotesConfig, error) {
+	out := existing
+
+	if patch.Enabled != nil {
+		out.Enabled = *patch.Enabled
+	}
+	if patch.Provider != nil && *patch.Provider != "" {
+		out.Provider = *patch.Provider
+	}
+	if patch.Prompt != nil {
+		out.Prompt = *patch.Prompt
+	}
+
+	if patch.ConfigProvider == "" || patch.Config == nil {
+		return out, nil
+	}
+
+	configBytes, err := json.Marshal(patch.Config)
+	if err != nil {
+		return out, err
+	}
+
+	switch patch.ConfigProvider {
+	case "bailian":
+		var cfg types.BailianConfig
+		if err := json.Unmarshal(configBytes, &cfg); err != nil {
+			return out, err
+		}
+		out.Configs.Bailian = MergeBailianConfig(out.Configs.Bailian, &cfg)
+	case "management-platform":
+		var cfg types.ManagementPlatformConfig
+		if err := json.Unmarshal(configBytes, &cfg); err != nil {
+			return out, err
+		}
+		out.Configs.ManagementPlatform = MergeManagementPlatformConfig(out.Configs.ManagementPlatform, &cfg)
+	}
+
+	return out, nil
 }
 
 // MergeMeetingNotesConfig merges global fields and provider-specific config.

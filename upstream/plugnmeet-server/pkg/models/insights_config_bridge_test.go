@@ -107,9 +107,10 @@ func TestApplyMeetingNotesRuntimeCredentials_Disabled(t *testing.T) {
 		Provider: "bailian",
 	}
 
-	got, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
+	got, provider, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account, config.ProviderBailian)
 	assert.NoError(t, err)
 	assert.Same(t, account, got)
+	assert.Equal(t, config.ProviderBailian, provider)
 }
 
 // TestApplyMeetingNotesRuntimeCredentials_Bailian verifies the keyless config account is
@@ -136,9 +137,10 @@ func TestApplyMeetingNotesRuntimeCredentials_Bailian(t *testing.T) {
 		BailianLlmModelId:  "qwen3.7-flash",
 	}
 
-	got, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
+	got, provider, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account, config.ProviderBailian)
 	assert.NoError(t, err)
 	assert.NotSame(t, account, got)
+	assert.Equal(t, config.ProviderBailian, provider)
 	assert.Equal(t, "system-settings-bailian", got.ID)
 	assert.Equal(t, "asr-runtime-key", got.Credentials.APIKey)
 	assert.Equal(t, "yes", got.Options["keep_me"])
@@ -160,23 +162,67 @@ func TestApplyMeetingNotesRuntimeCredentials_MissingBailianCredentials(t *testin
 		BailianWorkspaceId: "ws-test",
 	}
 
-	got, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
+	got, provider, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account, config.ProviderBailian)
 	assert.NoError(t, err)
 	assert.Nil(t, got)
+	assert.Equal(t, config.ProviderBailian, provider)
 }
 
-// TestApplyMeetingNotesRuntimeCredentials_UnsupportedProvider verifies management-platform is not enabled blindly.
-func TestApplyMeetingNotesRuntimeCredentials_UnsupportedProvider(t *testing.T) {
+// TestApplyMeetingNotesRuntimeCredentials_ManagementPlatform verifies that a
+// configured management-platform (with empty apiKey, which is normal) yields a
+// usable provider account with the endpoint URLs and no error.
+func TestApplyMeetingNotesRuntimeCredentials_ManagementPlatform(t *testing.T) {
 	account := &config.ProviderAccount{ID: "system-settings-bailian"}
 	runtimeCfg := &systemsettingstypes.MeetingNotesRuntimeConfig{
-		Enabled:    true,
-		Provider:   "management-platform",
-		MgmtApiKey: "mp-key",
+		Enabled:         true,
+		Provider:        "management-platform",
+		MgmtApiKey:      "", // empty apiKey is normal for this deployment
+		MgmtPlatformUrl: "wss://mp.example.com/v1/asr/stream/direct",
+		MgmtSummaryUrl:  "http://mp.example.com/v1/ai/summary",
+		MgmtMinutesUrl:  "http://mp.example.com/v1/ai/minutes",
 	}
 
-	got, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
-	assert.Error(t, err)
+	got, provider, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account, config.ProviderBailian)
+	assert.NoError(t, err)
+	assert.NotNil(t, got)
+	assert.Equal(t, config.ProviderManagementPlatform, provider)
+	assert.Equal(t, "wss://mp.example.com/v1/asr/stream/direct", got.GetOptionsString("platform_url", ""))
+	assert.Equal(t, "http://mp.example.com/v1/ai/summary", got.GetOptionsString("summary_url", ""))
+	assert.Equal(t, "http://mp.example.com/v1/ai/minutes", got.GetOptionsString("minutes_url", ""))
+	assert.Empty(t, got.Credentials.APIKey)
+	assert.Empty(t, account.Credentials.APIKey)
+}
+
+// TestApplyMeetingNotesRuntimeCredentials_ManagementPlatformMissingURLs verifies
+// fail-closed behavior when the management-platform endpoints are not configured.
+func TestApplyMeetingNotesRuntimeCredentials_ManagementPlatformMissingURLs(t *testing.T) {
+	account := &config.ProviderAccount{ID: "system-settings-bailian"}
+	runtimeCfg := &systemsettingstypes.MeetingNotesRuntimeConfig{
+		Enabled:         true,
+		Provider:        "management-platform",
+		MgmtPlatformUrl: "wss://mp.example.com/asr",
+		// summary and minutes URLs missing
+	}
+
+	got, provider, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account, config.ProviderBailian)
+	assert.NoError(t, err)
 	assert.Nil(t, got)
+	assert.Equal(t, config.ProviderManagementPlatform, provider)
+}
+
+// TestApplyMeetingNotesRuntimeCredentials_UnknownProvider verifies an unknown
+// selected provider falls back to the config.yaml provider without error.
+func TestApplyMeetingNotesRuntimeCredentials_UnknownProvider(t *testing.T) {
+	account := &config.ProviderAccount{ID: "system-settings-bailian"}
+	runtimeCfg := &systemsettingstypes.MeetingNotesRuntimeConfig{
+		Enabled:  true,
+		Provider: "azure",
+	}
+
+	got, provider, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account, config.ProviderBailian)
+	assert.NoError(t, err)
+	assert.Same(t, account, got)
+	assert.Equal(t, config.ProviderBailian, provider)
 }
 
 // TestApplySystemSettingsCredentialsForService_SkipsNonBailian verifies that the
@@ -192,9 +238,10 @@ func TestApplySystemSettingsCredentialsForService_SkipsNonBailian(t *testing.T) 
 	}
 	serviceConfig := &config.ServiceConfig{Provider: config.ProviderAzure, ID: "azure-default"}
 
-	got, err := model.applySystemSettingsCredentialsForService(context.Background(), serviceConfig, account)
+	got, provider, err := model.applySystemSettingsCredentialsForService(context.Background(), serviceConfig, account)
 	assert.NoError(t, err)
 	assert.Same(t, account, got)
+	assert.Equal(t, config.ProviderAzure, provider)
 	assert.Equal(t, "azure-key", got.Credentials.APIKey)
 }
 
@@ -206,7 +253,8 @@ func TestApplySystemSettingsCredentials_DoesNotAffectOtherProviders(t *testing.T
 	//
 	// 1. applySystemSettingsCredentials() checks runtimeCfg.Provider
 	// 2. If provider is "bailian", it overrides with Bailian credentials
-	// 3. If provider is "management-platform", it returns an error (not implemented)
+	// 3. If provider is "management-platform", it overrides with the platform
+	//    endpoints (an empty apiKey is allowed)
 	// 4. If provider is anything else (azure/google/openai), it returns the original account unchanged
 	//
 	// This ensures existing Azure/Google/OpenAI capabilities are not affected.
@@ -288,14 +336,16 @@ func TestConfigurationBridge_Scenarios(t *testing.T) {
 			expectedResult: "nil-account",
 		},
 		{
-			name:                "management-platform enabled - error (not implemented)",
+			name:                "management-platform enabled - override",
 			meetingNotesEnabled: true,
 			provider:            "management-platform",
 			mgmtCfg: &systemsettingstypes.ManagementPlatformConfig{
 				ApiKey:      "encrypted-mp-key",
 				PlatformUrl: "wss://example.com/asr",
+				SummaryUrl:  "https://example.com/summary",
+				MinutesUrl:  "https://example.com/minutes",
 			},
-			expectedResult: "error",
+			expectedResult: "override",
 		},
 		{
 			name:                "unknown provider - no override",

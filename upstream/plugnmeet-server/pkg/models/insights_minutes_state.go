@@ -89,6 +89,11 @@ func minutesInterval(seconds int) time.Duration {
 	return time.Duration(min(3600, max(10, seconds))) * time.Second
 }
 
+// minutesSummaryTimeout bounds a single window-summary provider call. The
+// management-platform stage summary can take ~23s (LLM), so keep ≥60s while
+// remaining bounded so a hung provider never blocks the room's summary loop.
+const minutesSummaryTimeout = 75 * time.Second
+
 // command runs under control. Failed commands reserve their sequence but can be retried.
 func (r *minutesRoom) command(req MinutesRequest, apply func(string) error) (bool, error) {
 	if req.Seq > 0 && req.Seq < r.lastSeq {
@@ -232,7 +237,7 @@ func (r *minutesRoom) summarizeWindow(generation uint64, end time.Time) {
 	}
 	done := make(chan struct{})
 	r.inFlight = done
-	ctx, cancel := context.WithTimeout(r.ctx, 45*time.Second)
+	ctx, cancel := context.WithTimeout(r.ctx, minutesSummaryTimeout)
 	summarize, start, window := r.summarize, r.windowStart, r.window
 	r.window, r.windowSize = nil, 0
 	r.windowFloor = end

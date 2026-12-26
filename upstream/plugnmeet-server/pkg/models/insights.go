@@ -279,7 +279,7 @@ func (s *InsightsModel) GetSupportedLanguagesForService(ctx context.Context, ser
 	if err != nil {
 		return nil, fmt.Errorf("failed to get provider account for service '%s': %w", serviceType, err)
 	}
-	targetAccount, err = s.applySystemSettingsCredentialsForService(ctx, serviceConfig, targetAccount)
+	targetAccount, providerType, err := s.applySystemSettingsCredentialsForService(ctx, serviceConfig, targetAccount)
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply system settings credentials for service '%s': %w", serviceType, err)
 	}
@@ -290,7 +290,7 @@ func (s *InsightsModel) GetSupportedLanguagesForService(ctx context.Context, ser
 	// 2. Create a new provider instance on-the-fly.
 	args := &insightsservice.ProviderArgs{
 		Ctx:             ctx,
-		ProviderType:    serviceConfig.Provider,
+		ProviderType:    providerType,
 		ProviderAccount: targetAccount,
 		ServiceConfig:   serviceConfig,
 		RDS:             s.rds,
@@ -368,7 +368,8 @@ func (s *InsightsModel) StartProcessingSummarizeJob(payload *insights.SummarizeJ
 		log.WithError(err).Error("failed to get provider account")
 		return err
 	}
-	if serviceConfig.Provider == config.ProviderBailian {
+	providerType := serviceConfig.Provider
+	if providerType == config.ProviderBailian {
 		return insights.ErrUnsupportedSummaryAudio
 	}
 
@@ -376,7 +377,7 @@ func (s *InsightsModel) StartProcessingSummarizeJob(payload *insights.SummarizeJ
 	// decrypted credentials for the selected provider, use them instead of config.yaml.
 	// This is a server-side private path - credentials never leave this function.
 	if s.db != nil {
-		targetAccount, err = s.applySystemSettingsCredentials(s.ctx, targetAccount, serviceConfig)
+		targetAccount, providerType, err = s.applySystemSettingsCredentials(s.ctx, targetAccount, serviceConfig)
 		if err != nil {
 			log.WithError(err).Error("failed to apply system settings credentials")
 			return err
@@ -387,11 +388,15 @@ func (s *InsightsModel) StartProcessingSummarizeJob(payload *insights.SummarizeJ
 			return err
 		}
 	}
+	if providerType == config.ProviderManagementPlatform {
+		// The management platform summarizes text windows, not audio files.
+		return insights.ErrUnsupportedSummaryAudio
+	}
 
 	// 2. Create a new provider instance.
 	args := &insightsservice.ProviderArgs{
 		Ctx:             s.ctx,
-		ProviderType:    serviceConfig.Provider,
+		ProviderType:    providerType,
 		ProviderAccount: targetAccount,
 		ServiceConfig:   serviceConfig,
 		RDS:             s.rds,
@@ -493,29 +498,53 @@ func (s *InsightsModel) OnAfterRoomEnded(dbTableId uint64, roomId, roomSid strin
 //   - sent to any client
 //
 // Returns:
-//   - (account, nil) if system settings provides valid credentials (or no override needed)
-//   - (nil, nil) if meeting notes is enabled but required credentials are missing
-//   - (nil, err) on unexpected errors
-func (s *InsightsModel) applySystemSettingsCredentials(ctx context.Context, account *config.ProviderAccount, serviceConfig *config.ServiceConfig) (*config.ProviderAccount, error) {
+//   - (account, provider, nil) if system settings provides valid credentials
+//     (or no override is needed), where provider is the effective provider type
+//   - (nil, provider, nil) if meeting notes is enabled but required credentials
+//     or endpoints are missing
+//   - (nil, "", err) on unexpected errors
+func (s *InsightsModel) applySystemSettingsCredentials(ctx context.Context, account *config.ProviderAccount, serviceConfig *config.ServiceConfig) (*config.ProviderAccount, config.ProviderType, error) {
 	settingsModel := systemsettingservice.NewProductAdminSystemSettingsModel(s.db, s.appConfig.Client.Secret, s.logger.Logger)
 	runtimeCfg, err := settingsModel.GetMeetingNotesRuntimeConfig(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read meeting notes runtime config: %w", err)
+		return nil, "", fmt.Errorf("failed to read meeting notes runtime config: %w", err)
 	}
-	return applyMeetingNotesRuntimeCredentials(runtimeCfg, account)
+	return applyMeetingNotesRuntimeCredentials(runtimeCfg, account, serviceConfig.Provider)
 }
 
-func (s *InsightsModel) applySystemSettingsCredentialsForService(ctx context.Context, serviceConfig *config.ServiceConfig, account *config.ProviderAccount) (*config.ProviderAccount, error) {
-	if serviceConfig.Provider != config.ProviderBailian {
-		return account, nil
+func (s *InsightsModel) applySystemSettingsCredentialsForService(ctx context.Context, serviceConfig *config.ServiceConfig, account *config.ProviderAccount) (*config.ProviderAccount, config.ProviderType, error) {
+	if serviceConfig.Provider != config.ProviderBailian && serviceConfig.Provider != config.ProviderManagementPlatform {
+		return account, serviceConfig.Provider, nil
 	}
 	return s.applySystemSettingsCredentials(ctx, account, serviceConfig)
 }
 
-func applyMeetingNotesRuntimeCredentials(runtimeCfg *systemsettingstypes.MeetingNotesRuntimeConfig, account *config.ProviderAccount) (*config.ProviderAccount, error) {
+// withProvider returns a service config whose provider type is the effective one,
+// copying the struct only when it differs so the shared config.yaml entry is
+// never mutated by a runtime override.
+func withProvider(serviceConfig *config.ServiceConfig, provider config.ProviderType) *config.ServiceConfig {
+	if serviceConfig == nil || serviceConfig.Provider == provider {
+		return serviceConfig
+	}
+	cp := *serviceConfig
+	cp.Provider = provider
+	return &cp
+}
+
+// applyMeetingNotesRuntimeCredentials resolves the effective provider account
+// and provider type for a service, overriding the config.yaml account with
+// decrypted system-settings credentials when meeting notes is enabled for the
+// selected provider.
+//
+// It returns the fallback provider (the config.yaml service provider) when
+// meeting notes is disabled or the selected provider is unknown, so existing
+// Azure/Google/OpenAI and Bailian behavior is preserved. An empty apiKey is
+// acceptable for management-platform: the platform token is managed by the
+// Jigasi deployment, so it must not be treated as "credentials unavailable".
+func applyMeetingNotesRuntimeCredentials(runtimeCfg *systemsettingstypes.MeetingNotesRuntimeConfig, account *config.ProviderAccount, fallbackProvider config.ProviderType) (*config.ProviderAccount, config.ProviderType, error) {
 	// If meeting notes is globally disabled, do not override.
 	if !runtimeCfg.Enabled {
-		return account, nil
+		return account, fallbackProvider, nil
 	}
 
 	// Only apply credentials for the selected provider.
@@ -524,7 +553,7 @@ func applyMeetingNotesRuntimeCredentials(runtimeCfg *systemsettingstypes.Meeting
 	case "bailian":
 		// Validate required Bailian fields
 		if runtimeCfg.BailianAsrApiKey == "" || runtimeCfg.BailianWorkspaceId == "" {
-			return nil, nil // enabled but missing required credentials
+			return nil, config.ProviderBailian, nil // enabled but missing required credentials
 		}
 
 		// Create a copy of the account with decrypted credentials
@@ -551,19 +580,31 @@ func applyMeetingNotesRuntimeCredentials(runtimeCfg *systemsettingstypes.Meeting
 		if runtimeCfg.BailianLlmModelId != "" {
 			newAccount.Options["llm_model"] = runtimeCfg.BailianLlmModelId
 		}
-		return newAccount, nil
+		return newAccount, config.ProviderBailian, nil
 
 	case "management-platform":
-		// For management-platform, the provider implementation is not yet available.
-		// Return nil to indicate credentials are configured but provider is missing.
-		if runtimeCfg.MgmtApiKey == "" {
-			return nil, nil
+		// Require the three endpoint URLs; the apiKey may be empty by design
+		// (the platform token is managed by the Jigasi deployment config).
+		if runtimeCfg.MgmtPlatformUrl == "" || runtimeCfg.MgmtSummaryUrl == "" || runtimeCfg.MgmtMinutesUrl == "" {
+			return nil, config.ProviderManagementPlatform, nil // enabled but not configured
 		}
-		// When management-platform provider is implemented, construct the account here.
-		return nil, fmt.Errorf("management-platform provider not yet implemented")
+
+		newAccount := &config.ProviderAccount{
+			ID: "system-settings-management-platform",
+			Credentials: config.CredentialsConfig{
+				APIKey: runtimeCfg.MgmtApiKey,
+				Region: "",
+			},
+			Options: map[string]interface{}{
+				"platform_url": runtimeCfg.MgmtPlatformUrl,
+				"summary_url":  runtimeCfg.MgmtSummaryUrl,
+				"minutes_url":  runtimeCfg.MgmtMinutesUrl,
+			},
+		}
+		return newAccount, config.ProviderManagementPlatform, nil
 
 	default:
 		// Unknown provider - do not override
-		return account, nil
+		return account, fallbackProvider, nil
 	}
 }

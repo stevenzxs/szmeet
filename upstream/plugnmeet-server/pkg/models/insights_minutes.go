@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/mynaparrot/plugnmeet-protocol/plugnmeet"
+	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/bailian"
+	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/management"
 	insightsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/insights"
 	redisservice "github.com/mynaparrot/plugnmeet-server/pkg/services/redis"
 	"github.com/nats-io/nats.go"
@@ -210,7 +212,7 @@ func (s *InsightsModel) applyMinutesAction(room *minutesRoom, info *plugnmeet.Na
 		if !room.summaryRunning() {
 			ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
 			var err error
-			summarize, _, err = s.prepareMinutesSummarizer(ctx)
+			summarize, _, err = s.prepareMinutesSummarizer(ctx, info.DbTableId)
 			cancel()
 			if err != nil {
 				return err
@@ -292,32 +294,54 @@ func clearTranscriptionFlags(features *plugnmeet.InsightsTranscriptionFeatures) 
 	}
 }
 
-func (s *InsightsModel) prepareMinutesSummarizer(ctx context.Context) (minutesSummarizer, string, error) {
+func (s *InsightsModel) prepareMinutesSummarizer(ctx context.Context, meetingId uint64) (minutesSummarizer, string, error) {
 	account, service, err := s.appConfig.Insights.GetProviderAccountForService(insights.ServiceTypeMeetingSummarizing)
 	if err != nil {
 		return nil, "", err
 	}
-	account, err = s.applySystemSettingsCredentialsForService(ctx, service, account)
+	account, providerType, err := s.applySystemSettingsCredentialsForService(ctx, service, account)
 	if err != nil || account == nil {
 		return nil, "", errors.Join(errors.New("meeting summarization credentials unavailable"), err)
 	}
-	model := service.GetOptionsString("summarize_model", "")
-	if model == "" {
-		return nil, "", errors.New("meeting summarization model not configured")
-	}
-	provider, err := insightsservice.NewProvider(&insightsservice.ProviderArgs{
-		Ctx: s.ctx, ProviderType: service.Provider, ProviderAccount: account, ServiceConfig: service, Logger: s.logger, RDS: s.rds,
-	})
-	if err != nil {
-		return nil, "", err
-	}
-	return func(ctx context.Context, text string) (string, error) {
-		summary, err := bailian.SummarizeMeetingText(ctx, provider, model, text)
-		if err != nil && ctx.Err() == nil {
-			s.logger.WithError(err).Warn("meeting minutes generation failed")
+
+	switch providerType {
+	case config.ProviderManagementPlatform:
+		summaryURL := account.GetOptionsString("summary_url", "")
+		if summaryURL == "" {
+			return nil, "", errors.New("management platform summary URL not configured")
 		}
-		return summary, err
-	}, model, nil
+		apiKey := account.Credentials.APIKey
+		windowIndex := 0
+		// The platform requires an integer meeting id and a 1-based window index
+		// per meeting. roomTableId is the stable DB identity for this room.
+		return func(ctx context.Context, text string) (string, error) {
+			windowIndex++
+			summary, err := management.SummarizeWindow(ctx, summaryURL, apiKey, int64(meetingId), windowIndex, text)
+			if err != nil && ctx.Err() == nil {
+				s.logger.WithError(err).Warn("management platform meeting summary generation failed")
+			}
+			return summary, err
+		}, "management-platform", nil
+
+	default:
+		model := service.GetOptionsString("summarize_model", "")
+		if model == "" {
+			return nil, "", errors.New("meeting summarization model not configured")
+		}
+		provider, err := insightsservice.NewProvider(&insightsservice.ProviderArgs{
+			Ctx: s.ctx, ProviderType: providerType, ProviderAccount: account, ServiceConfig: service, Logger: s.logger, RDS: s.rds,
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		return func(ctx context.Context, text string) (string, error) {
+			summary, err := bailian.SummarizeMeetingText(ctx, provider, model, text)
+			if err != nil && ctx.Err() == nil {
+				s.logger.WithError(err).Warn("meeting minutes generation failed")
+			}
+			return summary, err
+		}, model, nil
+	}
 }
 
 func (s *InsightsModel) ensureMinutesTranscription(info *plugnmeet.NatsKvRoomInfo, meta *plugnmeet.RoomMetadata, features *plugnmeet.InsightsTranscriptionFeatures) error {
