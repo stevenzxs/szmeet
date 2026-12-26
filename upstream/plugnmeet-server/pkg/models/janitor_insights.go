@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/mynaparrot/plugnmeet-protocol/hooks"
+	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights"
 	insightsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/insights"
 	systemsettingservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
@@ -36,7 +37,7 @@ func (m *JanitorModel) CheckInsightsPendingSummarizeJobs() {
 		log.WithError(err).Error("failed to read meeting notes runtime config")
 		return
 	}
-	targetAccount, err = applyMeetingNotesRuntimeCredentials(runtimeCfg, targetAccount)
+	targetAccount, providerType, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, targetAccount, serviceConfig.Provider)
 	if err != nil {
 		log.WithError(err).Error("failed to apply system settings credentials")
 		return
@@ -45,9 +46,14 @@ func (m *JanitorModel) CheckInsightsPendingSummarizeJobs() {
 		log.Error("meeting notes enabled but provider credentials not configured")
 		return
 	}
+	if providerType == config.ProviderManagementPlatform {
+		// The management platform summarizes text windows, not uploaded audio
+		// files, so there are no batch jobs for this janitor to poll.
+		return
+	}
 	args := &insightsservice.ProviderArgs{
 		Ctx:             m.ctx,
-		ProviderType:    serviceConfig.Provider,
+		ProviderType:    providerType,
 		ProviderAccount: targetAccount,
 		ServiceConfig:   serviceConfig,
 		RDS:             m.rds,

@@ -9,6 +9,7 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/azure"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/bailian"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/google"
+	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/management"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/openai"
 	natsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/nats"
 	redisservice "github.com/mynaparrot/plugnmeet-server/pkg/services/redis"
@@ -41,6 +42,8 @@ func NewProvider(args *ProviderArgs) (insights.Provider, error) {
 		return openai.NewProvider(args.Ctx, args.ProviderAccount, args.ServiceConfig, log, args.RDS)
 	case config.ProviderBailian:
 		return bailian.NewProvider(args.Ctx, args.ProviderAccount, args.ServiceConfig, log)
+	case config.ProviderManagementPlatform:
+		return management.NewProvider(args.Ctx, args.ProviderAccount, args.ServiceConfig, log)
 	default:
 		return nil, fmt.Errorf("unknown AI provider type: %s", args.ProviderType)
 	}

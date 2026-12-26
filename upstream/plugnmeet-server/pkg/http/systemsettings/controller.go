@@ -6,6 +6,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	systemsettingservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
+	systemsettingsmerge "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/merge"
 
 	"go.uber.org/fx"
 )
@@ -166,17 +167,14 @@ func (c *ProductAdminSystemSettingsController) HandleSendTestEmail(ctx fiber.Ctx
 	})
 }
 
-// HandleUpdateMeetingNotes updates meeting notes configuration
+// HandleUpdateMeetingNotes updates meeting notes configuration using a partial
+// patch. Fields that are absent from the JSON body (enabled/provider/prompt) are
+// left unchanged, so switching provider or editing one provider's config never
+// silently disables meeting notes or wipes another provider's settings.
 func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fiber.Ctx) error {
 	actor := fiber.Locals[actorIdentity](ctx, "productUser")
 
-	var req struct {
-		Enabled        bool        `json:"enabled"`
-		Provider       string      `json:"provider,omitempty"`
-		Prompt         string      `json:"prompt,omitempty"`
-		ConfigProvider string      `json:"configProvider,omitempty"`
-		Config         interface{} `json:"config,omitempty"`
-	}
+	var req systemsettingsmerge.MeetingNotesPatch
 	if err := ctx.Bind().JSON(&req); err != nil {
 		return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"error":   "INVALID_REQUEST",
@@ -184,21 +182,13 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fibe
 		})
 	}
 
-	err := c.SettingsModel.UpdateMeetingNotes(
-		ctx.Context(),
-		actor.GetID(),
-		req.Enabled,
-		req.Provider,
-		req.Prompt,
-		req.ConfigProvider,
-		req.Config,
-	)
+	err := c.SettingsModel.UpdateMeetingNotes(ctx.Context(), actor.GetID(), req)
 	if err != nil {
 		switch {
 		case errors.Is(err, systemsettingservice.ErrInvalidNotesConfig):
 			providerMsg := ""
-			if req.Provider != "" {
-				providerMsg = " for provider '" + req.Provider + "'"
+			if req.Provider != nil && *req.Provider != "" {
+				providerMsg = " for provider '" + *req.Provider + "'"
 			}
 			return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 				"error":   "INVALID_NOTES_CONFIG",
@@ -206,8 +196,8 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateMeetingNotes(ctx fibe
 			})
 		case errors.Is(err, systemsettingservice.ErrProviderValidationFailed):
 			providerMsg := ""
-			if req.Provider != "" {
-				providerMsg = req.Provider
+			if req.Provider != nil {
+				providerMsg = *req.Provider
 			}
 			return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 				"error":   "PROVIDER_VALIDATION_FAILED",
