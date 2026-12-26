@@ -11,6 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
+| UI-20261226-03 | 2026-12-26 | **待实现** | 会议纪要第四轮反馈：页脚 `字幕开/关`（仅显隐本机字幕、同样式无间隙）、`会中总结停止/启动`、`小结` 卡片标题与导出小标题、顶部吸顶可折叠「会议纪要」卡片（展开 160px/折叠 48px、内滚、标题下载）、历史列表 `has_minutes` 下载会议纪要、后台 5 列表页搜索/重置防抖加载态、首页刷新按钮可见反馈 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 25 light/dark、23 light/dark、24 light） | 设计 PR https://github.com/stevenzxs/szmeet/pull/54 |
 | UI-20261226-02 | 2026-12-26 | **已实现**（实现 PR #52，merge `05354ddc`，源 `50e4fa7`；后端 #51，merge `8b39388e`，源 `a06dc68`；TC-MI-009~013 5/5 通过，MI 13/13、RTT 8/8 全绿） | 会议纪要第三轮反馈：页脚双控件（字幕 Switch / 会中总结图标）、滚动跟随、折叠方向、转写文本规范、字幕历史打开态 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/50（merge `48518d8f`） |
 | UI-20261226-01 | 2026-12-26 | **已实现**（实现 PR #44，merge `ab2df4c3`；后端 #45，merge `ba19b849`；配套 #46/`9549359e`、#47/`0bcc9520`；TC-MI-001~007 7/7 通过） | 会中纪要：标题／连续转写与独立折叠总结／单图标页脚；工具栏开关即时反馈、后台异步收敛 | `docs/ui/meeting-suite-20261226.fig`（47→49 张，新增 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/43 |
 | UI-20261225-04 | 2026-12-25 | **已实现**（实现 PR #40，merge `3fa0c5aa`；后端 #41，merge `b5361d4`；TC-PM-001~008 8/8 通过） | 门户首页（#/home）5 组 + 管理后台分页统一：① 桌面端三栏固定布局（左侧 PortalRail 72px 与「我的会议」面板 448px 固定不动，仅右侧预定/历史列表区滚动；移动端 <md 不变）；② 预定/历史双 tab 列表分页（每页 10 条，total≤10 不显示分页栏，total>10 显示：共 N 条/上一页/页码窗口(≤5 连续、随当前页滑动)/下一页/每页 10 条，翻页带 `page`、`page_size=10` 走后端分页接口）；③ 历史卡片「查看纪要」文字按钮 →「查看会议纪要」图标按钮（tooltip 精确 `查看会议纪要`，按钮内无文字，命中区 44×44）；④ 有云录制且本人创建的历史卡片新增「下载会议录像」图标按钮（条件 `has_recording && is_owner`，tooltip 精确 `下载会议录像`，点击取属主临时签名地址新标签页下载 MP4）；⑤ 业务规则：预定到达结束时间（start_time+duration_minutes）服务端强制结束整场（仍有参会者也结束），移入历史标「已结束」，前端无倒计时弹窗；⑥ #/manager 全部列表页（users/scheduled/history/permissions/menus）统一 AdminPagination 受控分页 + 搜索/重置服务端查询联动（邮箱筛选也走服务端，页码重置第 1 页，筛选后 ≤10 条收起分页栏） | `docs/ui/meeting-suite-20261219.fig`（44→47 张画板：新增 `23 门户首页布局与历史操作` light/dark、`24 后台分页查询规范` light；01–22 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/39 |
@@ -23,6 +24,63 @@
 | UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
 | UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
 | UI-20261224-01 | 2026-12-24 | **已撤销（优化目标误选，勿实现）** | ~~admin-suite 品牌~~（已撤销；正确目标见 `UI-20261224-02`） | ~~`docs/ui/admin-suite-20261224-zhsz.fig`~~（本批已从仓库移除） | https://github.com/stevenzxs/szmeet/pull/3 |
+
+---
+
+## UI-20261226-03 · 会议纪要第四轮反馈：页脚显隐文案与语义、小结标题、吸顶纪要卡、历史下载纪要、后台加载态与首页刷新反馈（2026-12-26）
+
+- 状态：**待实现**（frontend-bot item 67、backend-bot item 66 并行实现；验收用例：新增 `TC-MI-014` / `TC-MI-015` / `TC-MI-016`、`TC-AM-009`、`TC-MT-006`，修订 `TC-MI-001/005/006/009`；实现合入后由本台账回填「已实现」与实现 PR/commit）
+- 提出 / 制作：UI bot（test-bot 派单 `msg_972b20b9bc89`：2026-12-26 主人在 test-bot Home Chat 第四轮反馈 7 条问题，并再次指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」；本次 UI 交付仅同步设计稿、设计说明、交互文档与台账，不修改产品源码与 `docs/test/**`）
+- 影响范围：会议室右侧会议纪要面板（`25` 板 light/dark）、门户首页 `#/home` 会议历史卡片与刷新按钮（`23` 板 light/dark）、管理后台 `#/manager` 5 个列表页搜索/重置加载态（`24` 板 light）
+- 对应设计稿：`docs/ui/meeting-suite-20261226.fig`（SHA-256：`b5bc05b57c4366fd0b48f9fba22093121c0a006d90a6d0cca9c9f245c9b4440d`，大小 1856154 字节；基线 `3418403ecde848fec98cf33ade38aeee28279568e48e771be070de50849097fe`（`UI-20261226-02` 落盘版）；画板仍为 **49** 张，更新 `25 会议纪要右侧面板精简规格 · light/dark`、`23 门户首页布局与历史操作 · light/dark`、`24 后台分页查询规范 · light`；`01`–`22` 及其余画板未动）
+- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（新增「会议纪要第四轮反馈与历史/后台/首页交互修正（2026-12-26，UI-20261226-03）」章节与本轮验收）；`docs/ui/meeting-suite-20261219-interactions.md`（v1.7：§1 全局规则更新列表加载态 / 历史卡片操作区 / 会中纪要面板并新增首页刷新与主持人静音转写条目；§2.2 刷新反馈、§2.3 主持人静音转写、§2.9–2.12 搜索加载态、§2.23 历史卡下载纪要与刷新反馈、§2.24 吸顶卡片与页脚新契约、§3 会议纪要详情弹窗、§4 维护约定）。随附素材：无新增。
+- 设计 PR：https://github.com/stevenzxs/szmeet/pull/54
+- 关联实现与测试：frontend-bot item 67 / backend-bot item 66；test-bot 用例 `TC-MI-014`（会议结束后历史列表可下载真实纪要）、`TC-MI-015`（主持人静音时其他人发言转写持续）、`TC-MI-016`（顶部吸顶可折叠「会议纪要」卡片）、`TC-AM-009`（管理后台 5 列表页搜索/重置不抖动）、`TC-MT-006`（首页刷新按钮可见反馈 + 双列表拉新），以及修订 `TC-MI-001/005/006/009`（卡片标题「小结」、页脚文案样式/语义、下载入口兼容）。
+- 实现与画板差异说明：无（本轮为契约级变更，实现须满足下方精确文案、尺寸、属性与状态契约）。
+
+### 变更明细表
+
+| 位置 / 范围 | 元素 | 改前 | 改后 | 验收标准 |
+|---|---|---|---|---|
+| 25 板 · 页脚左组 | 字幕显示开关文案与语义 | 可见 `字幕`（15px bold `#172033`）+ `开`/`关`（13px regular 蓝色，gap 8px）；语义为启停语音转写（实时字幕 + 纪要文字流） | **可见连续文本 `字幕开` 或 `字幕关`**：标签「字幕」与状态「开/关」同色、同字重、同字号（15px bold，light `#172033` / dark `#F1F5F9`；禁用 light `#64748B` / dark `#94A3B8`）、**无空格、无间隙**（间隙 ≤2px，`textContent` 连续）；保留 `data-minutes-transcription-label` / `data-minutes-transcription-status`；Switch 保留开关轨道（命中区 ≥44×44，可访问名 `字幕开关`，`data-minutes-transcription-toggle`，`role="switch"`/checkbox，`aria-checked`）。**语义仅显隐本机实时字幕、左侧「字幕历史」入口、`.speechService` 与纪要文字流展示**；关闭时面板不关、后台转写/总结继续、纪要文字流与吸顶卡片继续更新；再开恢复显示 | 页脚字幕组可见文本精确为 `字幕开` 或 `字幕关`，标签与状态计算样式 color/fontWeight/fontSize 完全一致、水平间隙 ≤2px；关闭后 `transcription_enabled=true`、`summarization_enabled=true`、面板仍开、实时字幕/字幕历史按钮/`.speechService` 隐藏、纪要转写文字继续增长（30s 内增长）；再开恢复（TC-MI-009） |
+| 25 板 · 页脚右组 | 会中总结启停文案与图标 | 可见 `会中总结` + `开`/`关`（13px regular 蓝色，gap 8px）；纯图标按钮（停止方块/播放三角） | 可见连续文本 **`会中总结停止`（运行中）/ `会中总结启动`（已停止）**：标签「会中总结」与状态「停止/启动」同色同字重同字号、无空格无间隙（15px bold；禁用 `#64748B` / `#94A3B8`）；保留 `data-minutes-summary-label` / `data-minutes-summary-status`；图标按钮保持纯图标无可见文字（`data-minutes-summary-toggle`），运行显示停止方块 `PlayerStop`、停止显示播放三角 `PlayerPlay`，`aria-label`/Tooltip 仍为 `停止会中总结` / `启动会中总结` | 运行中组文本 `会中总结停止`、state 文本 `停止`、按钮 `aria-label="停止会中总结"`；停止后 `会中总结启动`、state `启动`、`aria-label="启动会中总结"`；标签与状态样式一致、间隙 ≤2px；按钮内文字为空；面板不关、转写不停（TC-MI-005 / TC-MI-009） |
+| 25 板 · 内容区总结卡片 | 卡片标题与导出小标题 | 卡片标题显示旧标题「会中总结」/「会议总结 · HH:MM」；下载 Markdown 小标题 `## 会中总结 (...)` | 卡片标题文字改为 **`小结`**（画板示例 `小结 · 10:05`、`小结 · 10:10`）；正文 Markdown 真实渲染、独立折叠与标题行锚定不变；下载导出的 Markdown 小标题同步 **`## 小结 (...)`** | 总结卡片标题含 `小结` 且不含 `会中总结`；正文无字面 `**` 且有 `<strong>/<b>` 渲染元素；下载 `.md` 含 `## 小结 (` 且包含各组转写与小结内容（TC-MI-001 / TC-MI-006） |
+| 25 板 · 内容区顶部 | 吸顶可折叠「会议纪要」卡片（新增） | 无（内容区仅转写流与周期总结卡；下载在顶部标题栏） | 内容区顶部新增 `[data-minutes-document-card]`：宽 360px（左右各 12px）、圆角 10px、不透明表面（light `#F8FAFC` 描边 `#CBD5E1` / dark `#232F44` 描边 `#4B5D78`）、`position: sticky; top: 12px`（内容区滚动后仍固定，距内容区顶 ≤80px）、层级高于转写流且不覆盖 48px 标题栏/56px 页脚。**默认展开总高 160px（上限 ≤200px），折叠仅标题行 48px（≤56px）**；标题行「会议纪要」+ 折叠按钮（44×44，`button[aria-expanded]`，展开 true 向下箭头 / 折叠 false 向右箭头）+ 下载按钮（44×44，`[data-minutes-document-download]`，Tooltip/`aria-label` 精确 `下载会议纪要`、纯图标无文字）；正文 `[data-minutes-document-content]` = 当前会议全部纪要内容（全部小结卡 + 全部转写，按时间组织，独立内滚 + 细滚动轨，随会议持续更新）；折叠仅隐藏正文，再点恢复；点击标题下载导出完整 `.md`（`# 会议纪要`、全部转写与 `## 小结 (...)`，含折叠内容） | 面板打开后卡片存在且标题含 `会议纪要`；默认展开高 160px（≤200px），正文含当前转写与小结并随新转写增长；强制内容区 360px 滚动后卡片吸顶（top 距内容区顶 ≤80px、位移 ≤12px）；点折叠按钮 `aria-expanded=false`、正文收起（高度减小 ≥20px），再点恢复 true；点 `[data-minutes-document-download]` 下载 `.md` 含「会议纪要」标题、转写片段与小结片段（TC-MI-016） |
+| 25 板 · 顶部标题栏 | 下载入口迁移 / 关闭保留 | 标题「会议纪要」+ 下载图标 + 关闭图标两个按钮 | 标题栏仅保留「会议纪要」+ 关闭按钮（`关闭会议纪要`，44×44 纯图标）；下载入口迁移到吸顶卡片标题行（`[data-minutes-document-download]`，`aria-label="下载会议纪要"`）；测试兼容卡片下载按钮与旧 `aria-label="下载会议纪要"` 按钮任一处 | 面板顶部仍有 `aria-label="关闭会议纪要"` 按钮；存在可见下载按钮（新卡片 `[data-minutes-document-download]` 或旧 `aria-label` 任一处），纯图标含 svg、hover Tooltip 为 `下载会议纪要`；不重复出现两个同 aria 下载按钮造成误点（TC-MI-001 / TC-MI-006） |
+| 23 板 · 历史卡片操作区（light/dark） | 「下载会议纪要」图标按钮（新增） | 仅「查看会议纪要」图标按钮；有云录制且本人时另显示「下载会议录像」；会议结束后历史列表无纪要下载入口 | `has_minutes=true` 且当前用户为会议属主（本人预定/快速会议）或管理员时，历史卡片操作区显示纯图标按钮「下载会议纪要」（Tabler `file-download`，`aria-label`/Tooltip 精确 `下载会议纪要`，`data-history-minutes-download`，命中区 44×44、无可见文字）；无纪要或非属主/非管理员不渲染。顺序：状态文字 →（条件）下载会议录像 →（条件）下载会议纪要 → 查看会议纪要。点击下载 `.md`（含 `# 会议纪要`、真实转写与 `## 小结 (...)`）。`MinutesDetailDialog` 保持「会议纪要已生成/暂无 AI 纪要」状态，有纪要时提供下载入口 | 会议结束且纪要开启的会议在 `#/home` 历史列表出现该会议卡片且带下载按钮；点击触发 `.md` 下载，文件含会议纪要标题、真实转写中文片段与真实小结片段；`GET /api/v1/meetings/:roomId/minutes-download` 200 且 `{status:true, content}` 非空；`has_minutes=false` 或非属主时按钮不显示；后端在结束清理前持久化纪要（TC-MI-014） |
+| 24 板 · 后台 5 列表页（light） | 搜索 / 重置加载态防抖动 | 用户管理保留列表 + 局部遮罩；会议预定/会议历史整块替换为单行「加载中…」导致卡片高度塌缩（预定 246→188px、历史 763→279px）、页面抖动；权限/菜单本地过滤无 loading | 全部 5 个列表页（用户管理 / 会议预定 / 权限管理 / 菜单管理 / 会议历史）点击「搜索」/「重置」：**保留原列表行/卡片挂载 + 数据卡片容器 `aria-busy="true"` + 局部半透明遮罩（spinner `loader-circle` + `加载中…`）或稳定骨架**；不整块替换单行、不清空行；卡片高度变化 ≤24px、筛选栏顶部变动 ≤2px、`scrollY` 不跳动；分页栏预留固定高度；权限/菜单本地过滤同步更新不闪 loading | 5 个页面点击搜索与重置采样期间：数据卡片高度不低于初始高度 −24px、无 loadingReplace（首屏文本不以「加载中」开头/无单行「加载中…」整块替换）、行数不归零、筛选栏 top 变动 ≤2px、页面滚动位置唯一；加载后结果与分页正确（TC-AM-009；用户管理同时保持 TC-AM-004） |
+| 23 板 · 首页刷新按钮（light/dark 卡⑤） | 刷新中态与刷新完成提示 | 点击刷新图标后数据重新请求但忙碌/旋转仅数毫秒、无提示，用户感知「页面没有刷新」 | 点击「刷新会议列表」图标按钮（32×32，`aria-label`/`title="刷新会议列表"`，图标 `aria-hidden`）后立即 `disabled` + `aria-busy="true"` + 图标 `animate-spin`，持续 **≥400ms** 或至 `scheduled` / `history` 双请求均完成；完成后两列表当前页数据与 total 更新；可选顶部 fixed Message 浮层 `会议列表已刷新`（2.5–3s 自动消失、≤4s、不撑开页面零抖动）；防重复点击、竞态安全；失败保留原数据并 Message 提示可重试 | 点击后 20ms 采样到按钮 `disabled`/旋转/`aria-busy` 忙碌总时长 ≥250ms 或出现含「刷新」的 fixed 短文案浮层；同时请求 `GET /api/v1/meetings/scheduled` 与 `/history` 各 ≥1 次；页面出现服务端新增会议（两端列表拉新）；布局无跳动（TC-MT-006） |
+| 03 板 · 多人会议室（未改动，复核说明） | 主持人静音 / 其他参会者发言转写 | 主持人静音后其他人发言语音转写失效、无文字输出（主要后端全房间采集/转写链路 + 前端显示条件缺陷） | 设计复核：`03` 板静音态仅置灰本地麦克风图标，无「转写已停止 / 无字幕」误导文案，无需改板；契约要求转写保持全房间采集，主持人本地静音不得停止后端转写或隐藏其他参会者字幕/纪要文字流 | 主持人静音、其他参会者发言时后端转写持续输出、前端字幕与纪要文字流持续增长；无「已停止/无字幕」提示（TC-MI-015） |
+
+### 精确文案、属性与尺寸速查
+
+- 页脚左组：可见文本 `字幕开` / `字幕关`；标签节点 `[data-minutes-transcription-label]` = `字幕`，状态节点 `[data-minutes-transcription-status]` = `开` / `关`；Switch `[data-minutes-transcription-toggle]`（`role="switch"` 或 checkbox，`aria-checked`，可访问名 `字幕开关`）；标签与状态同色同字重同字号、水平间隙 ≤2px、无空格。
+- 页脚右组：可见文本 `会中总结停止`（运行）/ `会中总结启动`（停止）；标签 `[data-minutes-summary-label]` = `会中总结`，状态 `[data-minutes-summary-status]` = `停止` / `启动`；按钮 `button[data-minutes-summary-toggle]` 纯图标无文字，`aria-label` = `停止会中总结` / `启动会中总结`。
+- 吸顶卡片：根 `[data-minutes-document-card]`；标题「会议纪要」；折叠按钮 `button[aria-expanded]`（默认 `true`）；下载按钮 `[data-minutes-document-download]`，`aria-label` 与 Tooltip 精确 `下载会议纪要`；正文 `[data-minutes-document-content]`。尺寸：宽 360px、默认展开高 160px（上限 ≤200px）、折叠高 48px（≤56px）、标题行 48px、正文内滚区 112px；`position: sticky; top: 12px`；层级高于转写流、不覆盖标题栏/页脚。
+- 卡片标题与导出：总结卡标题 `小结`（`小结 · 10:05` / `小结 · 10:10`）；下载 Markdown 包含 `# 会议纪要` 与 `## 小结 (...)`；正文真实 Markdown 渲染（无字面 `**`）。
+- 历史卡片：`[data-history-minutes-download]`（或 `aria-label="下载会议纪要"`），显示条件 `has_minutes === true && (is_owner || isAdmin)`；顺序：状态 →（`has_recording && is_owner`）下载会议录像 →（条件）下载会议纪要 → 查看会议纪要；Tooltip/aria-label 精确 `下载会议录像` / `下载会议纪要` / `查看会议纪要`；下载 `.md` 含 `# 会议纪要`、真实转写与 `## 小结 (...)`。
+- 后台加载态：5 个列表页均适用；`aria-busy="true"` + 保留列表 + 局部半透明遮罩（spinner + `加载中…`）或稳定骨架；卡片高度变化 ≤24px、筛选栏 top 变动 ≤2px、`scrollY` 稳定；分页栏预留高度。
+- 首页刷新：按钮 `aria-label`/`title` = `刷新会议列表`，点击后 `disabled` + `aria-busy="true"` + 图标 `animate-spin` 持续 ≥400ms 或至双请求完成；可选 fixed Message 文案 `会议列表已刷新`，2.5–3s 自动消失（≤4s）。
+
+### 状态表（页脚与吸顶卡片）
+
+| 当前状态 | 触发动作 | UI 即时变化 | 后台异步目标（有房间级权限且可用） |
+|---|---|---|---|
+| 面板打开（转写与总结运行中） | 点工具栏「会议纪要」 | 开启面板；吸顶卡片默认展开 160px；页脚 `字幕开`（Switch on）+ `会中总结停止` + 停止方块 | 开启转写与周期总结（若未开启）；吸顶卡片正文持续更新 |
+| 字幕开 | 点字幕 Switch → 关 | 文案变 `字幕关`（Switch off）；面板不关；本机实时字幕、字幕历史按钮与 `.speechService` 隐藏；纪要文字流与吸顶卡片继续增长 | **不变**（`transcription_enabled=true`、`summarization_enabled=true`） |
+| 字幕关 | 点字幕 Switch → 开 | 文案变 `字幕开`（Switch on）；本机字幕与历史入口恢复 | **不变** |
+| 会中总结运行中 | 点停止方块 | 文案变 `会中总结启动` + 播放三角；面板不关、转写继续 | 仅停止会中总结（`summarization_enabled=false`） |
+| 会中总结已停止 | 点播放三角 | 文案变 `会中总结停止` + 停止方块；面板不关、转写继续 | 仅启动会中总结（`summarization_enabled=true`） |
+| 吸顶卡片展开（默认） | 点折叠按钮 | `aria-expanded=false`；正文隐藏、仅保留 48px 标题行；再次点击恢复 true 与 160px 展开态 | 无 |
+| 吸顶卡片展开/折叠 | 点标题行下载按钮 | 触发下载完整 `.md`（含 `# 会议纪要`、全部转写与 `## 小结 (...)`） | 无 |
+| 面板打开 | 再点工具栏或点关闭 X | 立即关闭、取消选中态 | 停止转写与会中总结，保留本场文字、小结与持久化纪要 |
+
+### 明确不在本次改动范围内
+
+- 不改产品业务实现代码（由 frontend-bot item 67 / backend-bot item 66 实现）与 `docs/test/**`（由 test-bot 维护）；不改 `03` 多人会议室画板（问题 3 复核无需改板）与 `01`–`22` 其余基线画板（含 `12` 后台会议历史表基线）；不改后台详情/百炼配置、聊天、参会者、投票等侧栏。
+- 不改 MinutesDetailDialog 既有整体布局与「关闭」按钮、仅补充有纪要时的下载入口/说明；不改既有会后批量纪要生成接口与消息结构；不改移动端信息架构（沿用 `UI-20261225-04`）；不改会议预定/历史自动结束业务规则（沿用 `UI-20261225-04`）。
+- 不改导出 `.md` 除小结小标题 `## 小结` 外的既有结构与文件名策略；不新增字幕人工编辑/纠错入口；不改变实时字幕已有样式、历史弹层内部滚动逻辑与关闭按钮行为。
+- 本轮 `UI-20261226-02` 的吸底跟随（40px）、总结卡标题行锚定向上收缩、转写文本中文无空格保留句末标点与说话人前缀、字幕历史打开时实时字幕底部原位等规则继续有效，不在本次回退或变更。
 
 ---
 
