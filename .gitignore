@@ -16,3 +16,4 @@ tools/e2e/node_modules/
 *.png
 /upstream/plugnmeet-client/dist.backup-20261221-170805
 /artifacts
+/docs/test/reports
