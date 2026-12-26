@@ -38,8 +38,8 @@ export default function MeetingNotesSettings({
   const [switching, setSwitching] = useState(false);
   const switchingRef = useRef(false);
   // 每个字段把「立即保存当前草稿」注册进来，切换方案前统一 flush，避免丢失未保存输入。
-  const flushRegistry = useRef<Record<string, () => Promise<void>>>({});
-  const registerFlush = useCallback((id: string, flush: () => Promise<void>) => {
+  const flushRegistry = useRef<Record<string, () => Promise<boolean>>>({});
+  const registerFlush = useCallback((id: string, flush: () => Promise<boolean>) => {
     flushRegistry.current[id] = flush;
   }, []);
 
@@ -50,8 +50,13 @@ export default function MeetingNotesSettings({
     setSwitchError('');
     try {
       // 先顺序 flush 所有字段草稿到原方案，再保存切换；writeQueue 保证先后顺序。
+      // 任一字段草稿保存失败则中止切换，停留原方案（不发送 provider 请求）。
       for (const flush of Object.values(flushRegistry.current)) {
-        await flush();
+        const ok = await flush();
+        if (!ok) {
+          setSwitchError('存在未保存成功的字段，已中止切换，请先修正该字段后重试。');
+          return;
+        }
       }
       await save({ provider: target });
     } catch (cause) {

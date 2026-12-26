@@ -46,7 +46,7 @@ interface SettingsFieldProps {
   /** Debounce delay for auto-save, in milliseconds. */
   autoSaveDelay?: number;
   /** Register an imperative flush so a parent can persist a pending draft (e.g. before switching plans). */
-  registerFlush?: (id: string, flush: () => Promise<void>) => void;
+  registerFlush?: (id: string, flush: () => Promise<boolean>) => void;
 }
 
 export function SettingsField({
@@ -75,17 +75,18 @@ export function SettingsField({
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (): Promise<boolean> => {
     if (timerRef.current !== undefined) clearTimeout(timerRef.current);
     timerRef.current = undefined;
     const { draft: current, value: currentValue, error: currentError } = latest.current;
-    if (current === null) return;
-    if (secret ? !current : current === currentValue && !currentError) return;
+    if (current === null) return true;
+    if (secret ? !current : current === currentValue && !currentError) return true;
     const submitted = current;
     setError('');
     try {
       await saveRef.current(submitted);
       setDraft((previous) => (previous === submitted ? null : previous));
+      return true;
     } catch (cause) {
       setError(
         settingsError(
@@ -93,6 +94,7 @@ export function SettingsField({
           secret ? '保存失败，请重新输入后重试。' : '保存失败，请修改字段后重试。',
         ),
       );
+      return false;
     }
   }, [secret]);
 
@@ -108,7 +110,7 @@ export function SettingsField({
   useEffect(() => {
     if (!registerFlush) return;
     registerFlush(id, flush);
-    return () => registerFlush(id, () => Promise.resolve());
+    return () => registerFlush(id, () => Promise.resolve(true));
   }, [registerFlush, id, flush]);
 
   useEffect(

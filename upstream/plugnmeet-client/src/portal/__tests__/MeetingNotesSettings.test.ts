@@ -182,4 +182,34 @@ describe('MeetingNotesSettings plan switching', () => {
     );
     expect(status).toBeTruthy();
   });
+
+  it('aborts the switch (no provider request) when a pending draft fails to flush', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn(async (patch: NotesPatch): Promise<void> => {
+      if ('configProvider' in patch) throw new Error('invalid config');
+    });
+    renderNotes(makeNotes(), save);
+
+    const workspace = container.querySelector<HTMLInputElement>('#bailian-workspaceId')!;
+    act(() => setInputValue(workspace, 'bad-value'));
+
+    await act(async () => {
+      buttonByLabel('会管服务').click();
+    });
+
+    // Only the field flush was attempted; the provider switch was never sent.
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0]).toEqual({
+      configProvider: 'bailian',
+      config: { workspaceId: 'bad-value' },
+    });
+    // Draft retained and the field reports the failure.
+    expect(workspace.value).toBe('bad-value');
+    expect(workspace.getAttribute('aria-invalid')).toBe('true');
+    // A switch-level abort message is surfaced.
+    const status = Array.from(container.querySelectorAll<HTMLElement>('[role="alert"]')).find(
+      (el) => (el.textContent || '').includes('中止切换'),
+    );
+    expect(status).toBeTruthy();
+  });
 });
