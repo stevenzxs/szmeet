@@ -13,6 +13,7 @@ import WebcamIcon from './icons/webcam';
 import MicrophoneIcon from './icons/microphone';
 import ScreenshareIcon from './icons/screenshare';
 import MenusIcon from './icons/menus';
+import MenusModals from './modals/menusModals';
 import WhiteboardIcon from './icons/whiteboard';
 import EndMeetingButton from './icons/endMeeting';
 import PollsIcon from './icons/polls';
@@ -245,6 +246,7 @@ const Footer = () => {
           <MenusIcon isAdmin={isAdmin} />
         </div>
       </div>
+      <MenusModals />
     </footer>
   );
 };
