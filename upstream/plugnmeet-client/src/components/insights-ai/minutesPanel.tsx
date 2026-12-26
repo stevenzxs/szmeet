@@ -1,11 +1,17 @@
 import React, { useLayoutEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChevronDown, Download, PlayerPlay, PlayerStop, X } from '@ricons/tabler';
 
 import { useAppDispatch, useAppSelector } from '../../store';
 import { closeActiveSidePanel } from '../../store/slices/bottomIconsActivitySlice';
-import { toggleMinutesCard } from '../../store/slices/minutesPanelSlice';
+import {
+  formatTranscriptSpeakerPrefix,
+  formatTranscriptText,
+  toggleMinutesCard,
+} from '../../store/slices/minutesPanelSlice';
 import { Button } from '../ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
+import { MarkdownContent } from './ai-text-chat/markdownContent';
 
 interface MinutesPanelProps {
   open: boolean;
@@ -22,8 +28,10 @@ const formatTime = (time: string) =>
   });
 
 const MinutesPanel = ({ open, blocked, canControl, onToggleSummary }: MinutesPanelProps) => {
+  const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const { items, actual, optimistic, error } = useAppSelector((state) => state.minutesPanel);
+  const summaryCardTitle = t('productRoom.minutes.summaryCardTitle', '会中总结');
   const contentRef = useRef<HTMLDivElement>(null);
   const summaryRunning = (optimistic ?? actual).summarization_enabled;
   const summaryLabel = summaryRunning ? '停止会中总结' : '启动会中总结';
@@ -38,8 +46,8 @@ const MinutesPanel = ({ open, blocked, canControl, onToggleSummary }: MinutesPan
   const download = () => {
     const lines = items.map((item) =>
       item.kind === 'transcript'
-        ? item.completedText + item.partialText
-        : `## 阶段总结 (${formatTime(item.start_time)}–${formatTime(item.end_time)})\n\n${item.text}`,
+        ? formatTranscriptText(item)
+        : `## ${summaryCardTitle} (${formatTime(item.start_time)}–${formatTime(item.end_time)})\n\n${item.text}`,
     );
     const blob = new Blob([['# 会议纪要', ...lines].join('\n\n')], {
       type: 'text/markdown;charset=utf-8',
@@ -114,9 +122,11 @@ const MinutesPanel = ({ open, blocked, canControl, onToggleSummary }: MinutesPan
                     data-minutes-transcript="true"
                     className="text-sm leading-7 break-words"
                   >
+                    {formatTranscriptSpeakerPrefix(item.speaker, item.speakerId)}
                     {item.completedText}
                     {item.partialText && (
                       <span className="text-suite-muted dark:text-suite-muted-dark">
+                        {item.completedText ? ' ' : ''}
                         {item.partialText}
                       </span>
                     )}
@@ -133,7 +143,7 @@ const MinutesPanel = ({ open, blocked, canControl, onToggleSummary }: MinutesPan
                       className="h-auto w-full justify-between px-3 py-2.5 text-start"
                       onClick={() => dispatch(toggleMinutesCard(item.id))}
                     >
-                      <span className="font-semibold">阶段总结</span>
+                      <span className="font-semibold">{summaryCardTitle}</span>
                       <ChevronDown
                         width={15}
                         height={15}
@@ -148,9 +158,7 @@ const MinutesPanel = ({ open, blocked, canControl, onToggleSummary }: MinutesPan
                           {'–'}
                           <time dateTime={item.end_time}>{formatTime(item.end_time)}</time>
                         </div>
-                        <p className="text-sm leading-6 break-words whitespace-pre-wrap">
-                          {item.text}
-                        </p>
+                        <MarkdownContent text={item.text} className="text-sm leading-6" />
                       </div>
                     )}
                   </section>
