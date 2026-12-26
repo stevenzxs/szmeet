@@ -91,6 +91,10 @@ test:
       enabled: false
       description: "首页固定侧栏/10条阈值分页与后端分页/超时自动结束/历史录制下载与纪要图标按钮/后台各页分页查询（用户反馈自动收录；由 test bot 通过 docs/test/verify-portal-pagination-recording.mjs 执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
+    mi:
+      enabled: false
+      description: "会议纪要右侧框三段精简/语音转写文字流格式与吸底/周期总结可折叠卡片/页脚总结启停/工具栏即启停与频繁点击异步一致（用户反馈自动收录；由 test bot 通过 docs/test/verify-meeting-minutes-panel.mjs 执行，纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
 
 notification:
   enabled: false

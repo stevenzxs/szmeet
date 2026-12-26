@@ -582,7 +582,7 @@
 - 输出包含: "[PASS] TC-RTT-002"
 - `configure` 返回 200 成功；点击启用后 25 秒内用户持续说话时，页面实时字幕 `.sub-title` 可见且文本非空（若仅拉起 agent 而未启动个人会话导致无字幕，本用例判失败并输出 `userSession` 调用次数、`userStatus.isActive` 与弹层 DOM 诊断）
 
-**状态**: ✅ 通过（2026-12-24 最终回归实测）
+**状态**: ✅ 通过（2026-12-24 最终回归实测）（注：2026-12-26 MI 精简需求注记——主人明确要求删除纪要面板「实时转写中/转写未开启」徽标，原面板徽标文案断言已同步改为校验转写运行组件 `.speechService` 挂载/卸载与字幕状态）（2026-12-26 复核：MI 精简后重跑全绿，面板徽标断言已按 MI 新需求改为校验转写运行组件挂载/卸载）
 
 ---
 
@@ -666,7 +666,7 @@
 - 输出包含: "[PASS] TC-RTT-006"
 - `end` 返回 HTTP 200 且 `status=true`；纪要面板恢复「转写未开启」、字幕组件卸载；测试房间 `endRoom` 成功清理
 
-**状态**: ✅ 通过（2026-12-24 最终回归实测）
+**状态**: ✅ 通过（2026-12-24 最终回归实测）（注：2026-12-26 MI 精简需求注记——主人明确要求删除纪要面板「实时转写中/转写未开启」徽标，原面板徽标文案断言已同步改为校验转写运行组件 `.speechService` 挂载/卸载与字幕状态）（2026-12-26 复核：MI 精简后重跑全绿，面板徽标断言已按 MI 新需求改为校验转写运行组件挂载/卸载）
 
 ---
 
@@ -1649,5 +1649,179 @@
 - 所有测试预定/历史行与测试管理员精确清理为 0
 
 **状态**: ✅ 通过（2026-12-25 三方 PR #39/#40/#41 合入并完成本地 deploy/dev 部署后实测通过：后台预定/历史/权限/菜单全部按页切片 ≤10 行、页码窗口可翻至第 6 页且 aria-current=6、搜索重置与 ≤10 收起分页全部正常；修复前 8/8 红色复现证据见 pm-evidence-red/pm-results.json，绿色证据见 pm-evidence-green/）
+
+---
+
+## 十五、会议纪要右侧面板精简与异步启停黑盒验收模块 (MI，用户明确反馈问题自动收录)
+> **职责与来源说明**：
+> - 本模块（`TC-MI-*`）由 2026-12-25/26 用户明确报告的会议纪要右侧框问题自动收录（主人同时指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」）：
+>   - 右侧框太复杂需精简：顶部标题栏（会议纪要、图标下载不要文字、关闭图标），内容区（出语音转写文字：转写文字不换行、句内不用标点符号、只有一句话说完才使用标点符号；滚动条跟随文字滚动、文字始终可见；会中总结以可折叠卡片插入文字流中——如每 5 分钟插一张总结卡，所有卡片保留可折叠，不是后一个替换前一个），底部页脚区（启动/停止图标按钮，功能为启动/停止会中总结）。
+>   - 底部工具栏会议纪要图标：点击弹出右侧会议纪要并即启动语言转译（语音转写）、会中总结、会议纪要；再点关闭会议纪要并停止语音转写与会中总结；频繁点击时面板弹出与实际功能启停异步（后台启停不能让页面卡顿）。
+> - 已查实的现状根因（代码级）：① 当前 `minutesPanel.tsx` 写死渲染假数据卡片（`00:00 项目拆分`、`08:20 VIP 权限与遗漏`、`24:10 行动项确认`、固定 2 项待办等），内嵌 `MeetingSummarization` 开关表单与设置齿轮/导出文字按钮/底部假输入框；② 底部 `meetingMinutes.tsx` 点击只 `setActiveSidePanel('MINUTES')` 开关面板，完全不启动/停止转写与总结；③ 后端会中总结 `MeetingSummarizingTask` 只录一整段 WAV 到关闭才提交一次 job，且 `providers/bailian/summarize.go` 用 `os.ReadFile` 把 **WAV 二进制音频文件直接当字符串读出来**拼进文本 prompt 发给百炼文本 LLM（实测百炼报 `Range of input length should be [1, 983616]` 输入为 0，重试 3 次全失败），根本没有每 5 分钟周期总结卡片；④ 启停接口同步 NATS request 最长等 5s，且 stop 在 agent 返回失败时提前 return err 不更新 metadata `isEnabled=false`，重复启停不幂等易卡死状态。
+> - 执行方式（仓库根目录）：全量 `node docs/test/verify-meeting-minutes-panel.mjs`；单条 `--case TC-MI-00X`；`--out-dir` 指定目录（默认 gitignored `artifacts/test-reports/mi-latest`）。纯 REST 执行器跳过（`config.yaml` 中 `mi.enabled: false`）。
+> - 安全与清理：仅用临时测试账号（`miu_*`）与自建测试房验收（绝不使用聊天中用户粘贴的 token）；测试房结束后清理临时账号、测试房间/预定行与残留 agent 任务；不输出 token/密码/密钥；语音样本复用本地 `artifacts/test-reports/synthetic-chinese.wav`（缺失时脚本内用真实 TTS/合成生成并缓存，不修改产品代码）。
+
+---
+
+### TC-MI-001: 会议纪要右侧面板三段式精简布局：去除假数据/冗余表单与徽标，顶部标题+下载图标+关闭图标
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 deploy/dev（含百炼配置）健康运行；临时房主账号建快速会议进房 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-001
+- 操作步骤: 点击底部工具栏 #main-footer [data-toolbar-key="minutes"] 打开右侧会议纪要面板，检查面板三段结构、可见文本白名单外剔除项、标题栏下载/关闭图标按钮与 tooltip、底部页脚按钮
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-001"
+- 面板根节点 [data-minutes-panel="true"]（兼容保留 .minutes-panel）可见，内含顶部标题栏、滚动内容区 [data-minutes-content="true"] 与底部页脚三段
+- 面板内不再出现以下旧内容：「会议概览」「转写未开启」「AI 纪要已开启」「启用会议摘要」「停止服务」「章节」「项目拆分」「VIP 权限与遗漏」「AI 纪要时间线」「AI 会议助手 · 刚刚」「行动项」「确认项目拆分与负责人」「排查网络与遗漏项并跟进」「AI 洞察观点」
+- 顶部标题栏含「会议纪要」标题；只有「下载」与「关闭」两个图标按钮：button[aria-label="下载会议纪要"] 无可见文字且含 svg 图标（hover tooltip 精确为「下载会议纪要」）、button[aria-label="关闭会议纪要"] 为纯图标关闭按钮；不再有设置齿轮按钮和「导出」文字按钮
+- 底部页脚存在启动/停止会中总结图标按钮 button[data-minutes-summary-toggle]（纯图标无可见文字），不再有 AI 助手文字输入提示或发送按钮
+
+**状态**: ✅ 通过（2026-12-26 三方 PR #43/#44/#45 + 通知避让 #46 + 双弹窗去重 #47 合入并完成本地 deploy/dev 部署后实测通过：三段式精简布局、假数据与冗余表单全清、顶部/底部纯图标按钮与精确 tooltip 全部符合规格；修复前 7/7 红色复现证据见 mi-evidence-red/mi-results.json，绿色证据见 mi-evidence-green/）
+
+---
+
+### TC-MI-002: 点工具栏会议纪要图标开面板即启动语音转写与会中总结，真实语音转写文字无换行无句中标点且自动吸底
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 测试浏览器通过 getUserMedia 注入循环合成中文语音流（真实采集 RTP 音频），房主身份进房 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-002
+- 操作步骤: 点击底部工具栏会议纪要图标打开面板，轮询检查服务端转写/总结状态接口，并持续播放语音让转写文字超过一屏高度
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-002"
+- 打开面板后服务端真实进入运行状态：GET /api/insights/minutes/status 返回 transcription_enabled=true 且 summarization_enabled=true
+- 内容区 [data-minutes-transcript] 真实出现由百炼 ASR 识别合成中文语音得到的非空中文文字（中文字符数 ≥4，不是硬编码静态文案）
+- 转写文字格式：各转写文本段内没有 <br> 换行标签、不含换行符 \n，且句中不含逗号/顿号/分号等内部标点（只允许句末标点 。！？.!?），一句话说完才出现句末标点
+- 滚动条跟随文字自动吸底：当内容超过容器高度后，滚动容器 scrollHeight - (scrollTop + clientHeight) ≤ 40px，最新文字始终在可视区域内
+
+**状态**: ✅ 通过（2026-12-26 三方 PR #43/#44/#45 + 通知避让 #46 + 双弹窗去重 #47 合入并完成本地 deploy/dev 部署后实测通过：开面板即启动语音转写+会中总结（真实百炼 ASR 出中文文字），转写文字无换行无句中标点、自动吸底；修复前 7/7 红色复现证据见 mi-evidence-red/mi-results.json，绿色证据见 mi-evidence-green/）
+
+---
+
+### TC-MI-003: 关闭会议纪要（再点工具栏图标或点右上角关闭图标）即停止语音转写与会中总结
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 房主已打开会议纪要面板且语音转写、会中总结均已启动 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-003
+- 操作步骤: 路径 A：再点底部工具栏会议纪要图标关面板；路径 B：重新打开面板后点顶部关闭图标关面板
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-003"
+- 路径 A 再点工具栏图标后右侧纪要面板立即关闭（1s 内不可见），随后 30s 内服务端 GET /api/insights/minutes/status 显示 transcription_enabled=false 且 summarization_enabled=false
+- 重新点工具栏图标能再次打开面板并恢复 transcription_enabled=true、summarization_enabled=true
+- 路径 B 点右上角关闭图标后纪要面板立即关闭，30s 内 transcription_enabled=false 且 summarization_enabled=false
+
+**状态**: ✅ 通过（2026-12-26 三方 PR #43/#44/#45 + 通知避让 #46 + 双弹窗去重 #47 合入并完成本地 deploy/dev 部署后实测通过：工具栏再点与右上角关闭图标两条路径均立即关闭面板并在后台停止语音转写与会中总结；修复前 7/7 红色复现证据见 mi-evidence-red/mi-results.json，绿色证据见 mi-evidence-green/）
+
+---
+
+### TC-MI-004: 会中周期总结生成真实可折叠卡片：按时间插入文字流、多张保留不替换、独立折叠展开
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 房主开面板启动转写与会中总结，持续注入循环中文语音，并通过正式 session 接口设置 15 秒短周期加速验收（生产默认仍为 300 秒/5 分钟） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-004
+- 操作步骤: 调用 POST /api/insights/minutes/session {action:"start_summary", interval_seconds:15}，等待并读取 GET /api/insights/minutes/summary-cards 与页面卡片 DOM
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-004"
+- 后端每周期基于真实转写文字调用 LLM 文本总结生成非空总结卡片（GET summary-cards 返回至少 2 张卡片，每张 text 非空且为真实中文总结内容，不是假数据/报错）
+- 面板内容区出现 ≥2 张 [data-minutes-summary-card] 卡片，卡片与转写文字流同处一个内容流中按时间顺序插入（第 1 张在 DOM 顺序上早于第 2 张）
+- 第 2 张新卡片到达时第 1 张卡片仍在 DOM 中且文本内容完全不变（不是新卡片替换旧卡片），所有卡片持续保留
+- 每张卡片可独立折叠/展开：点击第 1 张卡片折叠按钮后其正文收起（aria-expanded=false）而第 2 张不受影响，再次点击可展开恢复
+
+**状态**: ✅ 通过（2026-12-26 三方 PR #43/#44/#45 + 通知避让 #46 + 双弹窗去重 #47 合入并完成本地 deploy/dev 部署后实测通过：15 秒短周期真实生成 ≥2 张百炼文本 LLM 总结卡（UI 2 张保留不替换、按序插入、独立折叠展开）；修复前 7/7 红色复现证据见 mi-evidence-red/mi-results.json，绿色证据见 mi-evidence-green/）
+
+---
+
+### TC-MI-005: 底部页脚启动/停止会中总结图标按钮只控制会中总结，不关面板也不停语音转写
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 房主已打开会议纪要面板且语音转写与会中总结都在运行中 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-005
+- 操作步骤: 点击底部页脚 button[data-minutes-summary-toggle] 停止会中总结，再点击一次重新启动会中总结
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-005"
+- 初始页脚按钮为运行态 aria-label="停止会中总结"（纯图标含 tooltip 对应文案）
+- 点击停止后：右侧面板保持打开不关闭，按钮迅速变为 aria-label="启动会中总结"，后端收敛后 GET /api/insights/minutes/status 返回 summarization_enabled=false 但 transcription_enabled=true（语音转写未被停止）
+- 再次点击后：按钮变回 aria-label="停止会中总结"，后端 summarization_enabled=true 且 transcription_enabled=true
+
+**状态**: ✅ 通过（2026-12-26 三方 PR #43/#44/#45 + 通知避让 #46 + 双弹窗去重 #47 合入并完成本地 deploy/dev 部署后实测通过：页脚图标只启停会中总结（停总结时面板仍开、语音转写继续，再点恢复）；修复前 7/7 红色复现证据见 mi-evidence-red/mi-results.json，绿色证据见 mi-evidence-green/）
+
+---
+
+### TC-MI-006: 顶部下载图标按钮下载当前面板真实转写与总结内容（非假数据）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P1 |
+| 前置条件 | 会议纪要面板中已有真实语音转写文字（或已生成的总结卡片） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-006
+- 操作步骤: 点击顶部 button[aria-label="下载会议纪要"] 纯图标按钮，捕获浏览器下载文件并读取文本内容
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-006"
+- 点击纯图标下载按钮成功触发文件下载（事件捕获到 download 且文件非空，不弹系统对话框阻塞）
+- 下载文件文本包含当前面板中实际出现的转写文字片段（与面板可见转写文字吻合），且不包含「项目拆分」「VIP 权限与遗漏」等旧硬编码假数据
+
+**状态**: ✅ 通过（2026-12-26 三方 PR #43/#44/#45 + 通知避让 #46 + 双弹窗去重 #47 合入并完成本地 deploy/dev 部署后实测通过：顶部下载图标真实导出当前转写与总结 Markdown 内容（无假数据）；修复前 7/7 红色复现证据见 mi-evidence-red/mi-results.json，绿色证据见 mi-evidence-green/）
+
+---
+
+### TC-MI-007: 频繁快速点击工具栏会议纪要图标：面板即时开关不卡顿，异步收敛后后台启停状态与最后点击严格一致
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 房主已在会议室内（管理员权限） |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-007
+- 操作步骤: 分别以 120ms 间隔连续点击底部工具栏会议纪要按钮 7 次（最终停在开）和 9 次（从开启态起奇数次，最终停在关），记录每次点击响应耗时，然后等待异步启停收敛并读取状态接口
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-007"
+- UI 开关不被后台启停请求阻塞：连点过程中每次点击后 aria-pressed/面板可见性即按点击严格交替翻转、无漏点（点击主线程无 5s 级 await 卡顿），整轮连点耗时无异常拉长
+- 连点 7 次停在「开」后，异步收敛（≤30s）且状态稳定，后端 transcription_enabled=true 且 summarization_enabled=true
+- 从开启态再连点 9 次停在「关」后，面板立即关闭，异步收敛（≤30s）且状态稳定，后端 transcription_enabled=false 且 summarization_enabled=false（不会因工作线程乱序回跳到开）
+
+**状态**: ✅ 通过（2026-12-26 三方 PR #43/#44/#45 + 通知避让 #46 + 双弹窗去重 #47 合入并完成本地 deploy/dev 部署后实测通过：连点 7/9 次 UI 均即时响应无阻塞，异步收敛后状态与最后点击完全一致；修复前 7/7 红色复现证据见 mi-evidence-red/mi-results.json，绿色证据见 mi-evidence-green/）
 
 ---

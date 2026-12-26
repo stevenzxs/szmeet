@@ -1,0 +1,106 @@
+{
+  "generatedAt": "2026-12-26T01:52:48.523Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 7,
+  "passed": 0,
+  "failed": 7,
+  "results": [
+    {
+      "id": "TC-MI-001",
+      "name": "面板三段式精简布局，去除假数据/冗余表单徽标，顶部标题+下载图标+关闭图标",
+      "pass": false,
+      "detail": "面板根节点缺少 data-minutes-panel=\"true\" 标记；内容区缺少 data-minutes-content=\"true\" 滚动容器标记；面板仍残留应精简掉的文案/假数据：[\"会议概览\",\"转写未开启\",\"启用会议摘要\",\"AI 洞察观点\"]；顶部缺少 aria-label=\"下载会议纪要\" 的下载按钮；顶部仍保留 AI/设置齿轮按钮；顶部仍保留「导出」文字按钮；底部页脚缺少 button[data-minutes-summary-toggle] 会中总结启动/停止图标按钮",
+      "evidence": {
+        "presentForbidden": [
+          "会议概览",
+          "转写未开启",
+          "启用会议摘要",
+          "AI 洞察观点"
+        ],
+        "markedCount": 0,
+        "contentCount": 0
+      }
+    },
+    {
+      "id": "TC-MI-002",
+      "name": "开面板即启语音转写与会中总结，转写文字无换行无句中标点且自动吸底",
+      "pass": false,
+      "detail": "会议纪要状态接口 GET /api/insights/minutes/status 不可用（HTTP 404），开面板未具备后端启停契约；当前页面未出现语音转写文字流（转写文本段数=0，面板文本片段=\"会议纪要\\n导出\\n会议概览\\n\\n开启实时转写与 AI 纪要后，这里将展示会议概览、关键决策与待办事项。\\n\\n转写未开启\\nAI 纪要未开启\\n启用会议摘要\\n启动服务\\nAI 洞察观点、总结纪要及待办\"）",
+      "evidence": {
+        "statusApiHttp": 404
+      }
+    },
+    {
+      "id": "TC-MI-003",
+      "name": "关面板（工具栏再点或右上角关闭图标）即停止语音转写与会中总结",
+      "pass": false,
+      "detail": "状态接口 GET /api/insights/minutes/status 不存在（HTTP 404），工具栏开面板未同步启动后端转写/总结，无法停止",
+      "evidence": {
+        "statusHttp": 404
+      }
+    },
+    {
+      "id": "TC-MI-004",
+      "name": "周期总结生成真实可折叠卡片：插入文字流、多张保留不替换、独立折叠展开",
+      "pass": false,
+      "detail": "周期总结会话接口 POST /api/insights/minutes/session (start_summary, interval_seconds=15) 未实现或失败（HTTP 404，resp={\"_raw\":\"not found\"}）；面板内可折叠总结卡片数为 0（应有真实周期总结卡片）",
+      "evidence": {
+        "startStatus": 404,
+        "domCards": 0
+      }
+    },
+    {
+      "id": "TC-MI-005",
+      "name": "页脚启动/停止会中总结图标只控制总结，不关面板也不停语音转写",
+      "pass": false,
+      "detail": "状态接口不存在（HTTP 404），开面板未启动总结/转写；底部页脚缺少 button[data-minutes-summary-toggle] 启动/停止会中总结图标按钮",
+      "evidence": {
+        "statusHttp": 404,
+        "footBtnCount": 0
+      }
+    },
+    {
+      "id": "TC-MI-006",
+      "name": "顶部下载图标按钮导出当前真实转写与总结内容（非假数据）",
+      "pass": false,
+      "detail": "找不到 aria-label=\"下载会议纪要\" 的顶部图标下载按钮",
+      "evidence": {}
+    },
+    {
+      "id": "TC-MI-007",
+      "name": "频繁快速点击工具栏图标：UI 秒开秒关不卡，异步收敛与最后点击严格一致",
+      "pass": false,
+      "detail": "连点 7 次停在「开」后异步收敛失败（status={\"_raw\":\"not found\"}，稳定复查={\"_raw\":\"not found\"}）；再连点 9 次停在「关」后异步收敛失败（status={\"_raw\":\"not found\"}，稳定复查={\"_raw\":\"not found\"}）",
+      "evidence": {
+        "r1TotalMs": 855,
+        "r1MaxClickMs": 0.7999999998137355,
+        "r1States": [
+          "true",
+          "false",
+          "true",
+          "false",
+          "true",
+          "false",
+          "true"
+        ],
+        "r2TotalMs": 1094,
+        "r2MaxClickMs": 0.7000000001862645,
+        "r2States": [
+          "false",
+          "true",
+          "false",
+          "true",
+          "false",
+          "true",
+          "false",
+          "true",
+          "false"
+        ]
+      }
+    }
+  ],
+  "cleanup": {
+    "leftoverTestUsers": 0,
+    "leftoverRunningTestRooms": 0
+  }
+}

@@ -651,7 +651,8 @@ async function main() {
     if (!(await page.locator('.minutes-panel').first().isVisible().catch(() => false))) {
       await clickFirstVisible(page, '#main-footer [data-toolbar-key="minutes"]');
     }
-    await page.locator('.minutes-panel').getByText(/转写未开启|实时转写中/, { exact: false }).first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+    // MI 新需求已移除面板状态徽标，初始等待改为基于真实运行组件信号（软等待不阻塞）
+    await page.locator('.speechService').first().waitFor({ state: 'attached', timeout: 1500 }).catch(() => {});
 
     // =====================================================================
     // TC-RTT-001: 接口鉴权保护 + supportedLangs 契约
@@ -736,7 +737,8 @@ async function main() {
       await clickVisibleText(adminModal, ['启用服务', '更新'], 'button');
       const cfgResp = await cfgRespPromise;
       await page.getByText('转录服务已准备就绪。', { exact: true }).waitFor({ state: 'visible', timeout: 20000 });
-      await page.locator('.minutes-panel').getByText('实时转写中', { exact: true }).waitFor({ timeout: 20000 });
+      // MI 新需求已删除面板「实时转写中」徽标，改校验房间转写运行组件挂载
+      await page.locator('.speechService').first().waitFor({ state: 'attached', timeout: 20000 });
       await page.waitForTimeout(2000);
       await page.evaluate(() => { window.__resumeSyntheticAudio?.(); });
 
@@ -1214,7 +1216,8 @@ async function main() {
       try { endDecoded = fromBinary(proto.CommonResponseSchema, new Uint8Array(await endResp.body())); } catch {}
       const endEvent = { resBody: endDecoded ? { status: endDecoded.status, msg: endDecoded.msg } : null };
 
-      await page.locator('.minutes-panel').getByText('转写未开启', { exact: true }).waitFor({ timeout: 20000 });
+      // MI 新需求已删除面板「转写未开启」徽标，改校验房间转写运行组件卸载
+      await page.locator('.speechService').first().waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
       await page.waitForTimeout(1500);
       const snapStopped = await getSubtitleSnapshot(page);
       await page.screenshot({ path: path.join(evidenceDir, 'rtt-06-stopped.png') });
@@ -1229,11 +1232,11 @@ async function main() {
       const pass6 = endResp.status() === 200 && endDecoded?.status === true && !snapStopped.speechServiceMounted && !snapStopped.subTitleInDom && roomEnded;
       recordCase('TC-RTT-006', pass6,
         pass6
-          ? '房间转写停止成功，UI 状态复位为「转写未开启」，实时字幕组件卸载，测试房间已清理'
+          ? '房间转写停止成功，转写运行组件已卸载（原面板徽标已按 MI 新需求移除），实时字幕组件卸载，测试房间已清理'
           : `停止闭环未完全符合预期（end HTTP=${endResp.status()}, res=${JSON.stringify(endEvent?.resBody || null)}, speechServiceMounted=${snapStopped.speechServiceMounted}, roomEnded=${roomEnded}）`,
         [
           { name: '/transcription/end HTTP 200 且 protobuf status=true', pass: endResp.status() === 200 && endDecoded?.status === true, detail: `HTTP ${endResp.status()}, msg=${endEvent?.resBody?.msg || ''}` },
-          { name: '纪要面板恢复「转写未开启」且字幕覆盖层卸载', pass: !snapStopped.speechServiceMounted && !snapStopped.subTitleInDom, detail: `speechServiceMounted=${snapStopped.speechServiceMounted}, subTitleInDom=${snapStopped.subTitleInDom}` },
+          { name: '房间转写运行组件卸载且字幕覆盖层卸载（MI 已去面板徽标）', pass: !snapStopped.speechServiceMounted && !snapStopped.subTitleInDom, detail: `speechServiceMounted=${snapStopped.speechServiceMounted}, subTitleInDom=${snapStopped.subTitleInDom}` },
           { name: '测试房间 endRoom 清理成功', pass: roomEnded, detail: `roomId=${roomId}` },
         ],
         { endHttp: endResp.status(), endRes: endEvent?.resBody || null, snapshot: snapStopped, roomEnded });
