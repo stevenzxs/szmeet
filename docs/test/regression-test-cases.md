@@ -840,6 +840,7 @@
 
 > **职责与来源说明**：
 > - 本模块（`TC-AM-*`）由 2026-12-24 用户明确反馈的 4 组 `#/manager` 后台测试问题自动收录而来（用户删除/改邮箱角色、搜索重置闪烁、菜单名称数量不符与排序停用无效、外观主题与左下主题切换不同步），归 test bot 用真实浏览器在本地 `deploy/dev` 执行黑盒验收；纯 REST 自动回归器跳过本模块（`config.yaml` 中 `am.enabled: false`）。
+> - **2026-12-26 第五轮主人反馈自动收录（`TC-AM-010`）**：`#/manager` 系统管理「会议纪要服务方案」要求「修改字段后自动保存，点击方案名称切换」，且「选择会管服务后，会议纪要功能不可用」；test-bot 红色复现：① 修改字段后停留在输入框不失焦/不回车不会自动保存（0 次 PUT）；② 点击方案名称切换或仅保存字段/配置时后端把请求中省略的 `enabled` 当成 `false`，导致会议纪要总开关被关闭（`enabled=false`）；③ 选择 `management-platform` 后运行时返回 `meeting summarization credentials unavailable`/provider 未实现，会议纪要不可用。证据 `docs/test/reports/am-evidence-round5-red/`、`mi-evidence-round5-red/`。
 > - 执行方式（在仓库根目录）：全量 `node docs/test/verify-admin-management-ui.mjs`；单条 `node docs/test/verify-admin-management-ui.mjs --case TC-AM-00X`；证据默认输出到已 gitignore 的 `artifacts/test-reports/am-latest/`（截图 + `am-results.json`，日常复跑不污染 git；可用 `--out-dir` 指定目录）。
 > - 前置条件：本地 `deploy/dev` 运行健康且默认 HTTPS 域名入口 `https://lan-meet.whclaw.top` 已生效（含新构建的前端 `dist` 与已刷新 HTML 缓存的 `plugnmeet-api`）；电脑本机已配置 hosts 映射与代理绕过（`npm run dev:hosts`）。可用 `PNM_WEB_URL` 指定本地入口（仅限本地域名/localhost/私网地址，脚本拒绝生产/公网地址）。
 > - 边界与清理：原生 Chromium 不跳过 TLS 校验；通过官方 `registerViaUi` 注册临时 admin 账号并仅在本地 dev DB 提权；所有测试自建 `am*` 账号在用例结束后由全局 `finally` 按精确用户名白名单从本地 dev DB 清理（绝不触碰任何已有用户）；菜单排序/状态与主题改动均在用例 `finally` 恢复原值；不创建会议室、不调用百炼 ASR、不保存 SMTP 配置；日志/JSON 不含密码与 token。
@@ -1060,6 +1061,32 @@
 - 说明：「会议预定」「会议历史」此前加载时用单行「加载中…」替换列表导致卡片高度 744→188 / 763→279 塌缩（已红色复现）；用户/权限/菜单页需保持同样稳定
 
 **状态**: ✅ 通过（2026-12-26 第四轮前端 PR #56 合入并部署后 TC-AM-009 与 AM 9/9 全绿：5 个列表页点击搜索/重置时数据卡片高度与顶部稳定、无「加载中…」整块替换/清空行、无滚动跳动；修复前红色复现证据 `docs/test/reports/am-evidence-fourth-red/am-results.json`，绿色证据 `docs/test/reports/am-evidence-fourth-green/am-results.json`）
+
+---
+
+### TC-AM-010: 系统管理·会议纪要服务方案：修改字段自动保存、点击方案名称切换，且不误关会议纪要总开关、两方案独立保留
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 健康且 `#/manager` 系统管理页可用；临时 admin 登录；测试前读取本地 DB `pnm_system_settings.meeting_notes_config` 完整快照，`finally` 精确恢复原配置 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-admin-management-ui.mjs --case TC-AM-010
+- 操作步骤: 打开 `#/manager` → 系统管理 → 「会议纪要服务方案」卡片；在 `#management-platformUrl` 输入新值后保持焦点等待 4.5s，轮询 `GET /api/v1/admin/system-settings` 验证自动保存；随后点击「会管服务」「阿里百炼」方案名称切换；直接调用 `PUT /api/v1/admin/system-settings/meeting-notes` 分别仅传 `{provider}`、仅传 `{configProvider, config}`、显式 `{enabled:false/true}`；再修改百炼字段后直接点击方案名称，验证草稿保存、切换与 `enabled` 保持 true
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-AM-010"
+- 会议纪要服务方案卡片副说明按 UI-20261226-04 更新为「点击方案名称即时切换；修改字段停止输入后自动保存（失焦/回车立即保存），失败在字段下方提示。」；两套方案卡片初始显示「已保存」状态
+- 修改字段后无需失焦/回车/点击保存，输入停止约 1~3s 内自动触发 `PUT /meeting-notes` 并持久化到 `GET`（输入 4.5s 内值更新）；保存进行中卡片显示「保存中…」，成功后恢复「已保存」（失败时显示「保存失败 · 字段下方提示」并在字段下方红色提示、保留草稿）；保存字段后 `meetingNotes.enabled` 保持 `true`
+- 点击方案名称（「会管服务」/「阿里百炼」）即时切换 `provider` 并保存，选中卡片显示「当前方案」；切换后 `enabled` 保持 `true`；两套方案配置独立保留互不清空
+- 后端局部更新契约：`PUT /meeting-notes` 仅传 `{provider:"management-platform"}` 或仅传 `{configProvider, config}`（未传 `enabled`）时，保留原 `enabled=true`、当前 provider 与另一方案配置；仅显式传 `{enabled:false}` 才关闭、`{enabled:true}` 才开启；响应返回最新完整 `meetingNotes`
+- 修改某方案字段后立即点击另一方案名称：原方案草稿自动保存、provider 切换成功、`enabled` 保持 `true`，刷新不丢字段
+- 测试结束恢复原 `meeting_notes_config` 快照（含 provider/enabled/两方案配置）
+
+**状态**: ✅ 通过（2026-12-26 第五轮 UI 设计 PR #58 `14721eff` + 后端 PR #61 `d9c4c037` + 前端 PR #59 `62f5de6e`/#60 `a6987d76`/#62 `42e7279c` 合入并本地重建 dist（`portal.Bm4SJ36E`）+ recreate api/caddy 后通过：字段停止输入后自动保存（无需失焦/回车），卡片副说明按 UI-20261226-04 更新，两卡初始「已保存」且保存过程「保存中…」→「已保存」；点击方案名称即时切换/「当前方案」/两方案独立保留；后端局部更新（仅传 provider 或 config 省略 enabled）保持 `enabled=true`，显式 false/true 生效；AM 10/10 全绿；修复前红色证据 `docs/test/reports/am-evidence-round5-red/`，绿色证据 `docs/test/reports/am-evidence-round5-green/am-results.json`）
 
 ---
 
@@ -1713,6 +1740,7 @@
 > - **2026-12-26 第三轮部署后全量复测（MI 13/13 全绿）**：UI 设计 PR #50（merge `48518d8fa1154c5cdaeb068412759181e7bd64ee`）、后端 PR #51（merge `8b39388ec04cf0df9d40a7b3c356104ff7fd7d5e`）、前端 PR #52（merge `05354ddc957b225bffc2fcaf7c38d194be693565`）合入 main，本地重建 `dist`（`index.Cfj3ZZME.js`）并重建 `plugnmeet-api`/`caddy` 后实测通过；绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`，报告 `docs/test/reports/test-report-20261226-1615.md`（本地，`/docs/test/reports` 已 .gitignore）。
 >   - **2026-12-26 第四轮主人反馈自动收录（`TC-MI-014`~`TC-MI-016` + 修订 `TC-MI-001/005/006/009`，同轮再次指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」）**：① 页脚「字幕开/关」Switch 只控制本机字幕与字幕历史的显示/隐藏，不控制后台转写/总结逻辑（取代第三轮的独立启停转写语义）；页脚文字「字幕开/关」「会中总结启动/停止」同样式且不用空格/间隙隔开（会中总结运行中显示「会中总结停止」、停止显示「会中总结启动」）；② 会议纪要开启、会议正常结束后，会议历史列表应可下载会议纪要；③ 多人会议主持人静音、其他人发言时语音转写仍持续输出；④ `#/manager` 所有页面点击搜索/重置按钮页面抖动；⑤ 卡片中文字「会中总结」改为「小结」；⑥ 右侧会议纪要栏顶部新增吸顶可折叠「会议纪要」卡片，内容为会议纪要全部内容并随会议持续更新，展开高度受限不遮转写内容，点击标题下载即下载该会议纪要；⑦ `#/home` 点击刷新会议图标按钮页面没有刷新（可见反馈与数据拉新）。
 > - **2026-12-26 第四轮部署后全量复测（MI 16/16、AM 9/9、MT 6/6、RTT 8/8 全绿）**：UI 设计 PR #54（merge `5f8a8523c15d9b973ad24e0dadcfa94e5a0d9bca`）、后端 PR #55（merge `a9cc0a6ce871ff69f14ce877a986a34f265d4920`，纪要持久化+历史下载+静音旧轨竞态修复）、前端 PR #56（merge `69df4ab5b41e1ac28260266af1f8a53351819856`）合入 main；本地重建 `dist`（`index.iTh5TDCD`/`portal.EWgQnGMU`）并 recreate `plugnmeet-api`/`caddy` 部署后实测通过；绿色证据 `docs/test/reports/mi-evidence-final-green/mi-results.json` 等，报告 `docs/test/reports/test-report-20261226-1850.md`（本地）。测试脚本新增「每用例开始前关闭上一用例浏览器上下文并结束其房间」清理（避免全量运行时 13+ 房间并发合成音频流超过 ASR 并发上限导致后续用例无转写）。
+> - **2026-12-26 第五轮主人反馈自动收录（`TC-MI-017`，同轮指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」）**：系统管理「会议纪要服务方案」选择会管服务后会议纪要功能不可用；同时 `TC-AM-010` 覆盖修改字段自动保存与点击方案名称切换。红色复现：设置 `enabled=true, provider=management-platform` 后打开纪要面板 45s 状态仍 `running=false/transcription_enabled=false/summarization_enabled=false`、转写 0 字，后端日志 `meeting summarization credentials unavailable`（`management-platform` 运行时 provider 未实现，且局部更新未传 `enabled` 时被置 false）。证据 `docs/test/reports/mi-evidence-round5-red/mi-results.json`、`am-evidence-round5-red/`。
 > - 执行方式（仓库根目录）：全量 `node docs/test/verify-meeting-minutes-panel.mjs`；单条 `--case TC-MI-00X`；`--out-dir` 指定目录（默认 gitignored `artifacts/test-reports/mi-latest`）。纯 REST 执行器跳过（`config.yaml` 中 `mi.enabled: false`）。
 > - 安全与清理：仅用临时测试账号（`miu_*`）与自建测试房验收（绝不使用聊天中用户粘贴的 token）；测试房结束后清理临时账号、测试房间/预定行与残留 agent 任务；不输出 token/密码/密钥；语音样本使用本地 `artifacts/test-reports/synthetic-chinese-pauses.wav`（含每句 1.4s 自然停顿，缺失时脚本内用 SSML TTS 生成并缓存；测试浏览器内对静音段叠加 -63dBFS 抖动并关闭 usedtx，确保 VAD 900ms 可在自然停顿处切句，不修改产品代码）。
 
@@ -2093,5 +2121,29 @@
 - 点击卡片标题折叠按钮后正文收起（`aria-expanded=false`、高度明显变小），再次点击恢复展开；点击标题下载按钮触发下载 `.md` 文件，内容包含「会议纪要」标题、当前转写片段与当前小结片段
 
 **状态**: ✅ 通过（2026-12-26 第四轮前端 PR #56 部署后通过：顶部 `[data-minutes-document-card]` 吸顶可折叠卡默认展开约 162px（≤200px）、折叠 48px，正文 `[data-minutes-document-content]` 实时组合全部转写与全部小结、含真实转写/小结片段并随会议增长，滚动内容区后卡片吸顶不动，点击 `[data-minutes-document-download]` 下载完整 .md（284~346 字符）含「会议纪要」/转写/小结；绿色证据 `docs/test/reports/mi-evidence-final-green/mi-results.json`，红色证据 `docs/test/reports/mi-evidence-fourth-red/TC-MI-016.json`）
+
+---
+
+### TC-MI-017: 选择会议纪要服务方案「会管服务」后会议纪要功能可用（真实转写与会中总结正常生成）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+| 前置条件 | 本地 `deploy/dev` 健康；系统设置 `meeting_notes_config` 已配置 `management-platform` 的 `platformUrl`（ASR WebSocket URL）与 `summaryUrl`（会议总结 URL）（以及可选 `minutesUrl`）；测试前读取完整 DB 配置快照并在 `finally` 恢复；临时房主账号建快速会议并注入合成中文语音 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-017
+- 操作步骤: 将本地 `meeting_notes_config` 设置为 `enabled=true, provider="management-platform"`（保留已配置 URL）；房主进房、点击工具栏会议纪要图标打开面板；轮询 `GET /api/insights/minutes/status` 等待 `transcription_enabled=true && summarization_enabled=true && running=true`；等待面板/实时字幕出现真实中文转写；通过 `POST /api/insights/minutes/session` `{action:"start_summary", interval_seconds:15}` 启动短周期总结并等待含中文的小结卡片；检查页面无错误提示
+
+**预期**:
+- 退出码: 0
+- 输出包含: "[PASS] TC-MI-017"
+- 选择「会管服务」后会议纪要启动不再失败（无 503/`management-platform provider not yet implemented`/`meeting summarization credentials unavailable`/`bailian provider requires api_key`），45s 内 `GET /api/insights/minutes/status` 返回 `transcription_enabled=true`、`summarization_enabled=true`、`running=true`
+- 通过会管服务 `platformUrl`（ASR WebSocket）完成真实语音转写：60s 内面板出现 ≥8 个中文字符的真实转写文字（无需百炼凭据）
+- 通过会管服务 `summaryUrl`（POST `{meetingId:<int>, windowIndex:<int≥1>, text}` 返回 `{code:0,summary}`；外部实测接口延迟约数秒至 23s）在 120s 内生成 ≥1 张含中文正文的小结卡片，页面 Markdown 正常渲染
+- 测试结束恢复原 `meeting_notes_config` 快照，不影响后续百炼回归
+
+**状态**: ✅ 通过（2026-12-26 第五轮后端 PR #61 `d9c4c037` 合入并本地重建 api+caddy 后实测通过：`enabled=true, provider=management-platform` 下打开会议纪要面板，状态 `running=true, transcription_enabled=true, summarization_enabled=true`；经会管服务 `platformUrl` ASR WebSocket 输出真实中文转写 10~12 字；经会管 `summaryUrl` 生成含中文正文的小结卡片 1 张；无 provider not implemented/credentials unavailable/bailian api_key 错误；MI 17/17 全绿；修复前红色证据 `docs/test/reports/mi-evidence-round5-red/mi-results.json`，绿色证据 `docs/test/reports/mi-evidence-round5-green/mi-results.json`）
 
 ---

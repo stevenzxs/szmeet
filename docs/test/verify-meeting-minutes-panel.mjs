@@ -53,7 +53,7 @@ for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_
   delete process.env[k];
 }
 
-const CASE_IDS = ['TC-MI-001', 'TC-MI-002', 'TC-MI-003', 'TC-MI-004', 'TC-MI-005', 'TC-MI-006', 'TC-MI-007', 'TC-MI-008', 'TC-MI-009', 'TC-MI-010', 'TC-MI-011', 'TC-MI-012', 'TC-MI-013', 'TC-MI-014', 'TC-MI-015', 'TC-MI-016'];
+const CASE_IDS = ['TC-MI-001', 'TC-MI-002', 'TC-MI-003', 'TC-MI-004', 'TC-MI-005', 'TC-MI-006', 'TC-MI-007', 'TC-MI-008', 'TC-MI-009', 'TC-MI-010', 'TC-MI-011', 'TC-MI-012', 'TC-MI-013', 'TC-MI-014', 'TC-MI-015', 'TC-MI-016', 'TC-MI-017'];
 const CASE_NAMES = {
   'TC-MI-001': '面板三段式精简布局，去除假数据/冗余表单徽标，顶部标题+下载图标+关闭图标',
   'TC-MI-002': '开面板即启语音转写与会中总结，转写文字无换行无句中标点且自动吸底',
@@ -71,6 +71,7 @@ const CASE_NAMES = {
   'TC-MI-014': '会议纪要开启并正常结束后，会议历史列表可下载真实会议纪要（含小结与转写内容）',
   'TC-MI-015': '多人会议主持人静音后其他参会者发言，语音转写仍持续输出文字',
   'TC-MI-016': '右侧会议纪要栏顶部吸顶可折叠「会议纪要」卡片：内容随会议实时更新、展开高度受限不遮转写、标题下载完整纪要',
+  'TC-MI-017': '选择会议纪要服务方案「会管服务」后会议纪要功能可用：真实转写与会中总结正常生成（不报 provider 未实现/凭据缺失）',
 };
 
 const argv = process.argv.slice(2);
@@ -2286,6 +2287,104 @@ async function main() {
         }
       } catch (e) {
         record('TC-MI-015', false, `执行异常：${redact(e.message)}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MI-017 选择「会管服务」方案后会议纪要功能可用（转写/会中总结）
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MI-017')) {
+      try {
+        const fails = [];
+        const diag = {};
+        let snapshotRaw = null;
+        const escSql = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        try {
+          snapshotRaw = dbQuery('SELECT meeting_notes_config FROM pnm_system_settings WHERE id=1;');
+          const snapCfg = JSON.parse(snapshotRaw);
+          const mgmt = snapCfg?.configs?.['management-platform'] || {};
+          diag.configured = {
+            platformUrl: Boolean(mgmt.platformUrl),
+            summaryUrl: Boolean(mgmt.summaryUrl),
+            minutesUrl: Boolean(mgmt.minutesUrl),
+            apiKeyConfigured: Boolean(mgmt.apiKey),
+          };
+          if (!mgmt.platformUrl || !mgmt.summaryUrl) {
+            fails.push('本地系统设置未配置会管服务 URL（platformUrl/summaryUrl），无法验收选择会管服务后的会议纪要功能');
+          }
+          dbQuery("UPDATE pnm_system_settings SET meeting_notes_config = JSON_SET(meeting_notes_config, '$.enabled', true, '$.provider', 'management-platform') WHERE id=1;");
+          await sleep(500);
+          const r = await createHostMeetingWithSpeech(browser, suffix, 'm17');
+          const opened = await openPanelViaToolbar(r.page);
+          if (!opened) fails.push('点击工具栏会议纪要图标未打开会议纪要面板');
+          const st = await waitForStatus(
+            r.page,
+            r.meetingToken,
+            (j) => j.transcription_enabled === true && j.summarization_enabled === true && j.running === true,
+            45000,
+          );
+          diag.status = st.last?.json || st.last || null;
+          if (!st.ok) {
+            fails.push(`选择会管服务后打开会议纪要 45s 内转写/总结未就绪（last=${JSON.stringify(st.last?.json || st.last).slice(0, 200)}；期望 transcription_enabled=true, summarization_enabled=true, running=true，不得因会管 provider 未实现/凭据缺失/未传 enabled 被禁用而报错）`);
+          }
+          let segs = [];
+          let cjk = 0;
+          const tAudio = Date.now();
+          const audioWait = st.ok ? 60000 : 15000;
+          while (Date.now() - tAudio < audioWait) {
+            segs = await readTranscriptSegments(r.page);
+            cjk = segs.reduce((n, s) => n + (s.body.match(/[\u4e00-\u9fff]/g) || []).length, 0);
+            if (cjk >= 8) break;
+            await r.page.waitForTimeout(1500);
+          }
+          diag.transcript = { segments: segs.length, cjk, sample: segs.map((s) => s.body).join('').slice(0, 40) };
+          if (cjk < 8) fails.push(`选择会管服务后 ${Math.round(audioWait / 1000)}s 内会议纪要未出现真实转写中文（中文 ${cjk} 字；应通过会管服务 ASR WebSocket URL 完成语音转写）`);
+          let cardCount = 0;
+          let cardText = '';
+          if (cjk >= 8) {
+            const startRes = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'start_summary', interval_seconds: 15, seq: Date.now() });
+            if (startRes.status !== 200 || !startRes.json?.status) {
+              fails.push(`选择会管服务后 POST /minutes/session start_summary 失败（HTTP ${startRes.status} body=${JSON.stringify(startRes.json).slice(0, 160)}）`);
+            } else {
+              const tSum = Date.now();
+              while (Date.now() - tSum < 120000) {
+                cardCount = await r.page.locator('[data-minutes-summary-card]').count();
+                if (cardCount >= 1) {
+                  cardText = ((await r.page.locator('[data-minutes-summary-card]').first().innerText()) || '').replace(/\s+/g, ' ').trim();
+                  if ((cardText.match(/[\u4e00-\u9fff]/g) || []).length >= 4) break;
+                }
+                await r.page.waitForTimeout(2000);
+              }
+              const cardCjk = (cardText.match(/[\u4e00-\u9fff]/g) || []).length;
+              diag.summary = { cardCount, hasCjk: cardCjk >= 4, sample: cardText.slice(0, 80) };
+              if (cardCount < 1 || cardCjk < 4) {
+                fails.push(`选择会管服务后 120s 内未生成包含中文的小结卡片（cardCount=${cardCount}, text=${JSON.stringify(cardText.slice(0, 80))}；应调用会管服务会议总结 URL 生成）`);
+              }
+            }
+          }
+          const bodyText = ((await r.page.locator('body').innerText().catch(() => '')) || '').replace(/\s+/g, ' ');
+          const badMarkers = ['management-platform provider not yet implemented', 'credentials unavailable', 'bailian provider requires api_key', '会议纪要请求失败'];
+          const hitBad = badMarkers.filter((m) => bodyText.includes(m));
+          if (hitBad.length) fails.push(`页面出现错误提示：${JSON.stringify(hitBad)}`);
+          await r.page.screenshot({ path: path.join(outDir, 'TC-MI-017-management-platform-minutes.png') }).catch(() => {});
+          diag.provider = 'management-platform';
+        } finally {
+          try {
+            if (snapshotRaw) dbQuery(`UPDATE pnm_system_settings SET meeting_notes_config='${escSql(snapshotRaw)}' WHERE id=1;`);
+          } catch (e) {
+            fails.push(`恢复会议纪要系统设置失败：${redact(e.message)}`);
+          }
+        }
+        record(
+          'TC-MI-017',
+          fails.length === 0,
+          fails.length
+            ? fails.join('；')
+            : `选择会管服务方案后会议纪要功能可用：转写/总结状态 running，真实转写中文 ${diag.transcript?.cjk || 0} 字，生成会管小结卡片 ${diag.summary?.cardCount || 0} 张`,
+          diag,
+        );
+      } catch (e) {
+        record('TC-MI-017', false, `执行异常：${redact(e.message)}`);
       }
     }
   } finally {

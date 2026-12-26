@@ -69,7 +69,7 @@ test:
       priority: ["P0", "P1"]
     am:
       enabled: false
-      description: "管理后台用户/菜单/搜索加载态/主题同步/全列表页搜索重置不抖动黑盒（用户反馈自动收录；由 test bot 通过 docs/test/verify-admin-management-ui.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
+      description: "管理后台用户/菜单/搜索加载态/主题同步/全列表页搜索重置不抖动/会议纪要服务方案字段自动保存与方案名称切换/enabled 保持黑盒（用户反馈自动收录；由 test bot 通过 docs/test/verify-admin-management-ui.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
     mt:
       enabled: false
@@ -93,7 +93,7 @@ test:
       priority: ["P0", "P1"]
     mi:
       enabled: false
-      description: "会议纪要右侧框精简/转写文字流/周期小结卡片/页脚字幕开关仅控显隐与文案无空格同样式/总结启停/手动滚动与折叠锚定/字幕历史不跑顶/转写无空格保留标点/会议结束历史可下载纪要/主持人静音多人转写/顶部吸顶可折叠完整纪要卡片（用户反馈自动收录；由 test bot 通过 docs/test/verify-meeting-minutes-panel.mjs 执行，纯 REST 回归跳过）"
+      description: "会议纪要右侧框精简/转写文字流/周期小结卡片/页脚字幕开关仅控显隐与文案无空格同样式/总结启停/手动滚动与折叠锚定/字幕历史不跑顶/转写无空格保留标点/会议结束历史可下载纪要/主持人静音多人转写/顶部吸顶可折叠完整纪要卡片/选择会管服务方案后会议纪要可用（用户反馈自动收录；由 test bot 通过 docs/test/verify-meeting-minutes-panel.mjs 执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
 
 notification:

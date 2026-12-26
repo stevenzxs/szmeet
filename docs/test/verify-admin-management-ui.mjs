@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 管理后台用户、菜单、加载态与主题黑盒回归脚本（test-bot 用户明确反馈问题自动收录用例 TC-AM-001 ~ TC-AM-009）
+ * 管理后台用户、菜单、加载态与主题黑盒回归脚本（test-bot 用户明确反馈问题自动收录用例 TC-AM-001 ~ TC-AM-010）
  * 来源：2026-12-24 用户测试反馈 4 组问题（用户删除/编辑、搜索重置闪烁、菜单不符/排序停用无效、外观主题与左下主题切换不同步）。
  *
  * 用法（在仓库根目录执行）：
@@ -62,6 +62,7 @@ const CASE_IDS = [
   'TC-AM-007',
   'TC-AM-008',
   'TC-AM-009',
+  'TC-AM-010',
 ];
 const CASE_NAMES = {
   'TC-AM-001': '用户管理后端接口：PATCH 支持修改邮箱/角色、DELETE 删除用户且鉴权与防自毁保护完备',
@@ -73,6 +74,7 @@ const CASE_NAMES = {
   'TC-AM-007': '菜单管理页：菜单停用/启用对左侧导航与状态筛选即时且持久生效',
   'TC-AM-008': '系统管理页：外观主题变更与左侧底部主题切换双向同步且刷新后保持一致',
   'TC-AM-009': '管理后台所有列表页点击搜索/重置按钮不抖动：数据卡片高度/顶部不塌缩跳变、不整块替换为加载中',
+  'TC-AM-010': '系统管理·会议纪要服务方案：修改字段自动保存、点击方案名称切换，且不误关会议纪要总开关、两方案配置独立保留',
 };
 const argv = process.argv.slice(2);
 const caseIdx = argv.indexOf('--case');
@@ -1462,6 +1464,226 @@ async function main() {
           ? fails.join('；')
           : '管理后台 5 个列表页（用户/预定/权限/菜单/历史）点击搜索与重置时数据卡片高度与顶部稳定，无加载中整块替换、无页面滚动跳动',
         { summaries },
+      );
+    }
+
+    // ------------------------------------------------------------------
+    // TC-AM-010 系统管理·会议纪要服务方案：字段自动保存 + 点击方案名称切换
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-AM-010')) {
+      const fails = [];
+      const check = (cond, msg) => { if (!cond) fails.push(msg); };
+      const diag = {};
+      let snapshotRaw = null;
+      const escSql = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const onReq = (req) => {
+        if (req.method() === 'PUT' && req.url().includes('/meeting-notes')) diag.putCount = (diag.putCount || 0) + 1;
+      };
+      try {
+        snapshotRaw = runDbSql("SELECT meeting_notes_config FROM pnm_system_settings WHERE id=1;").trim();
+        const basePut = await api(page, 'PUT', '/api/v1/admin/system-settings/meeting-notes', { enabled: true, provider: 'bailian' });
+        check(basePut.status === 200 && basePut.data?.success === true, `初始化会议纪要配置失败（PUT meeting-notes HTTP ${basePut.status}）`);
+        await reloadSystemSettings(page);
+        await page.getByText('会议纪要服务方案', { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 });
+        const mainText0 = ((await page.locator('[data-admin-shell] main').innerText().catch(() => '')) || '').replace(/\s+/g, ' ');
+        check(
+          mainText0.includes('点击方案名称即时切换') &&
+            mainText0.includes('修改字段停止输入后自动保存') &&
+            mainText0.includes('失焦/回车立即保存') &&
+            mainText0.includes('失败在字段下方提示'),
+          `会议纪要服务方案副说明未按 UI-20261226-04 更新（应为「点击方案名称即时切换；修改字段停止输入后自动保存（失焦/回车立即保存），失败在字段下方提示。」；当前 main 文本前缀=${JSON.stringify(mainText0.slice(0, 160))}）`,
+        );
+        const blSection = page.locator('section').filter({ has: page.locator('#bailian-heading') }).first();
+        const mpSection = page.locator('section').filter({ has: page.locator('#management-platform-heading') }).first();
+        const blText0 = ((await blSection.innerText().catch(() => '')) || '').replace(/\s+/g, ' ');
+        const mpText0 = ((await mpSection.innerText().catch(() => '')) || '').replace(/\s+/g, ' ');
+        check(
+          blText0.includes('已保存') && mpText0.includes('已保存'),
+          `两套方案卡片初始应显示「已保存」状态（百炼=${blText0.includes('已保存')}, 会管=${mpText0.includes('已保存')}）`,
+        );
+        const getNotes = async () => {
+          const r = await api(page, 'GET', '/api/v1/admin/system-settings');
+          return r.data?.meetingNotes || null;
+        };
+        const n0 = await getNotes();
+        check(n0?.enabled === true, `测试基线 enabled=${n0?.enabled}（应为 true）`);
+        const mpUrlOrig = n0?.configs?.['management-platform']?.platformUrl || '';
+        const newUrl = mpUrlOrig + (mpUrlOrig.includes('?') ? '&' : '?') + 'autosave=1';
+
+        // 1) 修改字段后（不失焦、不回车）自动保存
+        const mpInput = page.locator('#management-platformUrl');
+        await mpInput.waitFor({ state: 'visible', timeout: 10000 });
+        const slowPut = async (route) => {
+          if (route.request().method() === 'PUT') await new Promise((resolve) => setTimeout(resolve, 500));
+          await route.continue();
+        };
+        await page.route('**/api/v1/admin/system-settings/meeting-notes', slowPut);
+        page.on('request', onReq);
+        await mpInput.click();
+        await mpInput.fill(newUrl);
+        let sawSaving = false;
+        const tSaving = Date.now();
+        while (Date.now() - tSaving < 3500) {
+          await page.waitForTimeout(120);
+          const t = ((await mpSection.innerText().catch(() => '')) || '').replace(/\s+/g, ' ');
+          if (t.includes('保存中…') || t.includes('保存中...')) {
+            sawSaving = true;
+            break;
+          }
+        }
+        let autoSaved = false;
+        let lastNotes = null;
+        const tAuto = Date.now();
+        while (Date.now() - tAuto < 4500) {
+          await page.waitForTimeout(350);
+          lastNotes = await getNotes();
+          if (lastNotes?.configs?.['management-platform']?.platformUrl === newUrl) {
+            autoSaved = true;
+            break;
+          }
+        }
+        const autoMs = Date.now() - tAuto;
+        check(
+          autoSaved,
+          `修改字段后停留在输入框未失焦时未自动保存（等待 4.5s 后 platformUrl 仍为旧值，期间 PUT 次数=${diag.putCount || 0}；应输入停止后自动持久化，无需失焦/回车/保存按钮）`,
+        );
+        check(sawSaving, '字段自动保存过程中未显示「保存中…」状态（UI-20261226-04 状态 chip）');
+        let savedChipOk = false;
+        if (autoSaved) {
+          const tChip = Date.now();
+          while (Date.now() - tChip < 2500) {
+            const t = ((await mpSection.innerText().catch(() => '')) || '').replace(/\s+/g, ' ');
+            if (t.includes('已保存') && !/保存中(…|\.\.\.)/.test(t)) { savedChipOk = true; break; }
+            await page.waitForTimeout(150);
+          }
+        }
+        check(savedChipOk, '字段自动保存成功后状态未恢复为「已保存」');
+        await page.unroute('**/api/v1/admin/system-settings/meeting-notes', slowPut).catch(() => {});
+        if (autoSaved) check(lastNotes?.enabled === true, `自动保存字段后会议纪要总开关 enabled 变为 ${lastNotes?.enabled}（应保持 true）`);
+        diag.autoSave = { autoSaved, autoMs, putCount: diag.putCount || 0, enabled: lastNotes?.enabled, sawSaving, savedChipOk };
+        await mpInput.blur().catch(() => {});
+        await page.waitForTimeout(500);
+
+        // 2) 点击方案名称切换（会管服务 ↔ 阿里百炼），不得误关会议纪要总开关
+        const mpButton = page.locator('#management-platform-heading').locator('xpath=ancestor::button[1]');
+        check((await mpButton.count()) > 0, '缺少「会管服务」方案名称切换按钮');
+        await mpButton.click();
+        let switched = false;
+        let nSwitch = null;
+        const tSwitch = Date.now();
+        while (Date.now() - tSwitch < 4000) {
+          await page.waitForTimeout(300);
+          nSwitch = await getNotes();
+          if (nSwitch?.provider === 'management-platform') { switched = true; break; }
+        }
+        check(switched, `点击方案名称「会管服务」后 4s 内 provider 未切换为 management-platform（实际=${nSwitch?.provider}）`);
+        check(
+          nSwitch?.enabled === true,
+          `点击方案名称切换到会管服务后 enabled=${nSwitch?.enabled}（应保持 true；当前保存 provider 时未传 enabled 被后端置 false，导致会议纪要功能不可用）`,
+        );
+        const mpSectionText = await page.locator('section').filter({ has: page.locator('#management-platform-heading') }).first().innerText().catch(() => '');
+        check(mpSectionText.includes('当前方案'), `切换后会管服务卡片未显示「当前方案」选中标识（卡片文本=${JSON.stringify(mpSectionText.slice(0, 80))}）`);
+        const blButton = page.locator('#bailian-heading').locator('xpath=ancestor::button[1]');
+        await blButton.click();
+        let back = false;
+        let nBack = null;
+        const tBack = Date.now();
+        while (Date.now() - tBack < 4000) {
+          await page.waitForTimeout(300);
+          nBack = await getNotes();
+          if (nBack?.provider === 'bailian') { back = true; break; }
+        }
+        check(back, `点击方案名称「阿里百炼」后 4s 内 provider 未切回 bailian（实际=${nBack?.provider}）`);
+        check(nBack?.enabled === true, `切回阿里百炼后 enabled=${nBack?.enabled}（应保持 true）`);
+        check(
+          nBack?.configs?.['management-platform']?.platformUrl === newUrl,
+          '切换方案后会管服务已保存的 platformUrl 未保留（两方案配置应独立保存）',
+        );
+        diag.switch = { switched, back, enabledAfterSwitch: nSwitch?.enabled, enabledAfterBack: nBack?.enabled };
+
+        // 3) 后端局部更新契约：只传 provider / config 时不得清除 enabled 与其他配置
+        const p1 = await api(page, 'PUT', '/api/v1/admin/system-settings/meeting-notes', { provider: 'management-platform' });
+        const n1 = await getNotes();
+        check(p1.status === 200 && n1?.provider === 'management-platform', `PUT {provider:"management-platform"} 未切换 provider（HTTP ${p1.status}, provider=${n1?.provider}）`);
+        check(
+          n1?.enabled === true,
+          `PUT /meeting-notes 仅传 {provider:"management-platform"}（未传 enabled）后 enabled=${n1?.enabled}（局部更新应保留 true，不能把省略的 enabled 当成 false）`,
+        );
+        const newMinutesUrl = (n1?.configs?.['management-platform']?.minutesUrl || '') + 'autosave=1';
+        const p2 = await api(page, 'PUT', '/api/v1/admin/system-settings/meeting-notes', {
+          configProvider: 'management-platform',
+          config: { minutesUrl: newMinutesUrl },
+        });
+        const n2 = await getNotes();
+        check(p2.status === 200 && n2?.configs?.['management-platform']?.minutesUrl === newMinutesUrl, 'PUT 仅更新会管服务 minutesUrl 未持久化');
+        check(
+          n2?.enabled === true,
+          `PUT /meeting-notes 仅传方案配置（未传 enabled）后 enabled=${n2?.enabled}（局部更新应保留 true）`,
+        );
+        check(
+          n2?.provider === 'management-platform' && n2?.configs?.bailian?.workspaceId === n0?.configs?.bailian?.workspaceId,
+          '仅更新会管服务配置时不应改变当前 provider 或另一方案（百炼）配置',
+        );
+        const p3 = await api(page, 'PUT', '/api/v1/admin/system-settings/meeting-notes', { enabled: false });
+        const n3 = await getNotes();
+        check(p3.status === 200 && n3?.enabled === false, `显式 PUT {enabled:false} 应关闭会议纪要总开关（实际 enabled=${n3?.enabled}）`);
+        const p4 = await api(page, 'PUT', '/api/v1/admin/system-settings/meeting-notes', { enabled: true });
+        const n4 = await getNotes();
+        check(p4.status === 200 && n4?.enabled === true, `显式 PUT {enabled:true} 应重新开启会议纪要总开关（实际 enabled=${n4?.enabled}）`);
+        diag.partialApi = {
+          providerOnlyEnabled: n1?.enabled,
+          configOnlyEnabled: n2?.enabled,
+          explicitFalseEnabled: n3?.enabled,
+          explicitTrueEnabled: n4?.enabled,
+        };
+
+        // 4) 修改字段后立即点击方案名称：原方案草稿应自动保存 + 切换成功 + enabled 保持 true
+        await api(page, 'PUT', '/api/v1/admin/system-settings/meeting-notes', { enabled: true, provider: 'bailian' });
+        await reloadSystemSettings(page);
+        const blWorkspace = page.locator('#bailian-workspaceId');
+        const ws0 = (await getNotes())?.configs?.bailian?.workspaceId || '';
+        const ws1 = `${ws0}autosave`;
+        await blWorkspace.fill(ws1);
+        await page.locator('#management-platform-heading').locator('xpath=ancestor::button[1]').click();
+        let nFinal = null;
+        const tFinal = Date.now();
+        while (Date.now() - tFinal < 5000) {
+          await page.waitForTimeout(350);
+          nFinal = await getNotes();
+          if (nFinal?.provider === 'management-platform' && nFinal?.configs?.bailian?.workspaceId === ws1) break;
+        }
+        check(nFinal?.provider === 'management-platform', `修改百炼字段后点击「会管服务」，provider 未切换（实际=${nFinal?.provider}）`);
+        check(
+          nFinal?.configs?.bailian?.workspaceId === ws1,
+          '修改百炼字段后直接点击方案名称，未自动保存原方案字段（草稿应保存后再切换，刷新不丢失）',
+        );
+        check(nFinal?.enabled === true, `修改字段并切换方案后 enabled=${nFinal?.enabled}（应保持 true）`);
+        diag.editThenSwitch = {
+          provider: nFinal?.provider,
+          enabled: nFinal?.enabled,
+          workspaceSaved: nFinal?.configs?.bailian?.workspaceId === ws1,
+        };
+        await page.screenshot({ path: path.join(outDir, 'TC-AM-010-settings-autosave.png') }).catch(() => {});
+      } catch (e) {
+        fails.push(`执行异常：${e.message}`);
+      } finally {
+        page.off('request', onReq);
+        try {
+          await page.waitForTimeout(500);
+          if (snapshotRaw) {
+            runDbSql(`UPDATE pnm_system_settings SET meeting_notes_config='${escSql(snapshotRaw)}' WHERE id=1;`);
+          }
+        } catch (e) {
+          fails.push(`恢复会议纪要配置异常：${e.message}`);
+        }
+      }
+      record(
+        'TC-AM-010',
+        fails.length === 0,
+        fails.length
+          ? fails.join('；')
+          : '系统管理·会议纪要服务方案：修改字段后自动保存（无需失焦/回车）、点击方案名称即时切换且 enabled 保持 true、两方案配置独立保留；后端局部更新（provider/config 省略 enabled）不清除 enabled',
+        diag,
       );
     }
   } finally {
