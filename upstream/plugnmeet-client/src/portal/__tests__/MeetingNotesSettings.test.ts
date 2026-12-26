@@ -59,6 +59,12 @@ function buttonByLabel(label: string) {
   )!;
 }
 
+function statusChips() {
+  return Array.from(container.querySelectorAll<HTMLElement>('[role="status"]')).map((el) =>
+    (el.textContent || '').trim(),
+  );
+}
+
 beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -211,5 +217,62 @@ describe('MeetingNotesSettings plan switching', () => {
       (el) => (el.textContent || '').includes('中止切换'),
     );
     expect(status).toBeTruthy();
+  });
+
+  it('renders the exact card description and title', () => {
+    renderNotes(makeNotes(), makeSave());
+    const text = container.textContent || '';
+    expect(text).toContain('会议纪要服务方案');
+    expect(text).toContain(
+      '点击方案名称即时切换；修改字段停止输入后自动保存（失焦/回车立即保存），失败在字段下方提示。',
+    );
+  });
+
+  it('shows 已保存 on both cards initially', () => {
+    renderNotes(makeNotes(), makeSave());
+    expect(statusChips()).toEqual(['已保存', '已保存']);
+  });
+
+  it('shows 保存中… during a save, then 已保存 once it resolves', async () => {
+    vi.useFakeTimers();
+    let resolveSave!: () => void;
+    const save = vi.fn(
+      async (_patch: NotesPatch): Promise<void> =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    renderNotes(makeNotes(), save);
+
+    const model = container.querySelector<HTMLInputElement>('#bailian-llmModelId')!;
+    act(() => setInputValue(model, 'qwen-plus'));
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+
+    // Bailian card is saving; the management card is untouched and still saved.
+    expect(statusChips()).toEqual(['保存中…', '已保存']);
+
+    await act(async () => {
+      resolveSave();
+    });
+    expect(statusChips()).toEqual(['已保存', '已保存']);
+  });
+
+  it('shows 保存失败 and a field error when a save fails', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn(async (_patch: NotesPatch): Promise<void> => {
+      throw new Error('boom');
+    });
+    renderNotes(makeNotes(), save);
+
+    const model = container.querySelector<HTMLInputElement>('#bailian-llmModelId')!;
+    act(() => setInputValue(model, 'qwen-plus'));
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+
+    expect(statusChips()).toContain('保存失败');
+    expect(model.getAttribute('aria-invalid')).toBe('true');
   });
 });

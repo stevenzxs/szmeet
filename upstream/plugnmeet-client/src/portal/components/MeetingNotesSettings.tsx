@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Circle, CircleDot, FileText } from '@ricons/tabler';
+import { AlertCircle, Check, Circle, CircleDot, FileText, Loader } from '@ricons/tabler';
 import { Badge } from '../../components/ui/badge';
 import { Card, CardContent } from '../../components/ui/card';
 import { cn } from '../../lib/utils';
@@ -27,6 +27,42 @@ const managementFields = [
   ['minutesUrl', '会议纪要 URL', 'url', 'https://...'],
 ] as const;
 
+type SaveStatus = 'saved' | 'saving' | 'error';
+
+function SaveStatusChip({ status }: { status: SaveStatus }) {
+  if (status === 'saving') {
+    return (
+      <span
+        role="status"
+        className="flex items-center gap-1 text-xs text-suite-muted dark:text-suite-muted-dark"
+      >
+        <Loader width={12} height={12} aria-hidden="true" className="animate-spin" />
+        保存中…
+      </span>
+    );
+  }
+  if (status === 'error') {
+    return (
+      <span
+        role="status"
+        className="flex items-center gap-1 text-xs text-suite-danger dark:text-suite-danger-dark"
+      >
+        <AlertCircle width={12} height={12} aria-hidden="true" />
+        保存失败
+      </span>
+    );
+  }
+  return (
+    <span
+      role="status"
+      className="flex items-center gap-1 text-xs text-green-700 dark:text-green-400"
+    >
+      <Check width={12} height={12} aria-hidden="true" />
+      已保存
+    </span>
+  );
+}
+
 export default function MeetingNotesSettings({
   notes,
   save,
@@ -37,11 +73,30 @@ export default function MeetingNotesSettings({
   const [switchError, setSwitchError] = useState('');
   const [switching, setSwitching] = useState(false);
   const switchingRef = useRef(false);
+  // 每个方案卡片右上角的状态 chip：已保存 / 保存中… / 保存失败。
+  const [saveStatus, setSaveStatus] = useState<Record<Provider, SaveStatus>>({
+    bailian: 'saved',
+    'management-platform': 'saved',
+  });
   // 每个字段把「立即保存当前草稿」注册进来，切换方案前统一 flush，避免丢失未保存输入。
   const flushRegistry = useRef<Record<string, () => Promise<boolean>>>({});
   const registerFlush = useCallback((id: string, flush: () => Promise<boolean>) => {
     flushRegistry.current[id] = flush;
   }, []);
+
+  const saveField = useCallback(
+    async (provider: Provider, patch: Parameters<typeof updateMeetingNotes>[0]) => {
+      setSaveStatus((previous) => ({ ...previous, [provider]: 'saving' }));
+      try {
+        await save(patch);
+        setSaveStatus((previous) => ({ ...previous, [provider]: 'saved' }));
+      } catch (cause) {
+        setSaveStatus((previous) => ({ ...previous, [provider]: 'error' }));
+        throw cause;
+      }
+    },
+    [save],
+  );
 
   async function switchProvider(target: Provider) {
     if (target === notes.provider || switchingRef.current) return;
@@ -86,7 +141,7 @@ export default function MeetingNotesSettings({
       <SettingsHeading
         icon={<FileText width={14} height={14} />}
         title="会议纪要服务方案"
-        description="修改字段后自动保存，点击方案名称切换。"
+        description="点击方案名称即时切换；修改字段停止输入后自动保存（失焦/回车立即保存），失败在字段下方提示。"
       />
       <CardContent className="space-y-3 px-3">
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -129,11 +184,14 @@ export default function MeetingNotesSettings({
                     />
                     <span id={`${provider}-heading`}>{labels[provider]}</span>
                   </button>
-                  {active && (
-                    <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
-                      当前方案
-                    </Badge>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    <SaveStatusChip status={saveStatus[provider]} />
+                    {active && (
+                      <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
+                        当前方案
+                      </Badge>
+                    )}
+                  </div>
                 </div>
                 {provider === 'bailian' ? (
                   <div className="grid gap-2 sm:grid-cols-2">
@@ -156,7 +214,10 @@ export default function MeetingNotesSettings({
                         placeholder={placeholder}
                         registerFlush={registerFlush}
                         save={(value) =>
-                          save({ configProvider: 'bailian', config: { [key]: value } })
+                          saveField('bailian', {
+                            configProvider: 'bailian',
+                            config: { [key]: value },
+                          })
                         }
                       />
                     ))}
@@ -175,7 +236,10 @@ export default function MeetingNotesSettings({
                         placeholder={placeholder}
                         registerFlush={registerFlush}
                         save={(value) =>
-                          save({ configProvider: 'management-platform', config: { [key]: value } })
+                          saveField('management-platform', {
+                            configProvider: 'management-platform',
+                            config: { [key]: value },
+                          })
                         }
                       />
                     ))}

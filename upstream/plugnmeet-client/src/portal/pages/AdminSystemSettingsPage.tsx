@@ -218,7 +218,7 @@ export default function AdminSystemSettingsPage() {
         <SettingsHeading
           icon={<Palette width={17} height={17} />}
           title="外观主题"
-          description="选择管理平台的默认显示主题"
+          description="选择管理后台默认显示主题"
         />
         <CardContent className="space-y-2">
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
