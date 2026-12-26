@@ -11,7 +11,7 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
-| UI-20261226-02 | 2026-12-26 | **待实现**（frontend-bot item 62；backend-bot item 61；test-bot TC-MI-009~013 红色复现） | 会议纪要第三轮反馈：页脚双控件（字幕 Switch / 会中总结图标）、滚动跟随、折叠方向、转写文本规范、字幕历史打开态 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/50 |
+| UI-20261226-02 | 2026-12-26 | **已实现**（实现 PR #52，merge `05354ddc`，源 `50e4fa7`；后端 #51，merge `8b39388e`，源 `a06dc68`；TC-MI-009~013 5/5 通过，MI 13/13、RTT 8/8 全绿） | 会议纪要第三轮反馈：页脚双控件（字幕 Switch / 会中总结图标）、滚动跟随、折叠方向、转写文本规范、字幕历史打开态 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/50（merge `48518d8f`） |
 | UI-20261226-01 | 2026-12-26 | **已实现**（实现 PR #44，merge `ab2df4c3`；后端 #45，merge `ba19b849`；配套 #46/`9549359e`、#47/`0bcc9520`；TC-MI-001~007 7/7 通过） | 会中纪要：标题／连续转写与独立折叠总结／单图标页脚；工具栏开关即时反馈、后台异步收敛 | `docs/ui/meeting-suite-20261226.fig`（47→49 张，新增 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/43 |
 | UI-20261225-04 | 2026-12-25 | **已实现**（实现 PR #40，merge `3fa0c5aa`；后端 #41，merge `b5361d4`；TC-PM-001~008 8/8 通过） | 门户首页（#/home）5 组 + 管理后台分页统一：① 桌面端三栏固定布局（左侧 PortalRail 72px 与「我的会议」面板 448px 固定不动，仅右侧预定/历史列表区滚动；移动端 <md 不变）；② 预定/历史双 tab 列表分页（每页 10 条，total≤10 不显示分页栏，total>10 显示：共 N 条/上一页/页码窗口(≤5 连续、随当前页滑动)/下一页/每页 10 条，翻页带 `page`、`page_size=10` 走后端分页接口）；③ 历史卡片「查看纪要」文字按钮 →「查看会议纪要」图标按钮（tooltip 精确 `查看会议纪要`，按钮内无文字，命中区 44×44）；④ 有云录制且本人创建的历史卡片新增「下载会议录像」图标按钮（条件 `has_recording && is_owner`，tooltip 精确 `下载会议录像`，点击取属主临时签名地址新标签页下载 MP4）；⑤ 业务规则：预定到达结束时间（start_time+duration_minutes）服务端强制结束整场（仍有参会者也结束），移入历史标「已结束」，前端无倒计时弹窗；⑥ #/manager 全部列表页（users/scheduled/history/permissions/menus）统一 AdminPagination 受控分页 + 搜索/重置服务端查询联动（邮箱筛选也走服务端，页码重置第 1 页，筛选后 ≤10 条收起分页栏） | `docs/ui/meeting-suite-20261219.fig`（44→47 张画板：新增 `23 门户首页布局与历史操作` light/dark、`24 后台分页查询规范` light；01–22 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/39 |
 | UI-20261225-03 | 2026-12-25 | **已实现**（实现 PR #34，merge `4d8b630`；配套 #35/`fde39d9`、#36/`c2e072c`、#37/`08c1e17`） | 会议室录制方式弹窗（recordingModal）：① 删除「云记录」「本地录音 ·此装置」分组标题，三选项纯平铺；② 「录制到您的计算机」更名「屏幕录制」并更新描述；③ 新增「房间视音流录制」选项（原 `cloud-media-only-recording`「云录制：仅媒体」词条改名，对自托管非 E2EE 开放显示）；④ 云录制描述改写消除「录用户屏幕」歧义 | `docs/ui/meeting-suite-20261219.fig`（42→44 张画板：新增 `22 录制方式弹窗规格` light/dark；01–21 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/33 |
@@ -28,13 +28,14 @@
 
 ## UI-20261226-02 · 会议纪要第三轮反馈：页脚字幕开关/会中总结图标、滚动跟随、折叠方向、转写规范与字幕历史（2026-12-26）
 
-- 状态：**待实现**（frontend-bot item 62 按本规格实现页脚双控件与交互；backend-bot item 61 实现 `start_transcription` / `stop_transcription` 独立启停与 ASR 分段/标点优化；test-bot 已收录 `TC-MI-009`~`TC-MI-013` 并完成红色复现；实现 PR 合入后由实现侧或 UI bot 回填状态与实现 PR / commit）
+- 状态：**已实现**（前端实现 PR https://github.com/stevenzxs/szmeet/pull/52，merge `05354ddc`，源 commit `50e4fa7`；后端 PR https://github.com/stevenzxs/szmeet/pull/51，merge `8b39388e`，源 commit `a06dc68`；设计 PR https://github.com/stevenzxs/szmeet/pull/50，merge `48518d8f`；test-bot 部署后独立验收：`TC-MI-009`~`TC-MI-013` 5/5 通过，全量 MI 13/13、RTT 8/8 全绿，报告 `docs/test/reports/test-report-20261226-1615.md`（本地，`docs/test/reports` 不入库））
 - 提出 / 制作：UI bot（test-bot 派单：2026-12-26 主人在 test-bot Home Chat 反馈会议纪要第三轮 5 个问题，并指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」；本次 UI 交付仅同步设计稿、设计说明、交互文档与台账，不修改产品源码与 `docs/test/**`）
 - 影响范围：会议室会中纪要右侧面板（`25 会议纪要右侧面板精简规格`）、底部页脚双控件、内容区滚动跟随、总结卡折叠方向、转写文本展示规范；会议室实时字幕与左侧字幕历史打开态
 - 对应设计稿：`docs/ui/meeting-suite-20261226.fig`（SHA-256：`3418403ecde848fec98cf33ade38aeee28279568e48e771be070de50849097fe`，基线 `0c8e3833d5a57084a886ac2e5b1bd6bb9bb64f23ae76dd69e176e7590ae17755`（`UI-20261226-01` 落盘版）；画板仍为 **49** 张，仅更新 `25 会议纪要右侧面板精简规格 · light` / `· dark`，其余画板未动）
 - 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「会议纪要右侧面板第三轮反馈（2026-12-26，UI-20261226-02）」章节 + 本轮验收）、`docs/ui/meeting-suite-20261219-interactions.md`（§1 全局规则新增转写文本展示规范与字幕历史打开态 2 条并更新会中纪要面板规则；§2.24 元素表、状态表、滚动跟随状态机、折叠方向与权限规则；维护约定）。随附素材：无新增。
-- 设计 PR：https://github.com/stevenzxs/szmeet/pull/50
-- 关联实现与测试：frontend-bot item 62（前端：页脚双控件与交互、滚动跟随、卡片折叠方向、转写拼接/标点/分段、字幕历史打开态）；backend-bot item 61（后端：`start_transcription` / `stop_transcription` 独立启停、ASR 分段与标点优化）；test-bot `TC-MI-009`~`TC-MI-013`（第三轮 5 项反馈，修复前红色复现）。
+- 设计 PR：https://github.com/stevenzxs/szmeet/pull/50（merge `48518d8fa1154c5cdaeb068412759181e7bd64ee`）
+- 关联实现与测试：frontend-bot item 62 → 前端实现 PR https://github.com/stevenzxs/szmeet/pull/52（merge `05354ddc`，源 commit `50e4fa7`：页脚双控件与交互、滚动跟随、卡片折叠方向、转写拼接/标点/分段、字幕历史打开态）；backend-bot item 61 → 后端 PR https://github.com/stevenzxs/szmeet/pull/51（merge `8b39388e`，源 commit `a06dc68`：`start_transcription` / `stop_transcription` 独立启停、ASR 分段与标点优化）；test-bot 部署后独立验收 `TC-MI-009`~`TC-MI-013` 5/5 通过，全量 MI 13/13、RTT 8/8 全绿（报告 `docs/test/reports/test-report-20261226-1615.md`，绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`、`docs/test/reports/rt-evidence-round3-final/rtt-result.json`）。
+- 实现与画板差异说明（非契约级，非阻塞项）：页脚实际使用 `min-h-14`（常规 56px）；Switch 为标准 `h-6 w-11`（未做 44×44 可视轨道）；禁用态配色走主题 token。DOM / 精确文案（`字幕`、`开`/`关`、`会中总结`、`开`/`关`、`字幕开关`、`启动/停止会中总结`）/ `aria` / `disabled` / 可见性与行为契约均满足画板与 `-interactions.md`。
 
 ### 变更明细表
 
