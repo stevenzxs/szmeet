@@ -48,6 +48,7 @@ func RegisterProductRoutes(app *fiber.App, authCtrl *ProductAuthController, meet
 	protected.Get("/meetings/history", meetCtrl.HandleHistory)
 	protected.Get("/meetings/:roomId/invite-info", meetCtrl.HandleInviteInfo)
 	protected.Get("/meetings/:roomId/recording-download", adminMeetCtrl.HandleOwnerRecordingDownload)
+	protected.Get("/meetings/:roomId/minutes-download", adminMeetCtrl.HandleMinutesDownload)
 
 	admin := protected.Group("/admin", authCtrl.RequireAdmin)
 	admin.Get("/users", adminCtrl.HandleListUsers)

@@ -70,7 +70,10 @@ type minutesRoom struct {
 	ticker      *time.Ticker
 	interval    time.Duration
 	summarize   minutesSummarizer
-	inFlight    bool
+	inFlight    chan struct{}
+	roomSID     string
+	closing     bool
+	archiveCard func(MinutesCard) error
 	startedAt   time.Time
 	windowStart time.Time
 	windowFloor time.Time
@@ -119,6 +122,9 @@ func (r *minutesRoom) summaryRunning() bool {
 func (r *minutesRoom) startSummary(parent context.Context, interval time.Duration, summarize minutesSummarizer) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.closing {
+		return
+	}
 	if r.cancel != nil {
 		if interval > 0 && interval != r.interval {
 			r.interval = interval
@@ -169,7 +175,8 @@ func (r *minutesRoom) addFinal(final insights.MinutesFinalEvent) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	// Cap pending transcript size when the provider is slow, or the interval is long.
-	if r.cancel == nil || final.At.Before(r.startedAt) || final.At.Before(r.windowFloor) || r.windowSize+len(final.Text) > 64*1024 {
+	if r.cancel == nil || r.closing || final.RoomTableID != 0 && (r.roomTableID.Load() != final.RoomTableID || r.roomSID != final.RoomSID) ||
+		final.At.Before(r.startedAt) || final.At.Before(r.windowFloor) || r.windowSize+len(final.Text) > 64*1024 {
 		return
 	}
 	if len(r.window) == 0 {
@@ -219,11 +226,12 @@ func minutesFinalSeparator(prev, next insights.MinutesFinalEvent) string {
 
 func (r *minutesRoom) summarizeWindow(generation uint64, end time.Time) {
 	r.mu.Lock()
-	if r.cancel == nil || generation != r.generation || r.inFlight || len(r.window) == 0 || end.Before(r.windowStart) {
+	if r.cancel == nil || r.closing || generation != r.generation || r.inFlight != nil || len(r.window) == 0 || end.Before(r.windowStart) {
 		r.mu.Unlock()
 		return
 	}
-	r.inFlight = true
+	done := make(chan struct{})
+	r.inFlight = done
 	ctx, cancel := context.WithTimeout(r.ctx, 45*time.Second)
 	summarize, start, window := r.summarize, r.windowStart, r.window
 	r.window, r.windowSize = nil, 0
@@ -236,7 +244,8 @@ func (r *minutesRoom) summarizeWindow(generation uint64, end time.Time) {
 	}
 	cancel()
 	r.mu.Lock()
-	r.inFlight = false
+	r.inFlight = nil
+	close(done)
 	r.mu.Unlock()
 }
 
@@ -246,11 +255,17 @@ func (r *minutesRoom) appendSummary(generation uint64, text string, start, end t
 		return
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.ctx == nil || r.ctx.Err() != nil || generation != r.generation {
+		r.mu.Unlock()
 		return
 	}
-	r.cards = append(r.cards, MinutesCard{uuid.NewString(), int64(len(r.cards)) + 1, text, start.UTC(), end.UTC()})
+	card := MinutesCard{uuid.NewString(), int64(len(r.cards)) + 1, text, start.UTC(), end.UTC()}
+	r.cards = append(r.cards, card)
+	archive := r.archiveCard
+	r.mu.Unlock()
+	if archive != nil {
+		_ = archive(card)
+	}
 }
 
 func (r *minutesRoom) cardsSince(seq int64) []MinutesCard {

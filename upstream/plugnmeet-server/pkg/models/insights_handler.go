@@ -33,7 +33,7 @@ func (s *InsightsModel) TranscriptionConfigure(req *plugnmeet.InsightsTranscript
 	if !insightsFeatures.IsAllow || !insightsFeatures.TranscriptionFeatures.IsAllow {
 		return fmt.Errorf("insights feature wasn't enabled")
 	}
-	resetMinutesForRoom(room, roomInfo.DbTableId)
+	resetMinutesRoomInstance(room, roomInfo.DbTableId, roomInfo.RoomSid)
 	state, err := s.agentStatus(insights.ServiceTypeTranscription, roomId)
 	if err != nil {
 		return err
@@ -68,6 +68,7 @@ func (s *InsightsModel) TranscriptionConfigure(req *plugnmeet.InsightsTranscript
 		ServiceType:                        insights.ServiceTypeTranscription,
 		RoomId:                             roomId,
 		RoomTableId:                        roomInfo.DbTableId,
+		RoomSID:                            roomInfo.RoomSid,
 		RoomE2EEKey:                        endToEndEncryptionFeatures.EncryptionKey,
 		TargetUsers:                        usersMap,
 		HiddenAgent:                        true,
@@ -435,7 +436,7 @@ func (s *InsightsModel) AIMeetingSummarizationConfig(req *plugnmeet.InsightsAIMe
 		return fmt.Errorf("insights feature wasn't enabled")
 	}
 	aiMeetingSummarizationFeatures := insightsFeatures.AiFeatures.MeetingSummarizationFeatures
-	resetMinutesForRoom(room, roomInfo.DbTableId)
+	resetMinutesRoomInstance(room, roomInfo.DbTableId, roomInfo.RoomSid)
 	if room.summaryRunning() {
 		return nil
 	}
@@ -448,6 +449,7 @@ func (s *InsightsModel) AIMeetingSummarizationConfig(req *plugnmeet.InsightsAIMe
 		ServiceType:                  insights.ServiceTypeMeetingSummarizing,
 		RoomId:                       roomId,
 		RoomTableId:                  roomInfo.DbTableId,
+		RoomSID:                      roomInfo.RoomSid,
 		RoomE2EEKey:                  endToEndEncryptionFeatures.EncryptionKey,
 		CaptureAllParticipantsTracks: true,
 		HiddenAgent:                  true,

@@ -91,12 +91,17 @@ func (s *InsightsModel) IngestMinutesFinal(msg *nats.Msg) {
 
 // resetMinutesForRoom is called under the controls lock, including when a room ID is reused.
 func resetMinutesForRoom(room *minutesRoom, tableID uint64) {
-	if room.roomTableID.Load() == tableID {
+	resetMinutesRoomInstance(room, tableID, "")
+}
+
+func resetMinutesRoomInstance(room *minutesRoom, tableID uint64, sid string) {
+	if room.roomTableID.Load() == tableID && room.roomSID == sid {
 		return
 	}
 	room.stopSummary()
 	room.mu.Lock()
 	room.cards, room.lastSeq, room.lastApplied = nil, 0, MinutesRequest{}
+	room.roomSID, room.closing, room.archiveCard = sid, false, nil
 	room.windowFloor = time.Time{}
 	room.roomTableID.Store(tableID)
 	room.mu.Unlock()
@@ -113,11 +118,9 @@ func (s *InsightsModel) ControlMinutes(roomID string, req MinutesRequest) (Minut
 		return MinutesSession{}, err
 	}
 	if info == nil || !s.natsService.IsRoomStatusActive(info.Status) {
-		room.stopSummary()
-		s.minutesRooms.CompareAndDelete(roomID, room)
 		return MinutesSession{}, ErrMinutesForbidden
 	}
-	resetMinutesForRoom(room, info.DbTableId)
+	resetMinutesRoomInstance(room, info.DbTableId, info.RoomSid)
 	features := meta.GetRoomFeatures().GetInsightsFeatures()
 	if meta.GetRoomFeatures().GetEndToEndEncryptionFeatures().GetEnabledSelfInsertEncryptionKey() || features == nil {
 		return MinutesSession{}, ErrMinutesForbidden
@@ -141,11 +144,9 @@ func (s *InsightsModel) ReadMinutes(roomID string, since int64, includeCards boo
 		return result, err
 	}
 	if info == nil || !s.natsService.IsRoomStatusActive(info.Status) {
-		room.stopSummary()
-		s.minutesRooms.CompareAndDelete(roomID, room)
 		return result, nil
 	}
-	resetMinutesForRoom(room, info.DbTableId)
+	resetMinutesRoomInstance(room, info.DbTableId, info.RoomSid)
 	if meta.GetRoomFeatures().GetEndToEndEncryptionFeatures().GetEnabledSelfInsertEncryptionKey() {
 		return result, ErrMinutesForbidden
 	}
@@ -184,7 +185,7 @@ func (s *InsightsModel) applyMinutesAction(room *minutesRoom, info *plugnmeet.Na
 		if err := s.ensureMinutesTranscription(info, meta, transcription); err != nil {
 			return err
 		}
-		if !s.minutesRoomActive(info.RoomId, info.DbTableId) {
+		if !s.minutesRoomActive(info.RoomId, info.DbTableId, info.RoomSid) {
 			return ErrMinutesForbidden
 		}
 		transcription.IsEnabled = true
@@ -193,7 +194,7 @@ func (s *InsightsModel) applyMinutesAction(room *minutesRoom, info *plugnmeet.Na
 		if err := s.stopMinutesTranscription(info.RoomId, transcription); err != nil {
 			return err
 		}
-		if !s.minutesRoomActive(info.RoomId, info.DbTableId) {
+		if !s.minutesRoomActive(info.RoomId, info.DbTableId, info.RoomSid) {
 			return nil
 		}
 		return s.natsService.UpdateAndBroadcastRoomMetadata(info.RoomId, meta)
@@ -224,7 +225,7 @@ func (s *InsightsModel) applyMinutesAction(room *minutesRoom, info *plugnmeet.Na
 		if err := s.EndRoomAgentTaskByServiceName(insights.ServiceTypeMeetingSummarizing, info.RoomId, 5*time.Second); err != nil {
 			return err
 		}
-		if !s.minutesRoomActive(info.RoomId, info.DbTableId) {
+		if !s.minutesRoomActive(info.RoomId, info.DbTableId, info.RoomSid) {
 			return ErrMinutesForbidden
 		}
 		summary.IsEnabled = true
@@ -238,17 +239,18 @@ func (s *InsightsModel) applyMinutesAction(room *minutesRoom, info *plugnmeet.Na
 			interval = minutesInterval(*req.IntervalSeconds)
 		}
 		if summarize != nil {
-			providerSummarize := summarize
-			summarize = func(ctx context.Context, text string) (string, error) {
-				if !s.minutesRoomActive(info.RoomId, info.DbTableId) {
-					return "", context.Canceled
+			archive := minutesArchive{s.db, info.RoomId, info.DbTableId, info.RoomSid}
+			room.mu.Lock()
+			room.archiveCard = func(card MinutesCard) error {
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(s.ctx), 5*time.Second)
+				defer cancel()
+				err := archive.addCard(ctx, card)
+				if err != nil {
+					s.logger.WithField("room_sid", archive.sid).Error("failed to archive meeting summary card")
 				}
-				result, err := providerSummarize(ctx, text)
-				if !s.minutesRoomActive(info.RoomId, info.DbTableId) {
-					return "", context.Canceled
-				}
-				return result, err
+				return err
 			}
+			room.mu.Unlock()
 		}
 		room.startSummary(s.ctx, interval, summarize)
 		return nil
@@ -263,7 +265,7 @@ func (s *InsightsModel) applyMinutesAction(room *minutesRoom, info *plugnmeet.Na
 	if req.Action == "stop" {
 		transcriptionErr = s.stopMinutesTranscription(info.RoomId, transcription)
 	}
-	if !s.minutesRoomActive(info.RoomId, info.DbTableId) {
+	if !s.minutesRoomActive(info.RoomId, info.DbTableId, info.RoomSid) {
 		return errors.Join(summaryErr, transcriptionErr)
 	}
 	return errors.Join(summaryErr, transcriptionErr, s.natsService.UpdateAndBroadcastRoomMetadata(info.RoomId, meta))
@@ -277,9 +279,9 @@ func (s *InsightsModel) stopMinutesTranscription(roomID string, features *plugnm
 	return nil
 }
 
-func (s *InsightsModel) minutesRoomActive(roomID string, tableID uint64) bool {
+func (s *InsightsModel) minutesRoomActive(roomID string, tableID uint64, sid string) bool {
 	info, err := s.natsService.GetRoomInfo(roomID)
-	return err == nil && info != nil && info.DbTableId == tableID && s.natsService.IsRoomStatusActive(info.Status)
+	return err == nil && info != nil && info.DbTableId == tableID && info.RoomSid == sid && s.natsService.IsRoomStatusActive(info.Status)
 }
 
 func clearTranscriptionFlags(features *plugnmeet.InsightsTranscriptionFeatures) {
@@ -394,7 +396,7 @@ func minutesTranscriptionPayload(info *plugnmeet.NatsKvRoomInfo, meta *plugnmeet
 	return &insights.InsightsTaskPayload{
 		Task: TaskConfigureAgent, ServiceType: insights.ServiceTypeTranscription, RoomId: info.RoomId,
 		RoomTableId: info.DbTableId, RoomE2EEKey: e2eeKey,
-		HiddenAgent: true, CaptureAllParticipantsTracks: true, Options: options,
+		RoomSID: info.RoomSid, HiddenAgent: true, CaptureAllParticipantsTracks: true, Options: options,
 		AllowedTransLangs: features.AllowedTransLangs, EnabledTranscriptionTransSynthesis: features.IsEnabledSpeechSynthesis,
 	}, nil
 }

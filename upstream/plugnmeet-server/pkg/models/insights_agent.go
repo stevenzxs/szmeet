@@ -71,7 +71,7 @@ func (s *InsightsModel) HandleIncomingAgentTask(msg *nats.Msg) {
 	} else if payload.Task == TaskEndRoomAllAgents {
 		// Never block the NATS subscription on the same control lock an HTTP
 		// command may be holding while waiting for a NATS reply.
-		go s.cleanupEndedInsightsRoom(payload.RoomId, payload.RoomTableId)
+		go s.cleanupEndedInsightsRoom(payload.RoomId, payload.RoomTableId, payload.RoomSID)
 		return
 	} else if payload.Task == TaskGetUserStatus {
 		key := getAgentKey(payload.RoomId, payload.ServiceType)
@@ -106,6 +106,10 @@ func (s *InsightsModel) HandleIncomingAgentTask(msg *nats.Msg) {
 	}
 
 	if payload.Task == TaskConfigureAgent {
+		if payload.RoomSID != "" && !s.minutesRoomActive(payload.RoomId, payload.RoomTableId, payload.RoomSID) {
+			reply(false, "room agent start expired")
+			return
+		}
 		key := getAgentKey(payload.RoomId, payload.ServiceType)
 
 		// 1. Check if we are the leader and the agent is already running locally.
@@ -114,7 +118,7 @@ func (s *InsightsModel) HandleIncomingAgentTask(msg *nats.Msg) {
 		s.lock.RUnlock()
 
 		if ok {
-			if !agent.IsRunning() || agent.RoomTableID() != payload.RoomTableId {
+			if !agent.IsRunning() || agent.RoomTableID() != payload.RoomTableId || (payload.RoomSID != "" && agent.RoomSID() != payload.RoomSID) {
 				s.shutdownAgent(key, agent)
 				ok = false
 			}
@@ -207,10 +211,13 @@ func (s *InsightsModel) manageLocalAgent(payload *insights.InsightsTaskPayload, 
 		return nil
 	}
 	s.lock.Unlock()
-	if !s.minutesRoomActive(payload.RoomId, payload.RoomTableId) {
+	roomInfo, err := s.natsService.GetRoomInfo(payload.RoomId)
+	if err != nil || roomInfo == nil || roomInfo.DbTableId != payload.RoomTableId ||
+		(payload.RoomSID != "" && roomInfo.RoomSid != payload.RoomSID) || !s.natsService.IsRoomStatusActive(roomInfo.Status) {
 		_ = redisLock.Unlock(s.ctx)
 		return fmt.Errorf("room is no longer active")
 	}
+	payload.RoomSID = roomInfo.RoomSid
 
 	s.logger.Infof("no agent found for service '%s' in room %s, creating a new one", payload.ServiceType, payload.RoomId)
 
@@ -242,6 +249,9 @@ func (s *InsightsModel) manageLocalAgent(payload *insights.InsightsTaskPayload, 
 		Logger:          s.logger,
 		Payload:         payload,
 	}
+	if payload.ServiceType == insights.ServiceTypeTranscription {
+		args.ArchiveFinal = s.minutesFinalPublisher(roomInfo, payload.CaptureAllParticipantsTracks)
+	}
 
 	// NOTE: no lock is held here on purpose. NewRoomAgent performs token generation
 	// and a blocking LiveKit room join, which must not stall other agent operations.
@@ -250,7 +260,9 @@ func (s *InsightsModel) manageLocalAgent(payload *insights.InsightsTaskPayload, 
 		_ = redisLock.Unlock(s.ctx)
 		return fmt.Errorf("failed to create insights agent: %w", err)
 	}
-	if !s.minutesRoomActive(payload.RoomId, payload.RoomTableId) || (!payload.Deadline.IsZero() && !time.Now().Before(payload.Deadline)) {
+	current, err := s.natsService.GetRoomInfo(payload.RoomId)
+	if err != nil || current == nil || current.RoomSid != payload.RoomSID || current.DbTableId != payload.RoomTableId ||
+		!s.natsService.IsRoomStatusActive(current.Status) || (!payload.Deadline.IsZero() && !time.Now().Before(payload.Deadline)) {
 		agent.Shutdown()
 		_ = redisLock.Unlock(s.ctx)
 		return fmt.Errorf("room agent start expired")
@@ -346,7 +358,7 @@ func (s *InsightsModel) shutdownAgent(key string, agent *insightsservice.RoomAge
 
 func (s *InsightsModel) reconcileExitedAgent(agent *insightsservice.RoomAgent) {
 	roomID := agent.Room.Name()
-	if !s.minutesRoomActive(roomID, agent.RoomTableID()) {
+	if !s.minutesRoomActive(roomID, agent.RoomTableID(), agent.RoomSID()) {
 		return
 	}
 	room, unlock, err := s.lockInsightsControls(roomID)
@@ -354,7 +366,7 @@ func (s *InsightsModel) reconcileExitedAgent(agent *insightsservice.RoomAgent) {
 		return
 	}
 	defer unlock()
-	if !s.minutesRoomActive(roomID, agent.RoomTableID()) {
+	if !s.minutesRoomActive(roomID, agent.RoomTableID(), agent.RoomSID()) {
 		return
 	}
 	status, err := s.agentStatus(agent.GetServiceType(), roomID)
@@ -410,16 +422,16 @@ func (s *InsightsModel) removeAgentForRoom(serviceType insights.ServiceType, roo
 }
 
 // removeAgentsForRoom now uses the new shutdownAndRemoveAgent method.
-func (s *InsightsModel) cleanupEndedInsightsRoom(roomName string, tableID uint64) {
-	if roomName == "" || tableID == 0 {
+func (s *InsightsModel) cleanupEndedInsightsRoom(roomName string, tableID uint64, sid string) {
+	if roomName == "" || tableID == 0 || sid == "" {
 		return
 	}
-	s.clearMinutesRoom(roomName, tableID)
+	s.closeMinutesRoom(roomName, tableID, sid)
 	s.lock.RLock()
 	// Find all agents that belong to this room without holding a write lock for the whole loop.
 	agents := make(map[string]*insightsservice.RoomAgent)
 	for key, agent := range s.roomAgents {
-		if agent.Room.Name() == roomName && agent.RoomTableID() == tableID {
+		if agent.Room.Name() == roomName && agent.RoomTableID() == tableID && agent.RoomSID() == sid {
 			agents[key] = agent
 		}
 	}

@@ -159,11 +159,11 @@ func (m *RoomModel) onAfterRoomEnded(p *onAfterRoomEndedParams) {
 	}
 
 	// Mark the room as not running in the database.
-	if _, err := m.ds.UpdateRoomStatus(&dbmodels.RoomInfo{RoomId: p.roomId, IsRunning: 0}); err != nil {
+	if _, err := m.ds.UpdateRoomStatus(&dbmodels.RoomInfo{ID: p.dbTableId, Sid: p.roomSid, IsRunning: 0}); err != nil {
 		log.WithError(err).Error("DB error updating status")
 	}
 	if m.productScheduleModel != nil {
-		if err := m.productScheduleModel.MarkEnded(m.ctx, p.roomId); err != nil {
+		if err := m.productScheduleModel.markRoomInstanceEnded(m.ctx, p.roomId, p.roomSid); err != nil {
 			log.WithError(err).Error("Error marking scheduled meeting as ended")
 		}
 	}

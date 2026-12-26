@@ -89,16 +89,16 @@ func (mc *ProductMeetingController) HandleQuickMeeting(c fiber.Ctx) error {
 		nickname = truncateRunes(user.Username, 64)
 	}
 
-	roomID, err := mc.allocateRoomID(c.RequestCtx(), title)
+	room, err := mc.allocateRoomID(c.RequestCtx(), title)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to create meeting room"})
 	}
 	if mc.schedule != nil {
 		// Persist the quick meeting so it appears in history. A failure here
 		// must not break the join flow; RecordQuickMeeting logs the failure.
-		_ = mc.schedule.RecordQuickMeeting(c.RequestCtx(), user, roomID, title, nickname)
+		_ = mc.schedule.RecordQuickMeeting(c.RequestCtx(), user, room.GetRoomId(), title, nickname, room.GetSid())
 	}
-	return mc.issueJoinToken(c, user, roomID, nickname, true)
+	return mc.issueJoinToken(c, user, room.GetRoomId(), nickname, true)
 }
 
 func (mc *ProductMeetingController) HandleJoinMeeting(c fiber.Ctx) error {
@@ -149,12 +149,13 @@ func (mc *ProductMeetingController) HandleJoinMeeting(c fiber.Ctx) error {
 		if scheduled == nil || !isHost {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"status": false, "msg": "room is not active"})
 		}
-		if err := mc.createRoom(c.RequestCtx(), roomID, scheduled.Title); err != nil {
+		room, err := mc.createRoom(c.RequestCtx(), roomID, scheduled.Title)
+		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to start scheduled meeting"})
 		}
-	}
-	if mc.schedule != nil {
-		_ = mc.schedule.MarkStatus(c.RequestCtx(), roomID, dbmodels.MeetingStatusActive)
+		if err = mc.schedule.BindStartedRoom(c.RequestCtx(), scheduled.ID, room.GetSid()); err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to associate scheduled meeting room"})
+		}
 	}
 	nickname := truncateRunes(strings.TrimSpace(req.Nickname), 64)
 	if nickname == "" {
@@ -219,6 +220,7 @@ func (mc *ProductMeetingController) HandleHistory(c fiber.Ctx) error {
 			"status":        item.Status,
 			"has_recording": item.HasRecording,
 			"has_summary":   item.HasSummary,
+			"has_minutes":   item.HasMinutes,
 			"is_owner":      item.HostUserID == user.ID,
 		})
 	}
@@ -238,8 +240,8 @@ func truncateRunes(s string, max int) string {
 	return string(r[:max])
 }
 
-func (mc *ProductMeetingController) createRoom(ctx context.Context, roomID, title string) error {
-	_, err := mc.rooms.CreateRoom(ctx, &plugnmeet.CreateRoomReq{
+func (mc *ProductMeetingController) createRoom(ctx context.Context, roomID, title string) (*plugnmeet.ActiveRoomInfo, error) {
+	return mc.rooms.CreateRoom(ctx, &plugnmeet.CreateRoomReq{
 		RoomId: roomID,
 		Metadata: &plugnmeet.RoomMetadata{
 			RoomTitle:   title,
@@ -253,22 +255,23 @@ func (mc *ProductMeetingController) createRoom(ctx context.Context, roomID, titl
 			},
 		},
 	})
-	return err
 }
 
-func (mc *ProductMeetingController) allocateRoomID(ctx context.Context, title string) (string, error) {
+func (mc *ProductMeetingController) allocateRoomID(ctx context.Context, title string) (*plugnmeet.ActiveRoomInfo, error) {
 	for attempt := 0; attempt < 5; attempt++ {
 		roomID := newProductRoomID()
 		active, _, _ := mc.rooms.IsRoomActive(&plugnmeet.IsRoomActiveReq{RoomId: roomID})
 		if active != nil && active.GetIsActive() {
 			continue
 		}
-		if err := mc.createRoom(ctx, roomID, title); err != nil {
-			return "", err
+		if mc.schedule != nil {
+			if _, err := mc.schedule.GetByRoomID(ctx, roomID); err == nil {
+				continue
+			}
 		}
-		return roomID, nil
+		return mc.createRoom(ctx, roomID, title)
 	}
-	return "", fmt.Errorf("could not allocate unique room id")
+	return nil, fmt.Errorf("could not allocate unique room id")
 }
 
 func (mc *ProductMeetingController) issueJoinToken(c fiber.Ctx, user *dbmodels.ProductUser, roomID, nickname string, isHost bool) error {
