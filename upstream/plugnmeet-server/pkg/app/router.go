@@ -286,6 +286,7 @@ func (r *Router) registerAPIRoutes() {
 
 func (r *Router) registerInsightsRegisterAPIRoutes(api fiber.Router) {
 	insights := api.Group("/insights")
+	r.ctrl.InsightsController.RegisterMinutesRoutes(insights)
 	insights.Post("/supportedLangs", r.ctrl.InsightsController.HandleGetSupportedLangs)
 
 	transcription := insights.Group("/transcription")

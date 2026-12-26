@@ -2,6 +2,7 @@ package insightsservice
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -66,6 +67,7 @@ type RoomAgent struct {
 
 	wg           sync.WaitGroup // Tracks running task goroutines.
 	shuttingDown atomic.Bool    // Set before wg.Wait() so no new goroutines are registered.
+	stopped      chan struct{}
 }
 
 type RoomAgentArgs struct {
@@ -124,6 +126,7 @@ func NewRoomAgent(args *RoomAgentArgs) (*RoomAgent, error) {
 		payload:         args.Payload,
 		natsService:     args.NatsService,
 		redisService:    args.RedisService,
+		stopped:         make(chan struct{}),
 	}
 
 	// Derive E2EE key once if provided
@@ -165,7 +168,7 @@ func NewRoomAgent(args *RoomAgentArgs) (*RoomAgent, error) {
 		OnParticipantConnected: agent.onParticipantConnected,
 	})
 
-	if err := agent.Room.JoinWithToken(agent.conf.LivekitInfo.Host, token, lksdk.WithAutoSubscribe(false)); err != nil {
+	if err := agent.Room.JoinWithToken(agent.conf.LivekitInfo.Host, token, lksdk.WithAutoSubscribe(false), lksdk.WithConnectTimeout(5*time.Second)); err != nil {
 		cancel()
 		return nil, err
 	}
@@ -207,17 +210,21 @@ func (a *RoomAgent) startSynthesisTask() error {
 	}
 
 	// 3. Create the new synthesis task.
-	a.synthesisTask = NewTranscriptionSynthesisTask(a.Ctx, a.conf, a.natsConn, a.logger, synthProvider, synthServiceConfig, a.redisService, a.natsService, a.Room.Name(), a.payload.AllowedTransLangs, a.payload.RoomE2EEKey)
+	task := NewTranscriptionSynthesisTask(a.Ctx, a.conf, a.natsConn, a.logger, synthProvider, synthServiceConfig, a.redisService, a.natsService, a.Room.Name(), a.payload.AllowedTransLangs, a.payload.RoomE2EEKey)
 
 	// 4. Run the task in a goroutine.
+	a.lock.Lock()
 	if a.shuttingDown.Load() {
+		a.lock.Unlock()
 		a.logger.Warn("agent is shutting down, not starting synthesis task")
 		return nil
 	}
+	a.synthesisTask = task
 	a.wg.Add(1)
+	a.lock.Unlock()
 	go func() {
 		defer a.wg.Done()
-		a.synthesisTask.Run()
+		task.Run()
 	}()
 	a.logger.Info("synthesis task started")
 
@@ -228,6 +235,12 @@ func (a *RoomAgent) startSynthesisTask() error {
 func (a *RoomAgent) GetServiceType() insights.ServiceType {
 	return a.payload.ServiceType
 }
+
+func (a *RoomAgent) IsRunning() bool { return !a.shuttingDown.Load() && a.Ctx.Err() == nil }
+
+func (a *RoomAgent) CapturesWholeRoom() bool { return a.payload.CaptureAllParticipantsTracks }
+
+func (a *RoomAgent) RoomTableID() uint64 { return a.payload.RoomTableId }
 
 // UpdateAllowedUsers sets the list of users who are permitted to start tasks with this agent.
 // It also reconciles the state by stopping tasks for any users who are no longer allowed.
@@ -285,7 +298,7 @@ func (a *RoomAgent) ActivateRoomWideTask() {
 // It first checks if the user is in the allowed list.
 func (a *RoomAgent) ActivateTaskForUser(userId string, options []byte) error {
 	if a.payload.CaptureAllParticipantsTracks {
-		return fmt.Errorf("cannot activate task for a single user while in room-wide capture mode")
+		return nil // The user's microphone is already handled by room-wide capture.
 	}
 
 	a.lock.Lock()
@@ -341,6 +354,9 @@ func (a *RoomAgent) GetUserTaskOptions(userId string) (insights.ServiceType, []b
 
 // EndTasksForUser stops all processing pipelines for a specific user.
 func (a *RoomAgent) EndTasksForUser(userId string) {
+	if a.payload.CaptureAllParticipantsTracks {
+		return // Per-user controls do not change a room-wide session.
+	}
 	a.lock.Lock()
 	a.endTasksForUser(userId)
 	a.lock.Unlock()
@@ -462,7 +478,7 @@ func (a *RoomAgent) onTrackPublished(publication *lksdk.RemoteTrackPublication, 
 // onTrackSubscribed is a LiveKit callback that triggers when the agent successfully subscribes to a track.
 // It creates the audio processing pipeline and starts the insights.Task.
 func (a *RoomAgent) onTrackSubscribed(track *webrtc.TrackRemote, publication *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
-	if !a.isMicrophoneOpusTrack(publication) {
+	if !a.isMicrophoneOpusTrack(publication) || a.isSystemAgent(rp.Identity()) {
 		return
 	}
 	a.logger.WithFields(logrus.Fields{
@@ -478,6 +494,15 @@ func (a *RoomAgent) onTrackSubscribed(track *webrtc.TrackRemote, publication *lk
 	var options []byte
 	if a.payload.CaptureAllParticipantsTracks {
 		options = copyBytes(a.payload.Options)
+		if a.payload.ServiceType == insights.ServiceTypeTranscription {
+			var err error
+			options, err = participantTranscriptionOptions(options, rp.Name(), primaryId)
+			if err != nil {
+				a.lock.RUnlock()
+				a.logger.WithError(err).Warn("invalid room-wide transcription options")
+				return
+			}
+		}
 	} else {
 		userOptions, ok := a.activeUserTasks[primaryId]
 		if !ok {
@@ -513,6 +538,11 @@ func (a *RoomAgent) onTrackSubscribed(track *webrtc.TrackRemote, publication *lk
 	}
 
 	a.lock.Lock()
+	if a.shuttingDown.Load() {
+		a.lock.Unlock()
+		cancel()
+		return
+	}
 	trackID := publication.SID()
 
 	// The task may have ended while the transcoder was built; drop the stale
@@ -549,13 +579,6 @@ func (a *RoomAgent) onTrackSubscribed(track *webrtc.TrackRemote, publication *lk
 	}
 	a.activePipelines[primaryId] = pipeline
 
-	// Launch the agent's single, pre-created task and it's non-blocking call
-	// but use go just for safety
-	if a.shuttingDown.Load() {
-		a.lock.Unlock()
-		a.logger.Warn("agent is shutting down, not starting task for participant")
-		return
-	}
 	a.wg.Add(1)
 	a.lock.Unlock()
 
@@ -574,6 +597,18 @@ func (a *RoomAgent) onTrackSubscribed(track *webrtc.TrackRemote, publication *lk
 	}()
 
 	a.logger.Infof("activated task for participant %s", rp.Identity())
+}
+
+func participantTranscriptionOptions(options []byte, name, identity string) ([]byte, error) {
+	var opts insights.TranscriptionOptions
+	if err := json.Unmarshal(options, &opts); err != nil {
+		return nil, err
+	}
+	opts.UserName = name
+	if opts.UserName == "" {
+		opts.UserName = identity
+	}
+	return json.Marshal(opts)
 }
 
 func (a *RoomAgent) onTrackMuted(pub lksdk.TrackPublication, p lksdk.Participant) {
@@ -645,6 +680,7 @@ func (a *RoomAgent) onTrackUnsubscribed(track *webrtc.TrackRemote, publication *
 // Shutdown gracefully disconnects the agent from the LiveKit room and cancels all running tasks.
 func (a *RoomAgent) Shutdown() {
 	a.shutdownOnce()
+	<-a.stopped
 }
 
 // shutdownOnce performs the teardown exactly once, regardless of whether it is
@@ -654,7 +690,12 @@ func (a *RoomAgent) shutdownOnce() {
 		// already shutting
 		return
 	}
+	defer close(a.stopped)
+	// Rendezvous with pipeline registration before waiting on the task group.
+	a.lock.Lock()
+	a.lock.Unlock()
 	a.logger.Infoln("received shutdown signal, cleaning up room agent")
+	a.cancel()
 
 	if a.Room != nil {
 		a.Room.Disconnect()
@@ -663,7 +704,6 @@ func (a *RoomAgent) shutdownOnce() {
 	if a.synthesisTask != nil {
 		a.synthesisTask.Shutdown()
 	}
-	a.cancel()
 
 	// Wait for task goroutines to finish before tearing down the room connection.
 	a.wg.Wait()
@@ -672,7 +712,7 @@ func (a *RoomAgent) shutdownOnce() {
 // onDisconnected is a LiveKit callback that triggers when the agent is disconnected from the room.
 func (a *RoomAgent) onDisconnected() {
 	a.logger.Infoln("agent disconnected from room")
-	a.shutdownOnce()
+	go a.shutdownOnce()
 }
 
 // isSystemAgent can use to ignore user's track to consider

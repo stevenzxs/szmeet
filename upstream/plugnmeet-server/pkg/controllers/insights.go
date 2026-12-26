@@ -26,6 +26,7 @@ type InsightsController struct {
 	app             *config.AppConfig
 	nc              *nats.Conn
 	agentTaskSub    *nats.Subscription
+	minutesFinalSub *nats.Subscription
 	summarizeJobSub jetstream.ConsumeContext
 	natsService     *natsservice.NatsService
 	logger          *logrus.Entry
@@ -58,6 +59,11 @@ func (i *InsightsController) Initialize() error {
 	if err := i.subscribeToAgentTaskRequests(); err != nil {
 		return err
 	}
+	sub, err := i.nc.Subscribe(insights.MinutesFinalSubject, i.insightsModel.IngestMinutesFinal)
+	if err != nil {
+		return fmt.Errorf("subscribe to minutes transcript: %w", err)
+	}
+	i.minutesFinalSub = sub
 	if err := i.subscribeToSummarizeJobs(i.ctx); err != nil {
 		return err
 	}
@@ -65,6 +71,9 @@ func (i *InsightsController) Initialize() error {
 }
 
 func (i *InsightsController) Shutdown() {
+	if i.minutesFinalSub != nil {
+		_ = i.minutesFinalSub.Unsubscribe()
+	}
 	if i.agentTaskSub != nil {
 		if err := i.agentTaskSub.Unsubscribe(); err != nil {
 			i.logger.WithError(err).Errorln("failed to unsubscribe from agent tasks")
@@ -122,6 +131,12 @@ func (i *InsightsController) subscribeToSummarizeJobs(ctx context.Context) error
 		// Pass the payload to a new model method for processing.
 		if err := i.insightsModel.StartProcessingSummarizeJob(&payload, metadata); err != nil {
 			log.WithError(err).Error("failed to process summarize job")
+			if errors.Is(err, insights.ErrUnsupportedSummaryAudio) {
+				if err := msg.Term(); err != nil {
+					log.WithError(err).Error("failed to terminate unsupported audio summary job")
+				}
+				return
+			}
 			if err := msg.NakWithDelay(time.Minute * 5); err != nil {
 				log.WithError(err).Error("failed to send NAK with delay")
 			}

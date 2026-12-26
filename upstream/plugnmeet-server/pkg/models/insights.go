@@ -3,6 +3,7 @@ package models
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -32,13 +33,15 @@ const (
 	TaskUserStart                 = "userStart"
 	TaskUserEnd                   = "userEnd"
 	TaskGetUserStatus             = "getUserStatus"
+	TaskGetRoomAgentStatus        = "getRoomAgentStatus"
 	TaskEndRoomAgentByServiceName = "endRoomAgentByServiceName"
 	TaskEndRoomAllAgents          = "endRoomAllAgents"
 )
 
 type AgentTaskResponse struct {
-	Status bool   `json:"status"`
-	Msg    string `json:"msg"`
+	Status   bool   `json:"status"`
+	Msg      string `json:"msg"`
+	RoomWide bool   `json:"room_wide,omitempty"`
 }
 
 type InsightsModel struct {
@@ -51,6 +54,8 @@ type InsightsModel struct {
 	logger        *logrus.Entry
 	lock          sync.RWMutex
 	roomAgents    map[string]*insightsservice.RoomAgent // Maps a unique key (roomName@serviceName) to a dedicated agent
+	agentLeases   map[string]*redisservice.Lock
+	minutesRooms  sync.Map // room ID -> *minutesRoom
 	redisService  *redisservice.RedisService
 	natsService   *natsservice.NatsService
 	artifactModel *ArtifactModel
@@ -81,6 +86,7 @@ func NewInsightsModel(args InsightsModelArgs) *InsightsModel {
 		redisService:  args.RedisService,
 		natsService:   args.NatsService,
 		roomAgents:    make(map[string]*insightsservice.RoomAgent),
+		agentLeases:   make(map[string]*redisservice.Lock),
 		artifactModel: args.ArtifactModel,
 		logger:        args.Logger.WithField("model", "insights"),
 	}
@@ -90,6 +96,7 @@ func NewInsightsModel(args InsightsModelArgs) *InsightsModel {
 func (s *InsightsModel) ConfigureAgent(payload *insights.InsightsTaskPayload, timeout time.Duration) error {
 	s.logger.Infof("Sending request to configure agent for service '%s' in room '%s'", payload.ServiceType, payload.RoomId)
 
+	payload.Deadline = time.Now().Add(timeout)
 	p, err := json.Marshal(payload)
 	if err != nil {
 		return err
@@ -167,11 +174,19 @@ func (s *InsightsModel) EndAgentTaskForUser(payload *insights.InsightsTaskPayloa
 
 func (s *InsightsModel) EndRoomAgentTaskByServiceName(serviceType insights.ServiceType, roomName string, timeout time.Duration) error {
 	s.logger.Infof("Publishing end task request for service '%s' in room '%s'", serviceType, roomName)
+	if s.removeAgentForRoom(serviceType, roomName) {
+		return nil
+	}
+	leaseHeld, err := s.agentLeaseHeld(serviceType, roomName)
+	if err != nil || !leaseHeld {
+		return err
+	}
 
 	payload := &insights.InsightsTaskPayload{
 		Task:        TaskEndRoomAgentByServiceName,
 		ServiceType: serviceType,
 		RoomId:      roomName,
+		Deadline:    time.Now().Add(timeout),
 	}
 	p, err := json.Marshal(payload)
 	if err != nil {
@@ -180,6 +195,10 @@ func (s *InsightsModel) EndRoomAgentTaskByServiceName(serviceType insights.Servi
 
 	msg, err := s.natsConn.Request(insights.InsightsNatsChannel, p, timeout)
 	if err != nil {
+		// A timeout is success only if the leader actually released its lease.
+		if held, leaseErr := s.agentLeaseHeld(serviceType, roomName); leaseErr == nil && !held {
+			return nil
+		}
 		return fmt.Errorf("NATS request failed: %w", err)
 	}
 
@@ -196,10 +215,10 @@ func (s *InsightsModel) EndRoomAgentTaskByServiceName(serviceType insights.Servi
 }
 
 // EndRoomAllAgentTasks will close everything for this room
-func (s *InsightsModel) EndRoomAllAgentTasks(roomName string) error {
+func (s *InsightsModel) EndRoomAllAgentTasks(roomName string, tableID uint64) error {
 	s.logger.Infof("Publishing end all room tasks request for room '%s'", roomName)
 	payload := &insights.InsightsTaskPayload{
-		Task: TaskEndRoomAllAgents,
+		Task: TaskEndRoomAllAgents, RoomId: roomName, RoomTableId: tableID,
 	}
 	p, err := json.Marshal(payload)
 	if err != nil {
@@ -289,6 +308,10 @@ func (s *InsightsModel) GetSupportedLanguagesForService(ctx context.Context, ser
 }
 
 func (s *InsightsModel) Shutdown() {
+	s.minutesRooms.Range(func(key, _ any) bool {
+		s.clearMinutesRoom(key.(string), 0)
+		return true
+	})
 	s.lock.RLock()
 	// Find all agents that belong to this room without holding a write lock for the whole loop.
 	toShutdown := make([]string, 0)
@@ -319,8 +342,8 @@ func (s *InsightsModel) StartProcessingSummarizeJob(payload *insights.SummarizeJ
 	originalPath := payload.FilePath // copy the original path for defer usage
 	defer func() {
 		if err != nil {
-			if insights.SummarizeJobMaxDeliverNum == metadata.NumDelivered {
-				log.Warnf("Maximum number of retrying passed, limit: %d, delivered: %d", insights.SummarizeJobMaxDeliverNum, metadata.NumDelivered)
+			if insights.SummarizeJobMaxDeliverNum == metadata.NumDelivered || errors.Is(err, insights.ErrUnsupportedSummaryAudio) {
+				log.Warn("discarding failed meeting summary audio")
 				// so, maximum delivery done, and we can delete the original file to ensure it's remain as orphan
 				if s.appConfig.Hooks != nil {
 					req := &hooks.DeleteHookData{
@@ -344,6 +367,9 @@ func (s *InsightsModel) StartProcessingSummarizeJob(payload *insights.SummarizeJ
 	if err != nil {
 		log.WithError(err).Error("failed to get provider account")
 		return err
+	}
+	if serviceConfig.Provider == config.ProviderBailian {
+		return insights.ErrUnsupportedSummaryAudio
 	}
 
 	// 1.5. Configuration bridge: if system settings has meeting notes enabled with
@@ -447,7 +473,8 @@ func (s *InsightsModel) OnAfterRoomEnded(dbTableId uint64, roomId, roomSid strin
 		"method":        "OnAfterRoomEnded",
 	})
 
-	if err := s.EndRoomAllAgentTasks(roomId); err != nil {
+	s.clearMinutesRoom(roomId, dbTableId)
+	if err := s.EndRoomAllAgentTasks(roomId, dbTableId); err != nil {
 		log.WithError(err).Error("Error in agent task cleanup")
 	}
 

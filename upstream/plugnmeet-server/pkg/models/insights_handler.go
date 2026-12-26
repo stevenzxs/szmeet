@@ -11,11 +11,16 @@ import (
 )
 
 func (s *InsightsModel) TranscriptionConfigure(req *plugnmeet.InsightsTranscriptionConfigReq, roomId string) error {
+	room, unlock, err := s.lockInsightsControls(roomId)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	roomInfo, metadata, err := s.natsService.GetRoomInfoWithMetadata(roomId)
 	if err != nil {
 		return err
 	}
-	if metadata == nil {
+	if roomInfo == nil || metadata == nil || !s.natsService.IsRoomStatusActive(roomInfo.Status) {
 		return fmt.Errorf("empty room medata")
 	}
 
@@ -27,6 +32,16 @@ func (s *InsightsModel) TranscriptionConfigure(req *plugnmeet.InsightsTranscript
 	insightsFeatures := metadata.RoomFeatures.InsightsFeatures
 	if !insightsFeatures.IsAllow || !insightsFeatures.TranscriptionFeatures.IsAllow {
 		return fmt.Errorf("insights feature wasn't enabled")
+	}
+	resetMinutesForRoom(room, roomInfo.DbTableId)
+	state, err := s.agentStatus(insights.ServiceTypeTranscription, roomId)
+	if err != nil {
+		return err
+	}
+	if state.RoomWide {
+		// A legacy configure request cannot overwrite the options of an automatic
+		// room-wide session. Stop it explicitly before switching to a target list.
+		return nil
 	}
 
 	insightsFeatures.TranscriptionFeatures.IsEnabled = true
@@ -72,7 +87,12 @@ func (s *InsightsModel) TranscriptionConfigure(req *plugnmeet.InsightsTranscript
 }
 
 func (s *InsightsModel) EndTranscription(roomId string) error {
-	err := s.EndRoomAgentTaskByServiceName(insights.ServiceTypeTranscription, roomId, 5*time.Second)
+	_, unlock, err := s.lockInsightsControls(roomId)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	err = s.EndRoomAgentTaskByServiceName(insights.ServiceTypeTranscription, roomId, 5*time.Second)
 	if err != nil {
 		return err
 	}
@@ -88,19 +108,23 @@ func (s *InsightsModel) broadcastEndTranscription(roomId string) error {
 	if err != nil {
 		return err
 	}
-	if metadata == nil || !metadata.RoomFeatures.InsightsFeatures.TranscriptionFeatures.IsEnabled {
+	features := metadata.GetRoomFeatures().GetInsightsFeatures().GetTranscriptionFeatures()
+	if features == nil {
 		// already ended or room closed
 		return nil
 	}
 
-	metadata.RoomFeatures.InsightsFeatures.TranscriptionFeatures.IsEnabled = false
-	metadata.RoomFeatures.InsightsFeatures.TranscriptionFeatures.IsEnabledTranslation = false
-	metadata.RoomFeatures.InsightsFeatures.TranscriptionFeatures.IsEnabledSpeechSynthesis = false
+	clearTranscriptionFlags(features)
 
 	return s.natsService.UpdateAndBroadcastRoomMetadata(roomId, metadata)
 }
 
 func (s *InsightsModel) TranscriptionUserSession(req *plugnmeet.InsightsTranscriptionUserSessionReq, roomId, userId string) error {
+	_, unlock, err := s.lockInsightsControls(roomId)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if req.Action == plugnmeet.InsightsUserSessionAction_USER_SESSION_ACTION_START {
 		if req.SpokenLang == nil || *req.SpokenLang == "" {
 			return fmt.Errorf("spoken lang is required")
@@ -388,11 +412,16 @@ func (s *InsightsModel) EndAITextChat(roomId string) error {
 }
 
 func (s *InsightsModel) AIMeetingSummarizationConfig(req *plugnmeet.InsightsAIMeetingSummarizationConfigReq, roomId string) error {
+	room, unlock, err := s.lockInsightsControls(roomId)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	roomInfo, metadata, err := s.natsService.GetRoomInfoWithMetadata(roomId)
 	if err != nil {
 		return err
 	}
-	if roomInfo == nil {
+	if roomInfo == nil || metadata == nil || !s.natsService.IsRoomStatusActive(roomInfo.Status) {
 		return fmt.Errorf("empty room medata")
 	}
 
@@ -406,6 +435,10 @@ func (s *InsightsModel) AIMeetingSummarizationConfig(req *plugnmeet.InsightsAIMe
 		return fmt.Errorf("insights feature wasn't enabled")
 	}
 	aiMeetingSummarizationFeatures := insightsFeatures.AiFeatures.MeetingSummarizationFeatures
+	resetMinutesForRoom(room, roomInfo.DbTableId)
+	if room.summaryRunning() {
+		return nil
+	}
 
 	aiMeetingSummarizationFeatures.IsEnabled = true
 	aiMeetingSummarizationFeatures.SummarizationPrompt = req.SummarizationPrompt
@@ -439,13 +472,12 @@ func (s *InsightsModel) AIMeetingSummarizationConfig(req *plugnmeet.InsightsAIMe
 }
 
 func (s *InsightsModel) EndEndAIMeetingSummarization(roomId string) error {
-	metadata, err := s.natsService.GetRoomMetadataStruct(roomId)
+	room, unlock, err := s.lockInsightsControls(roomId)
 	if err != nil {
 		return err
 	}
-	if metadata == nil {
-		return fmt.Errorf("empty room medata")
-	}
+	defer unlock()
+	room.stopSummary()
 
 	err = s.EndRoomAgentTaskByServiceName(insights.ServiceTypeMeetingSummarizing, roomId, 5*time.Second)
 	if err != nil {
@@ -455,6 +487,17 @@ func (s *InsightsModel) EndEndAIMeetingSummarization(roomId string) error {
 	// analytics
 	s.artifactModel.HandleAnalyticsEvent(roomId, plugnmeet.AnalyticsEvents_ANALYTICS_EVENT_ROOM_INSIGHTS_AI_MEETING_SUMMARIZATION_STATUS, new(plugnmeet.AnalyticsStatus_ANALYTICS_STATUS_ENDED.String()), nil)
 
-	metadata.RoomFeatures.InsightsFeatures.AiFeatures.MeetingSummarizationFeatures.IsEnabled = false
-	return s.natsService.UpdateAndBroadcastRoomMetadata(roomId, metadata)
+	return s.clearLegacySummaryFlag(roomId)
+}
+
+func (s *InsightsModel) clearLegacySummaryFlag(roomID string) error {
+	meta, err := s.natsService.GetRoomMetadataStruct(roomID)
+	if err != nil {
+		return err
+	}
+	if summary := meta.GetRoomFeatures().GetInsightsFeatures().GetAiFeatures().GetMeetingSummarizationFeatures(); summary.GetIsEnabled() {
+		summary.IsEnabled = false
+		return s.natsService.UpdateAndBroadcastRoomMetadata(roomID, meta)
+	}
+	return nil
 }

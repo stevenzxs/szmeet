@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/livekit/media-sdk"
 	"github.com/mynaparrot/plugnmeet-protocol/plugnmeet"
@@ -13,6 +14,7 @@ import (
 const (
 	InsightsNatsChannel  = "plug-n-meet-insights"
 	SynthesisNatsChannel = "plug-n-meet-transcription-output-%s"
+	MinutesFinalSubject  = "plug-n-meet-insights-minutes-final"
 
 	InsightsJobsStream          = "pnm-insights-jobs"
 	SummarizeJobQueueSubject    = InsightsJobsStream + "-summarize"
@@ -47,6 +49,16 @@ type TranscriptionEvent struct {
 // ErrTranscriptionUnrecoverable signals that the task gave up; the caller must
 // release the audio pipeline instead of expecting a recovery.
 var ErrTranscriptionUnrecoverable = errors.New("transcription stream is unrecoverable")
+
+// ErrUnsupportedSummaryAudio marks a permanent provider rejection of audio input.
+var ErrUnsupportedSummaryAudio = errors.New("provider cannot summarize an audio file directly")
+
+type MinutesFinalEvent struct {
+	RoomID      string    `json:"room_id"`
+	RoomTableID uint64    `json:"room_table_id"`
+	At          time.Time `json:"at"`
+	Text        string    `json:"text"`
+}
 
 // ServiceType defines the canonical name for an insights service.
 type ServiceType string
@@ -119,6 +131,7 @@ type InsightsTaskPayload struct {
 	EnabledTranscriptionTransSynthesis bool            `json:"enabled_transcription_trans_synthesis"`
 	AgentName                          *string         `json:"agent_name,omitempty"`
 	HiddenAgent                        bool            `json:"hidden_agent"`
+	Deadline                           time.Time       `json:"deadline,omitzero"`
 }
 
 // TranscriptionOptions defines the structure for options passed to the transcription service.
