@@ -32,7 +32,6 @@ const controller = new MinutesSessionController({
 });
 
 const toggleSummary = () => controller.setSummary(!getFlags().summarization_enabled);
-const setTranscription = (enabled: boolean) => controller.setTranscription(enabled);
 
 export function useMinutesSessionSync() {
   const blocked = useAppSelector(
@@ -70,6 +69,5 @@ export function useMinutesSessionSync() {
     blocked,
     canControl: isAdmin && !blocked,
     onToggleSummary: toggleSummary,
-    onToggleTranscription: setTranscription,
   };
 }

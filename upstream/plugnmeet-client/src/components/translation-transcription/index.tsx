@@ -32,6 +32,7 @@ const TranslationTranscription = () => {
       !!state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.transcriptionFeatures
         ?.isEnabled,
   );
+  const showLocalSubtitles = useAppSelector((state) => state.speechServices.showLocalSubtitles);
   const { start, stop } = useSubtitleSpeechSynthesis();
 
   const [, setIsOpenPopover] = useState<boolean>(false);
@@ -149,7 +150,8 @@ const TranslationTranscription = () => {
 
   return (
     transcriptionFeatures &&
-    transcriptionFeatures.isEnabled && (
+    transcriptionFeatures.isEnabled &&
+    showLocalSubtitles && (
       <div className="speechService absolute bottom-0 start-0 end-0 z-20">
         <div className="wrap">
           <SpeechSettingsModal

@@ -14,6 +14,7 @@ const { mockState, dispatch } = vi.hoisted(() => ({
       finalText: { id: 'f1', time: '10:00', from: '', text: '你好世界。' },
       interimText: undefined,
       lastFinalTexts: [],
+      showLocalSubtitles: true,
     },
     session: {
       currentUser: { userId: 'u1', metadata: { isAdmin: true } },

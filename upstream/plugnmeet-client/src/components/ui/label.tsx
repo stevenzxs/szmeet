@@ -2,9 +2,10 @@ import * as React from 'react';
 import { cn } from '../../lib/utils';
 
 const Label = React.forwardRef<HTMLLabelElement, React.LabelHTMLAttributes<HTMLLabelElement>>(
-  ({ className, ...props }, ref) => (
+  ({ className, htmlFor, ...props }, ref) => (
     <label
       ref={ref}
+      htmlFor={htmlFor}
       className={cn(
         'text-sm font-medium leading-none text-suite-text dark:text-suite-text-dark',
         'peer-disabled:cursor-not-allowed peer-disabled:opacity-70',

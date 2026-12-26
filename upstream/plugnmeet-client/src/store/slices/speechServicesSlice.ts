@@ -14,6 +14,7 @@ const initialState: ISpeechServices = {
   interimText: undefined,
   finalText: undefined,
   lastFinalTexts: [],
+  showLocalSubtitles: true,
 };
 
 const speechServicesSlice = createSlice({
@@ -38,6 +39,9 @@ const speechServicesSlice = createSlice({
     },
     updateSubtitleFontSize: (state, action: PayloadAction<number>) => {
       state.subtitleFontSize = action.payload;
+    },
+    setShowLocalSubtitles: (state, action: PayloadAction<boolean>) => {
+      state.showLocalSubtitles = action.payload;
     },
     addSpeechSubtitleText: (state, action: PayloadAction<ISpeechSubtitleText>) => {
       if (action.payload.type === 'interim') {
@@ -72,6 +76,7 @@ const speechServicesSlice = createSlice({
 export const {
   updateSelectedSubtitleLang,
   updateSubtitleFontSize,
+  setShowLocalSubtitles,
   addSpeechSubtitleText,
   setSpeechToTextLastFinalTexts,
 } = speechServicesSlice.actions;

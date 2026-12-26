@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, FileExport, FileText } from '@ricons/tabler';
+import { Download, FileDownload, FileExport, FileText } from '@ricons/tabler';
 import { apiRequest } from '../api';
 import AdminViewToggle from '../components/AdminViewToggle';
 import MinutesDetailDialog from '../components/MinutesDetailDialog';
-import AdminDataCard from '../components/admin/AdminDataCard';
+import AdminDataCard, { LoadingOverlay } from '../components/admin/AdminDataCard';
 import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
 import AdminPagination from '../components/admin/AdminPagination';
 import TableIconButton from '../components/admin/TableIconButton';
 import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
+import { downloadMeetingMinutes } from '../minutesDownload';
 import { showToast } from '../toast';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -38,6 +39,8 @@ interface AdminHistoryItem {
   status: string;
   has_recording: boolean;
   has_summary: boolean;
+  /** 后端逐条返回：是否已持久化 AI 会议纪要（可下载）。 */
+  has_minutes?: boolean;
 }
 
 function pad(n: number): string {
@@ -114,6 +117,15 @@ const AdminHistoryPage: React.FC = () => {
     }
   };
 
+  const downloadMinutes = async (roomId: string) => {
+    setError('');
+    try {
+      await downloadMeetingMinutes(roomId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '下载会议纪要失败');
+    }
+  };
+
   // 后端已按 keyword/recording 过滤并分页，前端直接渲染当前页数据。
   const filtered = items;
 
@@ -146,6 +158,13 @@ const AdminHistoryPage: React.FC = () => {
           label="下载会议录制"
           icon={Download}
           onClick={() => downloadRecording(it.room_id)}
+        />
+      )}
+      {it.has_minutes === true && (
+        <TableIconButton
+          label="下载会议纪要"
+          icon={FileDownload}
+          onClick={() => downloadMinutes(it.room_id)}
         />
       )}
       <TableIconButton
@@ -213,111 +232,101 @@ const AdminHistoryPage: React.FC = () => {
         toolbar={<AdminViewToggle value={view} onChange={setView} label="会议历史显示方式" />}
         footer={<AdminPagination total={total} page={page} pageSize={10} onPageChange={setPage} />}
       >
-        {view === 'table' ? (
-          <Table>
-            <caption className="sr-only">会议历史列表</caption>
-            <TableHeader>
-              <TableRow className="h-12 border-b-0">
-                <TableHead>会议主题</TableHead>
-                <TableHead>开始时间</TableHead>
-                <TableHead>结束时间</TableHead>
-                <TableHead>会议号</TableHead>
-                <TableHead>录制</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={6}
-                    className="h-24 text-center text-suite-muted dark:text-suite-muted-dark"
-                  >
-                    加载中…
-                  </TableCell>
+        <div className="relative" aria-busy={loading}>
+          {view === 'table' ? (
+            <Table>
+              <caption className="sr-only">会议历史列表</caption>
+              <TableHeader>
+                <TableRow className="h-12 border-b-0">
+                  <TableHead>会议主题</TableHead>
+                  <TableHead>开始时间</TableHead>
+                  <TableHead>结束时间</TableHead>
+                  <TableHead>会议号</TableHead>
+                  <TableHead>录制</TableHead>
+                  <TableHead>操作</TableHead>
                 </TableRow>
-              ) : filtered.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={6}
-                    className="h-24 text-center text-suite-muted dark:text-suite-muted-dark"
-                  >
-                    暂无会议历史
-                  </TableCell>
-                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {!loading && filtered.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={6}
+                      className="h-24 text-center text-suite-muted dark:text-suite-muted-dark"
+                    >
+                      暂无会议历史
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filtered.map((it) => (
+                    <TableRow key={it.room_id}>
+                      <TableCell className="font-medium">{it.title}</TableCell>
+                      <TableCell>{formatShortDateTime(it.start_time)}</TableCell>
+                      <TableCell>{formatEndWithDuration(it.start_time, it.end_time)}</TableCell>
+                      <TableCell className="font-mono">{formatRoomId(it.room_id)}</TableCell>
+                      <TableCell>
+                        <span
+                          className={
+                            it.has_recording
+                              ? 'text-suite-text dark:text-suite-text-dark'
+                              : 'text-suite-muted dark:text-suite-muted-dark'
+                          }
+                        >
+                          {it.has_recording ? '已录制' : '无录制'}
+                        </span>
+                      </TableCell>
+                      <TableCell>{renderActions(it)}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          ) : (
+            <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+              {!loading && filtered.length === 0 ? (
+                <p className="py-8 text-center text-xs text-suite-muted sm:col-span-2 xl:col-span-3 dark:text-suite-muted-dark">
+                  暂无会议历史
+                </p>
               ) : (
                 filtered.map((it) => (
-                  <TableRow key={it.room_id}>
-                    <TableCell className="font-medium">{it.title}</TableCell>
-                    <TableCell>{formatShortDateTime(it.start_time)}</TableCell>
-                    <TableCell>{formatEndWithDuration(it.start_time, it.end_time)}</TableCell>
-                    <TableCell className="font-mono">{formatRoomId(it.room_id)}</TableCell>
-                    <TableCell>
-                      <span
-                        className={
-                          it.has_recording
-                            ? 'text-suite-text dark:text-suite-text-dark'
-                            : 'text-suite-muted dark:text-suite-muted-dark'
-                        }
-                      >
-                        {it.has_recording ? '已录制' : '无录制'}
-                      </span>
-                    </TableCell>
-                    <TableCell>{renderActions(it)}</TableCell>
-                  </TableRow>
+                  <article
+                    key={it.room_id}
+                    className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-suite-border p-4 dark:border-suite-border-dark"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="break-words text-sm text-suite-text dark:text-suite-text-dark">
+                        {it.title}
+                      </h2>
+                      {renderActions(it)}
+                    </div>
+                    <dl className="flex flex-col gap-[7px]">
+                      <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
+                        <dt className="text-suite-muted dark:text-suite-muted-dark">开始时间</dt>
+                        <dd className="font-medium">{formatShortDateTime(it.start_time)}</dd>
+                      </div>
+                      <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
+                        <dt className="text-suite-muted dark:text-suite-muted-dark">结束时间</dt>
+                        <dd className="font-medium">
+                          {formatEndWithDuration(it.start_time, it.end_time)}
+                        </dd>
+                      </div>
+                      <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
+                        <dt className="text-suite-muted dark:text-suite-muted-dark">会议号</dt>
+                        <dd className="break-all font-mono font-medium">
+                          {formatRoomId(it.room_id)}
+                        </dd>
+                      </div>
+                      <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
+                        <dt className="text-suite-muted dark:text-suite-muted-dark">录制状态</dt>
+                        <dd className="font-medium">{it.has_recording ? '已录制' : '无录制'}</dd>
+                      </div>
+                    </dl>
+                  </article>
                 ))
               )}
-            </TableBody>
-          </Table>
-        ) : (
-          <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-            {loading ? (
-              <p className="py-8 text-center text-xs text-suite-muted sm:col-span-2 xl:col-span-3 dark:text-suite-muted-dark">
-                加载中…
-              </p>
-            ) : filtered.length === 0 ? (
-              <p className="py-8 text-center text-xs text-suite-muted sm:col-span-2 xl:col-span-3 dark:text-suite-muted-dark">
-                暂无会议历史
-              </p>
-            ) : (
-              filtered.map((it) => (
-                <article
-                  key={it.room_id}
-                  className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-suite-border p-4 dark:border-suite-border-dark"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="break-words text-sm text-suite-text dark:text-suite-text-dark">
-                      {it.title}
-                    </h2>
-                    {renderActions(it)}
-                  </div>
-                  <dl className="flex flex-col gap-[7px]">
-                    <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
-                      <dt className="text-suite-muted dark:text-suite-muted-dark">开始时间</dt>
-                      <dd className="font-medium">{formatShortDateTime(it.start_time)}</dd>
-                    </div>
-                    <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
-                      <dt className="text-suite-muted dark:text-suite-muted-dark">结束时间</dt>
-                      <dd className="font-medium">
-                        {formatEndWithDuration(it.start_time, it.end_time)}
-                      </dd>
-                    </div>
-                    <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
-                      <dt className="text-suite-muted dark:text-suite-muted-dark">会议号</dt>
-                      <dd className="break-all font-mono font-medium">
-                        {formatRoomId(it.room_id)}
-                      </dd>
-                    </div>
-                    <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
-                      <dt className="text-suite-muted dark:text-suite-muted-dark">录制状态</dt>
-                      <dd className="font-medium">{it.has_recording ? '已录制' : '无录制'}</dd>
-                    </div>
-                  </dl>
-                </article>
-              ))
-            )}
-          </div>
-        )}
+            </div>
+          )}
+          {loading && <LoadingOverlay />}
+        </div>
       </AdminDataCard>
 
       <MinutesDetailDialog
