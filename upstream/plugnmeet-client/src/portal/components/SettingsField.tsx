@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -9,14 +9,20 @@ import { settingsError } from '../systemSettings';
 export const settingsMuted = 'text-xs text-suite-muted dark:text-suite-muted-dark';
 export const settingsDanger = 'text-xs text-suite-danger dark:text-suite-danger-dark';
 
-export function SettingsHeading({ icon, title, description }: {
+export function SettingsHeading({
+  icon,
+  title,
+  description,
+}: {
   icon: React.ReactNode;
   title: string;
   description: string;
 }) {
   return (
     <CardHeader className="flex-row items-start gap-2 pb-3">
-      <span aria-hidden="true" className="mt-0.5 text-suite-primary dark:text-suite-primary-dark">{icon}</span>
+      <span aria-hidden="true" className="mt-0.5 text-suite-primary dark:text-suite-primary-dark">
+        {icon}
+      </span>
       <div className="space-y-0.5">
         <CardTitle className="font-bold">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
@@ -35,37 +41,106 @@ interface SettingsFieldProps {
   compact?: boolean;
   maxLength?: number;
   placeholder?: string;
+  /** Persist the draft a short while after the user stops typing, without blur/Enter. */
+  autoSave?: boolean;
+  /** Debounce delay for auto-save, in milliseconds. */
+  autoSaveDelay?: number;
+  /** Register an imperative flush so a parent can persist a pending draft (e.g. before switching plans). */
+  registerFlush?: (id: string, flush: () => Promise<void>) => void;
 }
 
-export function SettingsField({ id, label, value, save, configured, type = 'text', compact, maxLength, placeholder }: SettingsFieldProps) {
+export function SettingsField({
+  id,
+  label,
+  value,
+  save,
+  configured,
+  type = 'text',
+  compact,
+  maxLength,
+  placeholder,
+  autoSave = false,
+  autoSaveDelay = 600,
+  registerFlush,
+}: SettingsFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState('');
   const secret = type === 'password';
 
-  async function commit() {
-    if (draft === null || (secret ? !draft : draft === value && !error)) return;
-    const submitted = draft;
+  // Latest values live in refs so debounce/flush callbacks never read stale closures.
+  const latest = useRef({ draft, value, error });
+  latest.current = { draft, value, error };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const flush = useCallback(async () => {
+    if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+    timerRef.current = undefined;
+    const { draft: current, value: currentValue, error: currentError } = latest.current;
+    if (current === null) return;
+    if (secret ? !current : current === currentValue && !currentError) return;
+    const submitted = current;
     setError('');
     try {
-      await save(submitted);
-      setDraft((current) => current === submitted ? null : current);
+      await saveRef.current(submitted);
+      setDraft((previous) => (previous === submitted ? null : previous));
     } catch (cause) {
-      setError(settingsError(cause, secret ? '保存失败，请重新输入后重试。' : '保存失败，请修改字段后重试。'));
+      setError(
+        settingsError(
+          cause,
+          secret ? '保存失败，请重新输入后重试。' : '保存失败，请修改字段后重试。',
+        ),
+      );
     }
+  }, [secret]);
+
+  function scheduleFlush() {
+    if (!autoSave) return;
+    if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = undefined;
+      void flush();
+    }, autoSaveDelay);
+  }
+
+  useEffect(() => {
+    if (!registerFlush) return;
+    registerFlush(id, flush);
+    return () => registerFlush(id, () => Promise.resolve());
+  }, [registerFlush, id, flush]);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  function handleChange(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    setDraft(event.target.value);
+    scheduleFlush();
+  }
+
+  function handleBlur() {
+    void flush();
   }
 
   const props = {
     id,
     value: draft ?? (secret ? '' : value),
-    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(event.target.value),
-    onBlur: () => void commit(),
+    onChange: handleChange,
+    onBlur: handleBlur,
     'aria-invalid': Boolean(error),
     'aria-describedby': error ? `${id}-status` : undefined,
     maxLength,
   };
   return (
     <div className="min-w-0 flex flex-col gap-1">
-      <Label htmlFor={id} className="block text-xs text-left">{label}</Label>
+      <Label htmlFor={id} className="block text-xs text-left">
+        {label}
+      </Label>
       {type === 'textarea' ? (
         <Textarea {...props} rows={2} className="text-xs" />
       ) : (
@@ -75,16 +150,18 @@ export function SettingsField({ id, label, value, save, configured, type = 'text
           autoComplete={secret ? 'new-password' : 'off'}
           placeholder={secret ? (configured ? '已配置（仅写入，不回显）' : '未配置') : placeholder}
           className={cn('text-xs', compact ? 'h-[26px]' : 'h-[34px]')}
-          onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur(); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
+          }}
         />
       )}
-      <p 
+      <p
         id={`${id}-status`}
         role={error ? 'alert' : 'presentation'}
         className={cn(
           'min-h-[1.25rem] text-xs',
           error ? settingsDanger : settingsMuted,
-          !error && 'invisible'
+          !error && 'invisible',
         )}
       >
         {error || '\u00A0'}
