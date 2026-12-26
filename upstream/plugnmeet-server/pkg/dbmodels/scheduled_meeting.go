@@ -21,6 +21,7 @@ const (
 type ScheduledMeeting struct {
 	ID              uint64    `gorm:"column:id;primaryKey;autoIncrement"`
 	RoomID          string    `gorm:"column:room_id;type:varchar(64);not null;uniqueIndex:idx_scheduled_room_id"`
+	RoomSID         string    `gorm:"column:room_sid;type:varchar(64);not null;default:''"`
 	Title           string    `gorm:"column:title;type:varchar(255);not null"`
 	HostUserID      uint64    `gorm:"column:host_user_id;not null;index:idx_scheduled_host"`
 	HostUsername    string    `gorm:"column:host_username;type:varchar(64);not null"`

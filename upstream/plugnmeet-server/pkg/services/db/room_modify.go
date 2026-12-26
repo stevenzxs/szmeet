@@ -33,6 +33,7 @@ func (s *DatabaseService) UpdateRoomStatus(info *dbmodels.RoomInfo) (int64, erro
 	cond := new(dbmodels.RoomInfo)
 	if info.ID > 0 {
 		cond.ID = info.ID
+		cond.Sid = info.Sid
 	} else if info.RoomId != "" {
 		cond.RoomId = info.RoomId
 	} else {

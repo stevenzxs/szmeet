@@ -26,6 +26,7 @@ type TranscriptionTask struct {
 	natsService  *natsservice.NatsService
 	redisService *redisservice.RedisService
 	logger       *logrus.Entry
+	archiveFinal func(insights.MinutesFinalEvent)
 }
 
 func NewTranscriptionTask(appConf *config.AppConfig, natsConn *nats.Conn, serviceConfig *config.ServiceConfig, providerAccount *config.ProviderAccount, natsService *natsservice.NatsService, redisService *redisservice.RedisService, logger *logrus.Entry) (insights.Task, error) {
@@ -70,18 +71,22 @@ func (t *TranscriptionTask) RunAudioStream(ctx context.Context, audioStream <-ch
 		return provider.CreateTranscription(ctx, roomId, userId, options)
 	})
 	run.handleEvent = func(event *insights.TranscriptionEvent) {
+		t.handleTranscriptionEvent(event, roomId, userId, synthesisChannel, log)
 		if ctx.Err() == nil && event.Type == insights.EventTypeFinalResult && event.Result.GetText() != "" {
 			final := insights.MinutesFinalEvent{
 				RoomID: roomId, RoomTableID: roomTableId, At: time.Now().UTC(), Text: event.Result.GetText(),
-				SpeakerID: userId, Language: event.Result.GetLang(),
+				SpeakerID: userId, SpeakerName: event.Result.GetFromUserName(), Language: event.Result.GetLang(),
 			}
-			if payload, err := json.Marshal(final); err == nil {
+			if t.archiveFinal != nil {
+				t.archiveFinal(final)
+			} else if payload, err := json.Marshal(final); err == nil {
+				// Legacy per-user finals can feed a live summary but do not opt in
+				// to the room-wide archive.
 				if err = t.natsConn.Publish(insights.MinutesFinalSubject, payload); err != nil {
 					log.WithError(err).Warn("failed to publish original final transcript")
 				}
 			}
 		}
-		t.handleTranscriptionEvent(event, roomId, userId, synthesisChannel, log)
 	}
 	run.setUsage = func(active bool) {
 		if _, err := t.redisService.HandleTranscriptionUsage(roomId, userId, active); err != nil {

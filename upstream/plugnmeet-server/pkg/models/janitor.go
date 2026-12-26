@@ -180,6 +180,7 @@ func (m *JanitorModel) runJanitorTasks() {
 			}
 			if now.After(nextSummarizeCheck) {
 				m.CheckInsightsPendingSummarizeJobs()
+				m.finalizeEndedMeetingMinutes()
 				nextSummarizeCheck = time.Now().Add(5 * time.Minute)
 			}
 		case <-renewalTicker.C:

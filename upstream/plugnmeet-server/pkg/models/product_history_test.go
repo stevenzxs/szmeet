@@ -14,6 +14,9 @@ import (
 
 func createSQLiteRecordingTables(t *testing.T, gdb *gorm.DB) {
 	t.Helper()
+	if err := gdb.AutoMigrate(&dbmodels.MeetingMinutes{}); err != nil {
+		t.Fatal(err)
+	}
 	for _, ddl := range []string{
 		`CREATE TABLE ` + (&dbmodels.Recording{}).TableName() + ` (id INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT, room_id TEXT, file_path TEXT, published INTEGER DEFAULT 1, size TEXT, created DATETIME DEFAULT CURRENT_TIMESTAMP)`,
 		`CREATE TABLE ` + (&dbmodels.RoomArtifact{}).TableName() + ` (id INTEGER PRIMARY KEY AUTOINCREMENT, artifact_id TEXT, room_id TEXT, type TEXT, created DATETIME DEFAULT CURRENT_TIMESTAMP)`,

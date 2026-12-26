@@ -164,6 +164,7 @@ func (ac *ProductAdminMeetingController) HandleHistory(c fiber.Ctx) error {
 			"status":        item.Status,
 			"has_recording": item.HasRecording,
 			"has_summary":   item.HasSummary,
+			"has_minutes":   item.HasMinutes,
 			"is_owner":      item.HostUserID == admin.ID,
 		})
 	}

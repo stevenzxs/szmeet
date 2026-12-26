@@ -215,10 +215,10 @@ func (s *InsightsModel) EndRoomAgentTaskByServiceName(serviceType insights.Servi
 }
 
 // EndRoomAllAgentTasks will close everything for this room
-func (s *InsightsModel) EndRoomAllAgentTasks(roomName string, tableID uint64) error {
+func (s *InsightsModel) EndRoomAllAgentTasks(roomName string, tableID uint64, sid string) error {
 	s.logger.Infof("Publishing end all room tasks request for room '%s'", roomName)
 	payload := &insights.InsightsTaskPayload{
-		Task: TaskEndRoomAllAgents, RoomId: roomName, RoomTableId: tableID,
+		Task: TaskEndRoomAllAgents, RoomId: roomName, RoomTableId: tableID, RoomSID: sid,
 	}
 	p, err := json.Marshal(payload)
 	if err != nil {
@@ -473,8 +473,8 @@ func (s *InsightsModel) OnAfterRoomEnded(dbTableId uint64, roomId, roomSid strin
 		"method":        "OnAfterRoomEnded",
 	})
 
-	s.clearMinutesRoom(roomId, dbTableId)
-	if err := s.EndRoomAllAgentTasks(roomId, dbTableId); err != nil {
+	s.finishMinutesRoom(roomId, dbTableId, roomSid)
+	if err := s.EndRoomAllAgentTasks(roomId, dbTableId, roomSid); err != nil {
 		log.WithError(err).Error("Error in agent task cleanup")
 	}
 

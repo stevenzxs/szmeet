@@ -49,6 +49,23 @@ func TestRoomWideCaptureIgnoresLegacyUserControls(t *testing.T) {
 	}
 }
 
+func TestMuteStateOnlyReachesCurrentParticipantTrack(t *testing.T) {
+	host, _ := newTestPipeline("host-new")
+	guest, _ := newTestPipeline("guest")
+	host.muted, guest.muted = make(chan bool, 1), make(chan bool, 1)
+	agent := newTestAgent(map[string]*activePipeline{"host": host, "guest": guest})
+	agent.setPipelineMute("host", "host-old", true)
+	if len(host.muted) != 0 || len(guest.muted) != 0 {
+		t.Fatal("an old publication muted an active pipeline")
+	}
+	agent.setPipelineMute("host", "host-new", true)
+	agent.setPipelineMute("guest", "guest", true)
+	agent.setPipelineMute("guest", "guest", false)
+	if len(host.muted) != 1 || !<-host.muted || len(guest.muted) != 1 || <-guest.muted {
+		t.Fatal("guest recovery must replace only the guest's queued mute state")
+	}
+}
+
 // A late failure report must not touch a replacement pipeline that reuses the
 // same track SID.
 func TestCleanupFailedPipelineMatchesPointer(t *testing.T) {

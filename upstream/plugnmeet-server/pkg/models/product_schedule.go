@@ -218,7 +218,7 @@ func (m *ProductScheduleModel) ListScheduled(ctx context.Context, user *dbmodels
 // RecordQuickMeeting persists a quick meeting row so it appears in meeting
 // history. Failure is logged by the caller path and must not break the join
 // token flow, so callers may ignore the returned error.
-func (m *ProductScheduleModel) RecordQuickMeeting(ctx context.Context, host *dbmodels.ProductUser, roomID, title, nickname string) error {
+func (m *ProductScheduleModel) RecordQuickMeeting(ctx context.Context, host *dbmodels.ProductUser, roomID, title, nickname string, roomSID ...string) error {
 	mtg := &dbmodels.ScheduledMeeting{
 		RoomID:          roomID,
 		Title:           title,
@@ -230,6 +230,9 @@ func (m *ProductScheduleModel) RecordQuickMeeting(ctx context.Context, host *dbm
 		PasswordHash:    "",
 		Status:          dbmodels.MeetingStatusActive,
 		Kind:            dbmodels.MeetingKindQuick,
+	}
+	if len(roomSID) > 0 {
+		mtg.RoomSID = roomSID[0]
 	}
 	if err := m.db.WithContext(ctx).Create(mtg).Error; err != nil {
 		m.logger.WithError(err).WithFields(logrus.Fields{
@@ -246,6 +249,23 @@ func (m *ProductScheduleModel) RecordQuickMeeting(ctx context.Context, host *dbm
 		"meeting_id":   mtg.ID,
 	}).Info("meeting audit")
 	return nil
+}
+
+// BindStartedRoom associates history with the exact room created by the
+// product start path, never with a room matched by its reusable room ID alone.
+func (m *ProductScheduleModel) BindStartedRoom(ctx context.Context, id uint64, sid string) error {
+	if sid == "" {
+		return fmt.Errorf("missing started room SID")
+	}
+	q := m.db.WithContext(ctx).Model(&dbmodels.ScheduledMeeting{}).
+		Where("id = ? AND status IN ? AND (room_sid = '' OR room_sid = ?)", id, []string{dbmodels.MeetingStatusScheduled, dbmodels.MeetingStatusActive}, sid)
+	result := q.Session(&gorm.Session{}).Updates(map[string]any{"status": dbmodels.MeetingStatusActive, "room_sid": sid})
+	if result.Error != nil || result.RowsAffected > 0 {
+		return result.Error
+	}
+	// MySQL can report zero changed rows for an idempotent update.
+	var bound dbmodels.ScheduledMeeting
+	return q.Where("status = ? AND room_sid = ?", dbmodels.MeetingStatusActive, sid).Take(&bound).Error
 }
 
 func (m *ProductScheduleModel) GetByID(ctx context.Context, id uint64) (*dbmodels.ScheduledMeeting, error) {
@@ -272,9 +292,16 @@ func (m *ProductScheduleModel) MarkStatus(ctx context.Context, roomID, status st
 
 // MarkEnded transitions only an active scheduled meeting after its room lifecycle ends.
 func (m *ProductScheduleModel) MarkEnded(ctx context.Context, roomID string) error {
-	return m.db.WithContext(ctx).Model(&dbmodels.ScheduledMeeting{}).
-		Where("room_id = ? AND status = ?", roomID, dbmodels.MeetingStatusActive).
-		Update("status", dbmodels.MeetingStatusEnded).Error
+	return m.markRoomInstanceEnded(ctx, roomID, "")
+}
+
+func (m *ProductScheduleModel) markRoomInstanceEnded(ctx context.Context, roomID, sid string) error {
+	q := m.db.WithContext(ctx).Model(&dbmodels.ScheduledMeeting{}).
+		Where("room_id = ? AND status = ?", roomID, dbmodels.MeetingStatusActive)
+	if sid != "" {
+		q = q.Where("room_sid IN ?", []string{"", sid})
+	}
+	return q.Update("status", dbmodels.MeetingStatusEnded).Error
 }
 
 func (m *ProductScheduleModel) VerifyPassword(mtg *dbmodels.ScheduledMeeting, password string) bool {

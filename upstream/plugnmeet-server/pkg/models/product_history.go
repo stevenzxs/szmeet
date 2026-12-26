@@ -19,6 +19,7 @@ type MeetingHistoryItem struct {
 	Status       string
 	HasRecording bool
 	HasSummary   bool
+	HasMinutes   bool
 }
 
 // HistoryListOptions carries pagination and filter parameters for meeting
@@ -46,11 +47,13 @@ func (m *ProductHistoryModel) historyBaseQuery(opts HistoryListOptions) *gorm.DB
 	artTable := (&dbmodels.RoomArtifact{}).TableName()
 	recordingExists := `EXISTS (SELECT 1 FROM ` + recTable + ` r WHERE r.room_id = sm.room_id AND r.published = 1 AND r.file_path <> '')`
 	summaryExists := `EXISTS (SELECT 1 FROM ` + artTable + ` s WHERE s.room_id = sm.room_id AND s.type = 'MEETING_SUMMARY')`
+	minutesExists := `EXISTS (SELECT 1 FROM ` + (&dbmodels.MeetingMinutes{}).TableName() + ` mm WHERE ` + minutesHistoryJoin + `)`
 	// Compute EndTime in Go from start_time + duration_minutes for DB portability.
-	q := m.db.Table((&dbmodels.ScheduledMeeting{}).TableName() + " AS sm").
+	q := m.db.Table((&dbmodels.ScheduledMeeting{}).TableName()+" AS sm").
 		Select(`sm.room_id, sm.title, sm.host_user_id, sm.start_time, sm.duration_minutes, sm.status,
-			` + recordingExists + ` AS has_recording,
-			` + summaryExists + ` AS has_summary`).
+			`+recordingExists+` AS has_recording,
+			`+summaryExists+` AS has_summary,
+			`+minutesExists+` AS has_minutes`).
 		Where("sm.status IN ?", []string{dbmodels.MeetingStatusEnded, dbmodels.MeetingStatusCancelled, dbmodels.MeetingStatusActive})
 
 	if kw := strings.TrimSpace(opts.Keyword); kw != "" {
@@ -64,6 +67,29 @@ func (m *ProductHistoryModel) historyBaseQuery(opts HistoryListOptions) *gorm.DB
 		q = q.Where("NOT " + recordingExists)
 	}
 	return q
+}
+
+const minutesHistoryJoin = `mm.room_sid = sm.room_sid AND mm.room_id = sm.room_id AND mm.finished = TRUE AND mm.content <> ''`
+
+type meetingMinutesDownload struct {
+	RoomID  string
+	Title   string
+	Content *string
+}
+
+// MeetingMinutesDownload reads authorization and content from the same row
+// snapshot. Matching a room ID alone is never enough to expose the archive.
+func (m *ProductHistoryModel) MeetingMinutesDownload(ctx context.Context, roomID string, user *dbmodels.ProductUser) (meetingMinutesDownload, error) {
+	var result meetingMinutesDownload
+	q := m.db.WithContext(ctx).Table((&dbmodels.ScheduledMeeting{}).TableName()+" AS sm").
+		Select("sm.room_id, sm.title, mm.content").
+		Joins("LEFT JOIN "+(&dbmodels.MeetingMinutes{}).TableName()+" mm ON "+minutesHistoryJoin).
+		Where("sm.room_id = ?", roomID)
+	if user.Role != dbmodels.RoleAdmin {
+		q = q.Where("sm.host_user_id = ?", user.ID)
+	}
+	err := q.Take(&result).Error
+	return result, err
 }
 
 // ListHistoryPage returns the requested slice, the filtered total, and the
@@ -108,6 +134,7 @@ func (m *ProductHistoryModel) ListHistoryPage(ctx context.Context, user *dbmodel
 		Status          string
 		HasRecording    bool
 		HasSummary      bool
+		HasMinutes      bool
 	}
 	if err := q.Scan(&rows).Error; err != nil {
 		return nil, 0, 0, err
@@ -123,6 +150,7 @@ func (m *ProductHistoryModel) ListHistoryPage(ctx context.Context, user *dbmodel
 			Status:       r.Status,
 			HasRecording: r.HasRecording,
 			HasSummary:   r.HasSummary,
+			HasMinutes:   r.HasMinutes,
 		})
 	}
 	return out, total, page, nil

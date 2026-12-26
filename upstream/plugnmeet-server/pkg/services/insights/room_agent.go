@@ -81,6 +81,7 @@ type RoomAgentArgs struct {
 	RedisService    *redisservice.RedisService
 	Logger          *logrus.Entry
 	Payload         *insights.InsightsTaskPayload
+	ArchiveFinal    func(insights.MinutesFinalEvent)
 }
 
 // NewRoomAgent creates and connects a new RoomAgent to a LiveKit room.
@@ -106,6 +107,7 @@ func NewRoomAgent(args *RoomAgentArgs) (*RoomAgent, error) {
 		NatsService:     args.NatsService,
 		RedisService:    args.RedisService,
 		Logger:          log,
+		ArchiveFinal:    args.ArchiveFinal,
 	}
 	task, err := NewTask(taskArgs)
 	if err != nil {
@@ -241,6 +243,8 @@ func (a *RoomAgent) IsRunning() bool { return !a.shuttingDown.Load() && a.Ctx.Er
 func (a *RoomAgent) CapturesWholeRoom() bool { return a.payload.CaptureAllParticipantsTracks }
 
 func (a *RoomAgent) RoomTableID() uint64 { return a.payload.RoomTableId }
+
+func (a *RoomAgent) RoomSID() string { return a.payload.RoomSID }
 
 // UpdateAllowedUsers sets the list of users who are permitted to start tasks with this agent.
 // It also reconciles the state by stopping tasks for any users who are no longer allowed.
@@ -624,14 +628,16 @@ func (a *RoomAgent) sendMuteState(pub lksdk.TrackPublication, p lksdk.Participan
 	if p == nil || !a.isMicrophoneOpusTrack(pub) {
 		return
 	}
-	primaryId := config.PrimaryIdentityFromNative(p.Identity())
+	a.setPipelineMute(config.PrimaryIdentityFromNative(p.Identity()), pub.SID(), muted)
+}
 
-	// The lock is held while sending so a replaced pipeline cannot receive a stale state.
-	a.lock.RLock()
-	defer a.lock.RUnlock()
+func (a *RoomAgent) setPipelineMute(primaryID, trackID string, muted bool) {
+	// Serialize queue replacement and reject callbacks for a republished track.
+	a.lock.Lock()
+	defer a.lock.Unlock()
 
-	pipeline, ok := a.activePipelines[primaryId]
-	if !ok || pipeline == nil || pipeline.muted == nil {
+	pipeline := a.activePipelines[primaryID]
+	if pipeline == nil || pipeline.trackID != trackID || pipeline.muted == nil {
 		return
 	}
 

@@ -39,7 +39,7 @@ func (f *fakeRoomService) CreateRoom(ctx context.Context, r *plugnmeet.CreateRoo
 	}
 	f.createCalls++
 	f.activeRooms[r.RoomId] = true
-	return &plugnmeet.ActiveRoomInfo{RoomId: r.RoomId}, nil
+	return &plugnmeet.ActiveRoomInfo{RoomId: r.RoomId, Sid: "session-" + r.RoomId}, nil
 }
 
 func (f *fakeRoomService) IsRoomActive(r *plugnmeet.IsRoomActiveReq) (*plugnmeet.IsRoomActiveRes, *plugnmeet.NatsKvRoomInfo, *plugnmeet.RoomMetadata) {
@@ -80,7 +80,7 @@ func newProductControllerTestApp(t *testing.T) *productTestEnv {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}, &dbmodels.ScheduledMeeting{}, &dbmodels.AdminMenu{}); err != nil {
+	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}, &dbmodels.ScheduledMeeting{}, &dbmodels.MeetingMinutes{}, &dbmodels.AdminMenu{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if err := models.SeedDefaultAdminMenus(context.Background(), gdb); err != nil {

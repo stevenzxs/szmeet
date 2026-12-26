@@ -44,6 +44,8 @@ func (s *DatabaseService) AutoMigrate() error {
 		&dbmodels.SystemState{},
 		&dbmodels.EmailVerificationCode{},
 		&dbmodels.ScheduledMeeting{},
+		&dbmodels.MeetingMinutes{},
+		&dbmodels.MeetingMinutesEntry{},
 		&dbmodels.SystemSettings{},
 		&dbmodels.AdminMenu{},
 	)
@@ -103,6 +105,8 @@ func (s *DatabaseService) alignProductTableCollations(log *logrus.Entry) error {
 		(&dbmodels.SystemState{}).TableName(),
 		(&dbmodels.EmailVerificationCode{}).TableName(),
 		(&dbmodels.ScheduledMeeting{}).TableName(),
+		(&dbmodels.MeetingMinutes{}).TableName(),
+		(&dbmodels.MeetingMinutesEntry{}).TableName(),
 		(&dbmodels.SystemSettings{}).TableName(),
 		(&dbmodels.AdminMenu{}).TableName(),
 	}

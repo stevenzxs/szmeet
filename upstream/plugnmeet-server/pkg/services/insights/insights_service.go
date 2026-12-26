@@ -57,13 +57,18 @@ type TaskArgs struct {
 	NatsService     *natsservice.NatsService
 	RedisService    *redisservice.RedisService
 	Logger          *logrus.Entry
+	ArchiveFinal    func(insights.MinutesFinalEvent)
 }
 
 // NewTask is a factory that returns the correct Task implementation.
 func NewTask(args *TaskArgs) (insights.Task, error) {
 	switch args.ServiceType {
 	case insights.ServiceTypeTranscription:
-		return NewTranscriptionTask(args.AppConf, args.NatsConn, args.ServiceConfig, args.ProviderAccount, args.NatsService, args.RedisService, args.Logger)
+		task, err := NewTranscriptionTask(args.AppConf, args.NatsConn, args.ServiceConfig, args.ProviderAccount, args.NatsService, args.RedisService, args.Logger)
+		if err == nil {
+			task.(*TranscriptionTask).archiveFinal = args.ArchiveFinal
+		}
+		return task, err
 	case insights.ServiceTypeTranslation:
 		return NewTranslationTask(args.ServiceConfig, args.ProviderAccount, args.RedisService, args.Logger)
 	case insights.ServiceTypeMeetingSummarizing:

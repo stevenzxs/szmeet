@@ -55,10 +55,12 @@ var ErrUnsupportedSummaryAudio = errors.New("provider cannot summarize an audio 
 
 type MinutesFinalEvent struct {
 	RoomID      string    `json:"room_id"`
+	RoomSID     string    `json:"room_sid,omitempty"`
 	RoomTableID uint64    `json:"room_table_id"`
 	At          time.Time `json:"at"`
 	Text        string    `json:"text"`
 	SpeakerID   string    `json:"speaker_id,omitempty"`
+	SpeakerName string    `json:"speaker_name,omitempty"`
 	Language    string    `json:"language,omitempty"`
 }
 
@@ -123,6 +125,7 @@ type InsightsTaskPayload struct {
 	Task                               string          `json:"task"`
 	ServiceType                        ServiceType     `json:"service_type"`
 	RoomId                             string          `json:"room_id"`
+	RoomSID                            string          `json:"room_sid,omitempty"`
 	RoomTableId                        uint64          `json:"room_table_id"`
 	UserId                             string          `json:"user_id"`
 	Options                            []byte          `json:"options"`
