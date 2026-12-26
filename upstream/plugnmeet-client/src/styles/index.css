@@ -8,6 +8,39 @@
 @import './keyframes-animation.css' layer(utilities);
 @import './recorder.css' layer(utilities);
 
+/* Keep the same Toastify position group so notices already on screen move with the panel. */
+#plugNmeet-app:has(.plugNmeet-app-main-area)
+  .meeting-toast-with-side-panel.Toastify__toast-container--top-right {
+  /* Toastify's horizontal bounce would sweep over the docked panel. */
+  .Toastify__bounce-enter--top-right {
+    animation-name: Toastify__bounceInDown;
+  }
+
+  .Toastify__bounce-exit--top-right {
+    animation-name: Toastify__bounceOutUp;
+  }
+
+  @variant md {
+    --meeting-toast-gap: var(--toastify-toast-right);
+    inset-inline: auto calc(var(--meeting-panel-max-width) + var(--meeting-toast-gap));
+    --toastify-toast-width: min(
+      320px,
+      calc(100vw - var(--meeting-panel-max-width) - 2 * var(--meeting-toast-gap))
+    );
+
+    &.Toastify__toast-container--rtl {
+      --meeting-toast-gap: var(--toastify-toast-left);
+    }
+  }
+
+  @variant max-md {
+    /* The 300px sheet sits above the 108px footer and is clipped below the 64px header. */
+    top: var(--toastify-toast-top);
+    max-height: calc(max(64px, 100dvh - 408px) - var(--toastify-toast-top));
+    overflow-y: auto;
+  }
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @utility sr-only {
