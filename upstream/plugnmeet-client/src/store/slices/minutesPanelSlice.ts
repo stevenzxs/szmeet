@@ -2,7 +2,13 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type { MinutesFlags, MinutesSummaryCard } from '../../helpers/api/minutesAPI';
 import { addCurrentRoom } from './sessionSlice';
 
-type TranscriptItem = { kind: 'transcript'; completedText: string; partialText: string };
+type TranscriptItem = {
+  kind: 'transcript';
+  speaker: string;
+  speakerId: string;
+  completedText: string;
+  partialText: string;
+};
 type SummaryItem = MinutesSummaryCard & { kind: 'summary'; expanded: boolean };
 
 interface MinutesPanelState {
@@ -27,20 +33,64 @@ const initialState: MinutesPanelState = {
   actual: { running: false, transcription_enabled: false, summarization_enabled: false },
 };
 
-const punctuation: Record<string, string> = { '.': '。', '!': '！', '?': '？' };
+const cleanTranscriptWords = (text: string): string =>
+  typeof text === 'string' ? text.replace(/[^\p{L}\p{N}]/gu, '') : '';
+
+export const formatTranscriptSpeakerPrefix = (speaker?: string, speakerId?: string): string => {
+  const name = typeof speaker === 'string' ? speaker : '';
+  const id = typeof speakerId === 'string' ? speakerId : '';
+  if (name && id) return `${name}(${id}): `;
+  if (name) return `${name}: `;
+  if (id) return `${id}: `;
+  return '';
+};
+
+export const formatTranscriptText = (item: {
+  completedText: string;
+  partialText: string;
+  speaker?: string;
+  speakerId?: string;
+}): string => {
+  const wordStream = [item.completedText, item.partialText].filter(Boolean).join(' ');
+  return `${formatTranscriptSpeakerPrefix(item.speaker, item.speakerId)}${wordStream}`;
+};
 
 const minutesPanelSlice = createSlice({
   name: 'minutesPanel',
   initialState,
   reducers: {
-    addMinutesTranscript(state, { payload }: PayloadAction<{ text: string; isPartial: boolean }>) {
+    addMinutesTranscript(
+      state,
+      {
+        payload,
+      }: PayloadAction<{
+        text: string;
+        isPartial: boolean;
+        fromUserName?: string;
+        fromUserId?: string;
+      }>,
+    ) {
       if (state.ended) return;
-      const cleaned = payload.text.replace(/[^\p{L}\p{N}]/gu, '');
-      let segment = state.items[state.items.length - 1];
-      if (segment?.kind !== 'transcript') {
+      const cleaned = cleanTranscriptWords(payload.text);
+      const speaker = typeof payload.fromUserName === 'string' ? payload.fromUserName : '';
+      const speakerId = typeof payload.fromUserId === 'string' ? payload.fromUserId : '';
+      const segment = state.items[state.items.length - 1];
+      if (
+        segment?.kind !== 'transcript' ||
+        segment.speaker !== speaker ||
+        segment.speakerId !== speakerId
+      ) {
+        // Seal the previous segment and open a new one for this speaker. Ignore
+        // punctuation-only chunks so we never emit a prefix with no words.
         if (!cleaned) return;
-        segment = { kind: 'transcript', completedText: '', partialText: '' };
-        state.items.push(segment);
+        state.items.push({
+          kind: 'transcript',
+          speaker,
+          speakerId,
+          completedText: payload.isPartial ? '' : cleaned,
+          partialText: payload.isPartial ? cleaned : '',
+        });
+        return;
       }
       if (payload.isPartial) {
         segment.partialText = cleaned;
@@ -49,9 +99,8 @@ const minutesPanelSlice = createSlice({
 
       const sentence = cleaned || segment.partialText;
       if (sentence) {
-        const ending = payload.text.trimEnd().match(/[。！？.!?]$/)?.[0] ?? '。';
         const separator = segment.completedText ? ' ' : '';
-        segment.completedText += separator + sentence + (punctuation[ending] ?? ending);
+        segment.completedText += separator + sentence;
       }
       segment.partialText = '';
     },

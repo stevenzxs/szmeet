@@ -104,6 +104,7 @@
       "overviewActive": "Bailian ASR is transcribing speech in real time while Qwen summarizes key points, decisions and action items.",
       "overviewIdle": "Enable live transcription and AI summarization to see key decisions and action items here.",
       "summarySettings": "Summarization settings",
+      "summaryCardTitle": "In-meeting summary",
       "assistantName": "AI Meeting Assistant",
       "justNow": "just now",
       "timelineHint": "The assistant is listening and organizing the discussion. View the full minutes after the meeting under Admin → Meeting History.",

@@ -182,7 +182,14 @@ export default class HandleDataMessage {
       this.connectNats.currentRoomInfo?.sid === currentRoom.sid &&
       !e2ee?.enabledSelfInsertEncryptionKey
     ) {
-      store.dispatch(addMinutesTranscript({ text: data.text, isPartial: data.isPartial }));
+      store.dispatch(
+        addMinutesTranscript({
+          text: data.text,
+          isPartial: data.isPartial,
+          fromUserName: data.fromUserName,
+          fromUserId: data.fromUserId,
+        }),
+      );
     }
 
     // Never use a raw empty selected language here: fall back to the room's
