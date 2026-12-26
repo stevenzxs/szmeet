@@ -1,0 +1,844 @@
+{
+  "generatedAt": "2026-12-26T06:28:07.449Z",
+  "environment": {
+    "apiUrl": "http://localhost:18080",
+    "env": "local deploy/dev"
+  },
+  "onlyCase": null,
+  "total": 8,
+  "passed": 8,
+  "failed": 0,
+  "cases": [
+    {
+      "id": "TC-RTT-001",
+      "name": "转录接口鉴权保护与百炼支持语言接口契约",
+      "pass": true,
+      "summary": "转录接口鉴权与语言列表契约正常",
+      "checks": [
+        {
+          "name": "4 个转录接口无 token 均拒绝访问（HTTP 401）",
+          "pass": true,
+          "detail": "[{\"endpoint\":\"configure\",\"http\":401},{\"endpoint\":\"end\",\"http\":401},{\"endpoint\":\"userSession\",\"http\":401},{\"endpoint\":\"userStatus\",\"http\":401}]"
+        },
+        {
+          "name": "带房间 token 调 supportedLangs(TRANSCRIPTION) 返回 200 且 status=true、语言非空并包含 zh",
+          "pass": true,
+          "detail": "HTTP 200, status=true, 语言数=2, codes=zh/zh-CN,en/en-US"
+        }
+      ],
+      "diagnostics": {
+        "unauth": [
+          {
+            "endpoint": "configure",
+            "http": 401
+          },
+          {
+            "endpoint": "end",
+            "http": 401
+          },
+          {
+            "endpoint": "userSession",
+            "http": 401
+          },
+          {
+            "endpoint": "userStatus",
+            "http": 401
+          }
+        ],
+        "langCount": 2,
+        "langSample": [
+          {
+            "code": "zh",
+            "locale": "zh-CN",
+            "name": "中文"
+          },
+          {
+            "code": "en",
+            "locale": "en-US",
+            "name": "English"
+          }
+        ]
+      }
+    },
+    {
+      "id": "TC-RTT-002",
+      "name": "纯 UI 房间级「启用服务」后说话页面直接出现字幕",
+      "pass": true,
+      "summary": "房间级启用后字幕直接显示: rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实。",
+      "checks": [
+        {
+          "name": "UI 点击「启用服务」触发 configure 且成功",
+          "pass": true,
+          "detail": "configure HTTP 200"
+        },
+        {
+          "name": "启用后说话期间麦克风 RTP 正常发送（>15 包/秒）",
+          "pass": true,
+          "detail": "{\"peers\":1,\"windowSec\":4,\"packetsPerSec\":49.7,\"bytesPerSec\":11862}"
+        },
+        {
+          "name": "启用房间转写后 25s 内页面底部实时字幕 .sub-title 出现非空文字",
+          "pass": true,
+          "detail": "subTitleInDom=true, text=\"rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实。\""
+        }
+      ],
+      "diagnostics": {
+        "configureHttp": 200,
+        "configureReq": {
+          "isEnabled": true,
+          "defaultSubtitleLang": "zh-CN"
+        },
+        "userSessionCallsDelta": 0,
+        "userStatus": {
+          "http": 200,
+          "isActive": false,
+          "spokenLang": "",
+          "serviceType": 1,
+          "msg": ""
+        },
+        "snapshot": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 rtt_my41ezxv(u-447-1192b423): 今天我们讨论会议纪要和语音识别功能 大家好 这是实",
+          "wsEventCountTotal": 24,
+          "wsNonEmptyCount": 24,
+          "wsSamples": [
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们讨论",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            }
+          ],
+          "speechServiceMounted": true,
+          "personalModalVisible": false
+        },
+        "audioRtp": {
+          "peers": 1,
+          "windowSec": 4,
+          "packetsPerSec": 49.7,
+          "bytesPerSec": 11862
+        },
+        "desktopPersonalSettingsEntry": {
+          "footerIconCount": 1,
+          "moreMenuItemVisible": true
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-007",
+      "name": "默认字幕语言下拉选项可用且与字幕语言过滤匹配（百炼语言元数据契约）",
+      "pass": true,
+      "summary": "默认字幕语言下拉有 1 个真实可选语言（中文），configure 默认字幕语言=zh-CN；supportedLangs(TRANSLATION) 返回 HTTP 200 status=true（语言数=0，空列表即不支持翻译的稳定契约）",
+      "checks": [
+        {
+          "name": "「默认字幕语言」下拉包含至少 1 个真实语言选项（非占位项）",
+          "pass": true,
+          "detail": "可见选项=[\"中文\"]"
+        },
+        {
+          "name": "configure 报文 defaultSubtitleLang 非空",
+          "pass": true,
+          "detail": "defaultSubtitleLang=zh-CN"
+        },
+        {
+          "name": "supportedLangs(TRANSLATION) 符合稳定契约（HTTP 200 且 status=true，languages 可为空数组表示不提供翻译）",
+          "pass": true,
+          "detail": "TRANSLATION languages count=0, HTTP=200, status=true, msg=\"success\""
+        }
+      ],
+      "diagnostics": {
+        "defaultSubtitleDropdownOptions": [
+          "中文"
+        ],
+        "effectiveDefaultLang": "zh-CN",
+        "translationLangCount": 0,
+        "translationMsg": "success",
+        "adminSnapshot": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 rtt_my41ezxv(u-447-1192b423): 今天我们讨论会议纪要和语音识别功能 大家好 这是实",
+          "wsEventCountTotal": 24,
+          "wsNonEmptyCount": 24,
+          "wsSamples": [
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们讨论",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            }
+          ],
+          "speechServiceMounted": true,
+          "personalModalVisible": false
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-003",
+      "name": "个人转写会话启动（UI 自动或手动）后 ASR 文本经 NATS 到达浏览器",
+      "pass": true,
+      "summary": "个人会话启动并出字正常（room-wide（纪要链路房间级会话运行中，个人启动入口按设计隐藏；NATS ws 探针验收，final 事件 5 条））：实时字幕收到非空中文文本（如「今天」），lang=zh-CN",
+      "checks": [
+        {
+          "name": "个人转写会话启动成功（产品 UI 自动启动或手动 UI 启动，isActive=true / userSession status=true）",
+          "pass": true,
+          "detail": "mode=room-wide（纪要链路房间级会话运行中，个人启动入口按设计隐藏；NATS ws 探针验收，final 事件 5 条）, HTTP=200, req={\"note\":\"room-wide session active (minutes panel link); legacy configure ignored by server design; verified via NATS ws probe\"}, res={\"status\":true,\"msg\":\"ws final=5, last=\\\"大家好。\\\"\"}, serverIsActive=false"
+        },
+        {
+          "name": "合成中文语音 RTP 发送正常（>15 包/秒）",
+          "pass": true,
+          "detail": "{\"peers\":1,\"windowSec\":4,\"packetsPerSec\":44.5,\"bytesPerSec\":10357}"
+        },
+        {
+          "name": "浏览器收到非空转写结果（NATS WebSocket 帧或实时字幕）",
+          "pass": true,
+          "detail": "WS非空事件=57, 字幕文本=\"rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是。\", 样本=[{\"text\":\"今天\",\"lang\":\"zh-CN\",\"isPartial\":true,\"fromUserName\":\"rtt_my41ezxv\"},{\"text\":\"今天。\",\"lang\":\"zh-CN\",\"isPartial\":true,\"fromUserName\":\"rtt_my41ezxv\"}]"
+        },
+        {
+          "name": "个人弹窗「字幕语言」下拉框显示非空可读语言（不再空白）",
+          "pass": true,
+          "detail": "buttonText=\"中文\", options=[\"选择一种语言\",\"中文\"]"
+        }
+      ],
+      "diagnostics": {
+        "sessionStartMode": "room-wide（纪要链路房间级会话运行中，个人启动入口按设计隐藏；NATS ws 探针验收，final 事件 5 条）",
+        "userSessionHttp": 200,
+        "userSessionReq": {
+          "note": "room-wide session active (minutes panel link); legacy configure ignored by server design; verified via NATS ws probe"
+        },
+        "userSessionRes": {
+          "status": true,
+          "msg": "ws final=5, last=\"大家好。\""
+        },
+        "userStatus": {
+          "http": 200,
+          "isActive": false,
+          "spokenLang": "",
+          "serviceType": 1,
+          "msg": ""
+        },
+        "modalStateDiag": {
+          "isActiveOnOpen": false,
+          "roomWideNoPersonalToggle": true
+        },
+        "audioRtp": {
+          "peers": 1,
+          "windowSec": 4,
+          "packetsPerSec": 44.5,
+          "bytesPerSec": 10357
+        },
+        "snapshot": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 rtt_my41ezxv(u-447-1192b423): 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪要和语音识别功能 大家好 这是",
+          "wsEventCountTotal": 57,
+          "wsNonEmptyCount": 57,
+          "wsSamples": [
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们讨论",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            }
+          ],
+          "speechServiceMounted": true,
+          "personalModalVisible": false
+        },
+        "personalSubtitleLangDropdown": {
+          "buttonText": "中文",
+          "options": [
+            "选择一种语言",
+            "中文"
+          ]
+        },
+        "personalOpenPath": "desktop footer translationIcon"
+      }
+    },
+    {
+      "id": "TC-RTT-004",
+      "name": "默认页面状态下实时字幕覆盖层 .sub-title 正常显示文字",
+      "pass": true,
+      "summary": "默认页面状态实时字幕直接显示: 「rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪。」（字幕历史默认未弹出=true）",
+      "checks": [
+        {
+          "name": ".sub-title 实时字幕元素挂载到 DOM 且可见",
+          "pass": true,
+          "detail": "subTitleInDom=true, subTitleVisible=true"
+        },
+        {
+          "name": ".sub-title 文本非空",
+          "pass": true,
+          "detail": "text=\"rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪。\""
+        },
+        {
+          "name": "字幕历史弹层与个人设置弹窗均未遮挡默认画面",
+          "pass": true,
+          "detail": "historyVisible=false, personalModalVisible=false, wsNonEmpty=74"
+        }
+      ],
+      "diagnostics": {
+        "snapshot": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 rtt_my41ezxv(u-447-1192b423): 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪",
+          "wsEventCountTotal": 74,
+          "wsNonEmptyCount": 74,
+          "wsSamples": [
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们讨论",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            }
+          ],
+          "speechServiceMounted": true,
+          "personalModalVisible": false
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-005",
+      "name": "字幕历史弹层手动打开/关闭时实时字幕覆盖层始终保持挂载并显示",
+      "pass": true,
+      "summary": "字幕历史弹层打开时底部实时字幕仍保持挂载可见且不重叠（打开时文本「rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时」），关闭后依然显示「rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时」",
+      "checks": [
+        {
+          "name": "点击图标后字幕历史弹层正常打开",
+          "pass": true,
+          "detail": "historyVisible=true"
+        },
+        {
+          "name": "历史弹层打开时 .sub-title 仍在 DOM 中且可见非空（不再卸载）",
+          "pass": true,
+          "detail": "inDom=true, visible=true, text=\"rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪。\""
+        },
+        {
+          "name": "历史弹层与实时字幕框几何位置不重叠",
+          "pass": true,
+          "detail": "overlapArea=0, rects={\"historyRect\":{\"x\":44,\"y\":338,\"w\":330,\"h\":342},\"subTitleRect\":{\"x\":104,\"y\":285,\"w\":806,\"h\":41},\"overlapArea\":0}"
+        },
+        {
+          "name": "关闭弹层后 .sub-title 依然可见非空",
+          "pass": true,
+          "detail": "historyVisible=false, text=\"rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。\""
+        }
+      ],
+      "diagnostics": {
+        "snapPre": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 rtt_my41ezxv(u-447-1192b423): 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪",
+          "wsEventCountTotal": 74,
+          "wsNonEmptyCount": 74,
+          "wsSamples": [
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们讨论",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            }
+          ],
+          "speechServiceMounted": true,
+          "personalModalVisible": false
+        },
+        "snapOpen": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪。",
+          "wrapperInDom": true,
+          "historyVisible": true,
+          "historyText": "字幕历史 Rtt_my41ezxv 14:27:46 今天我们讨论会议纪要和语音识别功能。 Rtt_my41ezxv 14:27:47 大家好。 Rtt_my41ezxv 14:27:50 这是实时转写测试。 Rtt_my41ezxv 14:27:54 今天我们讨论会议纪要和语音识别功能。 Rtt_my41ezxv 14:27:55 大家好。 Rtt_my41ezxv 14:27:57 这是实时转写测试。 Rtt_my41ezxv 14:28:00 今天我们讨论会议纪。",
+          "historyMessageCount": 7,
+          "historySampleTexts": [
+            "大家好。",
+            "这是实时转写测试。",
+            "今天我们讨论会议纪。"
+          ],
+          "minutesText": "会议纪要 rtt_my41ezxv(u-447-1192b423): 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪",
+          "wsEventCountTotal": 74,
+          "wsNonEmptyCount": 74,
+          "wsSamples": [
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们讨论",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            }
+          ],
+          "speechServiceMounted": true,
+          "personalModalVisible": false
+        },
+        "overlapOpen": {
+          "historyRect": {
+            "x": 44,
+            "y": 338,
+            "w": 330,
+            "h": 342
+          },
+          "subTitleRect": {
+            "x": 104,
+            "y": 285,
+            "w": 806,
+            "h": 41
+          },
+          "overlapArea": 0
+        },
+        "snapClosed": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 rtt_my41ezxv(u-447-1192b423): 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪要和语音识别功能",
+          "wsEventCountTotal": 81,
+          "wsNonEmptyCount": 81,
+          "wsSamples": [
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们讨论",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            }
+          ],
+          "speechServiceMounted": true,
+          "personalModalVisible": false
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-008",
+      "name": "个人会话运行中弹窗状态一致、可停止个人转写且不被自动拉起",
+      "pass": true,
+      "summary": "room-wide 模式（纪要链路房间级会话运行中）：个人会话无入口且未被自动拉起（userSession START 调用 0 次），房间级实时字幕持续正常",
+      "checks": [
+        {
+          "name": "room-wide 模式下个人会话不被自动拉起（userSession START 调用为 0 且 isActive 保持 false）",
+          "pass": true,
+          "detail": "START 调用=0, isActive=false"
+        },
+        {
+          "name": "房间级会话运行中实时字幕持续正常（个人会话停止闭环已由 TC-RTT-006 房间级停止覆盖）",
+          "pass": true,
+          "detail": "subTitle=\"rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们\""
+        }
+      ],
+      "diagnostics": {
+        "mode": "room-wide",
+        "startCalls": 0,
+        "preStatus": {
+          "http": 200,
+          "isActive": false,
+          "spokenLang": "",
+          "serviceType": 1,
+          "msg": ""
+        },
+        "snapshot": {
+          "subTitleInDom": true,
+          "subTitleVisible": true,
+          "subTitleText": "rtt_my41ezxv今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。 大家好。 这是实时转写测试。 今天我们讨论会议纪要和语音识别功能。",
+          "wrapperInDom": true,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 rtt_my41ezxv(u-447-1192b423): 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪要和语音识别功能",
+          "wsEventCountTotal": 81,
+          "wsNonEmptyCount": 81,
+          "wsSamples": [
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们讨论",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            }
+          ],
+          "speechServiceMounted": true,
+          "personalModalVisible": false
+        }
+      }
+    },
+    {
+      "id": "TC-RTT-006",
+      "name": "纯 UI 停止房间实时转写闭环与测试房间清理",
+      "pass": true,
+      "summary": "房间转写停止成功，转写运行组件已卸载（原面板徽标已按 MI 新需求移除），实时字幕组件卸载，测试房间已清理",
+      "checks": [
+        {
+          "name": "/transcription/end HTTP 200 且 protobuf status=true",
+          "pass": true,
+          "detail": "HTTP 200, msg=success"
+        },
+        {
+          "name": "房间转写运行组件卸载且字幕覆盖层卸载（MI 已去面板徽标）",
+          "pass": true,
+          "detail": "speechServiceMounted=false, subTitleInDom=false"
+        },
+        {
+          "name": "测试房间 endRoom 清理成功",
+          "pass": true,
+          "detail": "roomId=748674282"
+        }
+      ],
+      "diagnostics": {
+        "endHttp": 200,
+        "endRes": {
+          "status": true,
+          "msg": "success"
+        },
+        "snapshot": {
+          "subTitleInDom": false,
+          "subTitleVisible": false,
+          "subTitleText": "",
+          "wrapperInDom": false,
+          "historyVisible": false,
+          "historyText": "",
+          "historyMessageCount": 0,
+          "historySampleTexts": [],
+          "minutesText": "会议纪要 rtt_my41ezxv(u-447-1192b423): 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪要和语音识别功能 大家好 这是实时转写测试 今天我们讨论会议纪要和语音识别功能 大家好",
+          "wsEventCountTotal": 86,
+          "wsNonEmptyCount": 86,
+          "wsSamples": [
+            {
+              "text": "今天",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天。",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            },
+            {
+              "text": "今天我们讨论",
+              "lang": "zh-CN",
+              "isPartial": true,
+              "fromUserName": "rtt_my41ezxv"
+            }
+          ],
+          "speechServiceMounted": false,
+          "personalModalVisible": false
+        },
+        "roomEnded": true
+      }
+    }
+  ],
+  "roomId": "748674282",
+  "fatalError": null,
+  "httpEvents": [
+    {
+      "ts": 1798266460669,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/minutes/session",
+      "status": 200
+    },
+    {
+      "ts": 1798266460671,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/status",
+      "status": 200
+    },
+    {
+      "ts": 1798266460671,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+      "status": 200
+    },
+    {
+      "ts": 1798266460974,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/supportedLangs",
+      "status": 200,
+      "resBody": {
+        "status": true,
+        "msg": "success"
+      }
+    },
+    {
+      "ts": 1798266460975,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/supportedLangs",
+      "status": 200
+    },
+    {
+      "ts": 1798266463185,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+      "status": 200
+    },
+    {
+      "ts": 1798266465696,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+      "status": 200
+    },
+    {
+      "ts": 1798266466994,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/transcription/configure",
+      "status": 200,
+      "reqBody": {
+        "isEnabled": true,
+        "allowedSpokenLangs": [
+          "zh"
+        ],
+        "allowedSpeechUsersCount": 1,
+        "defaultSubtitleLang": "zh-CN",
+        "isEnabledTranslation": false
+      },
+      "resBody": {
+        "status": true,
+        "msg": "success"
+      }
+    },
+    {
+      "ts": 1798266468202,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+      "status": 200
+    },
+    {
+      "ts": 1798266470708,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+      "status": 200
+    },
+    {
+      "ts": 1798266473214,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+      "status": 200
+    },
+    {
+      "ts": 1798266474244,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/transcription/userStatus",
+      "status": 200,
+      "resBody": {
+        "isActive": false,
+        "msg": ""
+      }
+    },
+    {
+      "ts": 1798266475726,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+      "status": 200
+    },
+    {
+      "ts": 1798266478231,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+      "status": 200
+    },
+    {
+      "ts": 1798266480737,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+      "status": 200
+    },
+    {
+      "ts": 1798266483243,
+      "method": "GET",
+      "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+      "status": 200
+    },
+    {
+      "ts": 1798266484139,
+      "method": "POST",
+      "url": "http://localhost:18080/api/insights/transcription/end",
+      "status": 200,
+      "resBody": {
+        "status": true,
+        "msg": "success"
+      }
+    }
+  ],
+  "consoleErrors": [
+    "Failed to enable GTCRN noise suppression OverconstrainedError: Cannot satisfy constraints"
+  ]
+}

@@ -13,7 +13,7 @@
  *  - 使用脚本自建的临时测试账号与测试房（绝不使用任何外部粘贴 token）；测完结束测试房、清理残留 agent 任务、测试预定行与临时账号；
  *  - 不打印、不写入 token/JWT/密码/密钥；语音样本复用本地合成中文语音 artifacts/test-reports/synthetic-chinese.wav（不入库）。
  */
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -51,7 +51,7 @@ for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_
   delete process.env[k];
 }
 
-const CASE_IDS = ['TC-MI-001', 'TC-MI-002', 'TC-MI-003', 'TC-MI-004', 'TC-MI-005', 'TC-MI-006', 'TC-MI-007'];
+const CASE_IDS = ['TC-MI-001', 'TC-MI-002', 'TC-MI-003', 'TC-MI-004', 'TC-MI-005', 'TC-MI-006', 'TC-MI-007', 'TC-MI-008'];
 const CASE_NAMES = {
   'TC-MI-001': '面板三段式精简布局，去除假数据/冗余表单徽标，顶部标题+下载图标+关闭图标',
   'TC-MI-002': '开面板即启语音转写与会中总结，转写文字无换行无句中标点且自动吸底',
@@ -60,6 +60,7 @@ const CASE_NAMES = {
   'TC-MI-005': '页脚启动/停止会中总结图标只控制总结，不关面板也不停语音转写',
   'TC-MI-006': '顶部下载图标按钮导出当前真实转写与总结内容（非假数据）',
   'TC-MI-007': '频繁快速点击工具栏图标：UI 秒开秒关不卡，异步收敛与最后点击严格一致',
+  'TC-MI-008': '多人轮流说话时转写文字流带说话人标注且换人自动换段落',
 };
 
 const argv = process.argv.slice(2);
@@ -328,6 +329,59 @@ async function createHostMeetingWithSpeech(browser, suffix, label) {
   return { page, ctx, roomId, meetingToken };
 }
 
+async function launchRoomCtxWithSpeech(browser, roomId, token) {
+  const wavBuf = await readFile(await ensureWavSample());
+  const speechUrl = 'https://synthetic.local/mi8-speech.wav';
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', permissions: ['microphone', 'camera'] });
+  openContexts.add(ctx);
+  await ctx.route(speechUrl, (route) => route.fulfill({ body: wavBuf, contentType: 'audio/wav' }));
+  await ctx.addInitScript(({ url }) => {
+    const originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    let audioContext = null;
+    let baseStream = null;
+    const ensureSyntheticStream = async () => {
+      if (baseStream) return baseStream;
+      audioContext = new AudioContext();
+      const response = await fetch(url);
+      const bytes = await response.arrayBuffer();
+      const buffer = await audioContext.decodeAudioData(bytes);
+      const source = audioContext.createBufferSource();
+      const combined = audioContext.createBuffer(1, buffer.length + audioContext.sampleRate, audioContext.sampleRate);
+      combined.getChannelData(0).set(buffer.getChannelData(0));
+      source.buffer = combined;
+      source.loop = true;
+      const destination = audioContext.createMediaStreamDestination();
+      source.connect(destination);
+      source.start(0);
+      baseStream = destination.stream;
+      const resume = () => { if (audioContext.state === 'suspended') void audioContext.resume(); };
+      document.addEventListener('click', resume, true);
+      window.setInterval(resume, 1000);
+      return baseStream;
+    };
+    navigator.mediaDevices.getUserMedia = async (constraints = {}) => {
+      if (constraints.audio) { const stream = await ensureSyntheticStream(); return stream.clone(); }
+      return originalGetUserMedia(constraints);
+    };
+  }, { url: speechUrl });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15000);
+  try {
+    await page.goto(`${webBaseUrl}/?access_token=${encodeURIComponent(token)}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1800);
+    if (!(await page.locator('#main-footer').isVisible().catch(() => false))) {
+      const enableBtn = page.getByRole('button', { name: /启用麦克风和摄像头/ }).first();
+      if (await enableBtn.isVisible().catch(() => false)) await enableBtn.click();
+      await page.waitForTimeout(1000);
+      const joinBtn = page.getByRole('button', { name: /^(加入|Join)$/ }).first();
+      if (await joinBtn.waitFor({ state: 'visible', timeout: 12000 }).then(() => true).catch(() => false)) await joinBtn.click();
+    }
+    await page.locator('#main-footer').waitFor({ state: 'visible', timeout: 35000 });
+    await page.waitForTimeout(1200);
+    return { ctx, page };
+  } catch (e) { await ctx.close().catch(() => {}); throw e; }
+}
+
 // Call new JSON APIs from inside the room page (raw meeting token in Authorization, matching sendAPIRequest)
 async function minutesApi(page, meetingToken, method, subPath, body) {
   return page.evaluate(
@@ -381,6 +435,18 @@ async function readPanelTranscriptText(page) {
   return page.evaluate(() => {
     const segs = Array.from(document.querySelectorAll('[data-minutes-transcript]'));
     return segs.map((e) => (e.innerText || e.textContent || '').trim()).filter(Boolean).join('');
+  });
+}
+
+async function readTranscriptSegments(page) {
+  return page.evaluate(() => {
+    const segs = Array.from(document.querySelectorAll('[data-minutes-transcript]'));
+    return segs.map((e) => {
+      const text = ((e.textContent || '') + '').replace(/\u00a0/g, ' ');
+      const br = e.querySelectorAll('br').length;
+      const m = text.match(/^([^\n]+?)\(([^()]+)\):\s*([\s\S]*)$/);
+      return { text, br, hasNl: text.includes('\n'), speaker: m ? m[1].trim() : '', speakerId: m ? m[2].trim() : '', body: m ? m[3] : text };
+    });
   });
 }
 
@@ -444,8 +510,16 @@ async function main() {
           if (t !== '') fails.push(`下载按钮仍带可见文字「${t}」（应纯图标无文字）`);
           if ((await dlBtn.locator('svg').count()) === 0) fails.push('下载按钮内无 svg 图标');
           await dlBtn.hover().catch(() => {});
-          await r.page.waitForTimeout(350);
-          const tips = await r.page.evaluate(() => Array.from(document.querySelectorAll('[role="tooltip"]')).filter((e) => e.getClientRects().length > 0).map((e) => (e.innerText || '').trim()));
+          // Radix Tooltip 默认 delayDuration=700ms，hover 后需轮询等待出现，避免固定 350ms 时序误判
+          const tips = await (async () => {
+            const t0 = Date.now();
+            while (Date.now() - t0 < 3000) {
+              const found = await r.page.evaluate(() => Array.from(document.querySelectorAll('[role="tooltip"]')).filter((e) => e.getClientRects().length > 0).map((e) => (e.innerText || '').trim()));
+              if (found.includes('下载会议纪要')) return found;
+              await r.page.waitForTimeout(250);
+            }
+            return r.page.evaluate(() => Array.from(document.querySelectorAll('[role="tooltip"]')).filter((e) => e.getClientRects().length > 0).map((e) => (e.innerText || '').trim()));
+          })();
           if (!tips.includes('下载会议纪要')) fails.push(`下载图标 hover tooltip 为 ${JSON.stringify(tips)}（应为「下载会议纪要」）`);
         }
 
@@ -464,9 +538,32 @@ async function main() {
           const ft = ((await footBtn.innerText()) || '').trim();
           if (ft !== '') fails.push(`底部会中总结按钮带可见文字「${ft}」（应纯图标）`);
         }
+
+        // 卡片标题与 Markdown 渲染断言（会中总结 + 裸 ** 修复）
+        const startR = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'start_summary', interval_seconds: 15, seq: Date.now() });
+        if (startR.status !== 200 || !startR.json?.status) {
+          fails.push(`启动 15s 短周期总结失败（HTTP ${startR.status}），无法验证卡片标题与渲染`);
+        } else {
+          const tc0 = Date.now();
+          let cardEls = r.page.locator('[data-minutes-summary-card]');
+          while (Date.now() - tc0 < 60000) {
+            if ((await cardEls.count()) >= 1) break;
+            await r.page.waitForTimeout(2000);
+          }
+          if (!(await cardEls.count())) {
+            fails.push('60s 内未出现任何总结卡片，无法验证标题与 Markdown 渲染');
+          } else {
+            const card0 = cardEls.nth(0);
+            const cardText = ((await card0.innerText()) || '').replace(/\s+/g, ' ');
+            if (!cardText.includes('会中总结')) fails.push(`总结卡片标题未显示「会中总结」（当前卡片文本开头=${JSON.stringify(cardText.slice(0, 30))}）`);
+            if (cardText.includes('**')) fails.push('总结卡片正文仍显示字面 ** 裸星号（Markdown 未渲染）');
+            const strongCount = await card0.locator('strong, b').count();
+            if (strongCount === 0) fails.push('总结卡片正文中没有 <strong>/<b> 渲染元素（Markdown 加粗未生效）');
+          }
+        }
         await r.page.screenshot({ path: path.join(outDir, 'TC-MI-001-panel-layout.png') }).catch(() => {});
 
-        record('TC-MI-001', fails.length === 0, fails.length ? fails.join('；') : '三段式精简布局、全部假数据与冗余表单清除、顶部/底部图标按钮与 tooltip 精确符合规格', { presentForbidden, markedCount, contentCount });
+        record('TC-MI-001', fails.length === 0, fails.length ? fails.join('；') : '三段式精简布局、假数据清除、图标按钮精确、卡片标题「会中总结」与 Markdown 真实渲染（无裸 ** ）全部符合', { presentForbidden, markedCount, contentCount });
       } catch (e) {
         record('TC-MI-001', false, `执行异常：${redact(e.message)}`);
       }
@@ -506,27 +603,22 @@ async function main() {
           const cjkCount = (text.match(/[一-龥]/g) || []).length;
           if (cjkCount < 4) fails.push(`内容区未出现真实语音转写中文文字（60s 内中文字数=${cjkCount}，当前文本=${JSON.stringify(text.slice(0, 80))}）`);
 
-          // Format checks on every transcript segment
-          const segInfo = await r.page.evaluate(() => {
-            const segs = Array.from(document.querySelectorAll('[data-minutes-transcript]'));
-            return segs.map((e) => ({
-              text: e.textContent || '',
-              br: e.querySelectorAll('br').length,
-              childBlocks: Array.from(e.children).filter((c) => getComputedStyle(c).display === 'block').length,
-            }));
-          });
+          // Format checks: word-stream (no punctuation at all in body), speaker prefix, no <br>/newline
+          const segInfo = await readTranscriptSegments(r.page);
           let brCount = 0;
           let nlCount = 0;
-          let innerPunctHits = [];
-          for (const s of segInfo) {
-            brCount += s.br;
-            if (s.text.includes('\n')) nlCount++;
-            // Internal commas / pauses / semicolons must not appear (only sentence-ending punctuation allowed at end)
-            const m = s.text.match(/[，,、；;：:]/g);
-            if (m) innerPunctHits.push(s.text.slice(0, 40));
+          const punctHits = [];
+          const noSpeakerSegs = [];
+          for (const sg of segInfo) {
+            brCount += sg.br;
+            if (sg.hasNl) nlCount++;
+            if (!sg.speaker || !sg.speakerId) { noSpeakerSegs.push(sg.text.slice(0, 30)); continue; }
+            const punct = sg.body.match(/[\p{P}\p{S}]/u);
+            if (punct) punctHits.push({ seg: sg.text.slice(0, 40), punct });
           }
-          if (brCount > 0 || nlCount > 0) fails.push(`转写文字存在强制换行（br=${brCount}, 含\\n文本段=${nlCount}），违反不换行要求`);
-          if (innerPunctHits.length) fails.push(`转写文字句内出现标点符号（如逗号/顿号）：${JSON.stringify(innerPunctHits.slice(0, 2))}`);
+          if (brCount > 0 || nlCount > 0) fails.push(`转写文字存在强制换行（br=${brCount}, 含\n文本段=${nlCount}），违反不换行要求`);
+          if (punctHits.length) fails.push(`转写文字正文仍含标点符号（词流要求全文零标点）：${JSON.stringify(punctHits.slice(0, 2))}`);
+          if (noSpeakerSegs.length) fails.push(`转写段落缺少「显示名(用户ID): 」说话人标注：${JSON.stringify(noSpeakerSegs.slice(0, 2))}`);
 
           // Auto-scroll pin-to-bottom check via forced-overflow probe (deterministic, independent of text volume)
           let scrollInfo = { found: false, followed: false };
@@ -557,10 +649,11 @@ async function main() {
           }
 
           const asrFinalCount = await r.page.evaluate(() => (window.__transcriptionWsEvents || []).filter((e) => !e.isPartial).length);
+          const speakerSegs = segInfo.filter((sg) => sg.speaker && sg.speakerId).length;
           await r.page.screenshot({ path: path.join(outDir, 'TC-MI-002-transcript-stream.png') }).catch(() => {});
 
           record('TC-MI-002', fails.length === 0, fails.length ? fails.join('；') : `开面板即启动语音转写+会中总结；真实 ASR 转写文字（中文 ${cjkCount} 字）无换行无句中标点、自动吸底可见`,
-            { cjkCount, asrFinalCount, segCount: segInfo.length, brCount, nlCount, scrollInfo, statusLast: st.last.json });
+            { cjkCount, asrFinalCount, segCount: segInfo.length, speakerSegs, brCount, nlCount, scrollInfo, statusLast: st.last.json });
         }
       } catch (e) {
         record('TC-MI-002', false, `执行异常：${redact(e.message)}`);
@@ -909,6 +1002,58 @@ async function main() {
           { r1TotalMs: Math.round(r1.totalMs || -1), r1MaxClickMs: r1.maxClickMs, r1States: r1.states, r2TotalMs: Math.round(r2.totalMs || -1), r2MaxClickMs: r2.maxClickMs, r2States: r2.states });
       } catch (e) {
         record('TC-MI-007', false, `执行异常：${redact(e.message)}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MI-008 多人轮流说话：说话人标注 + 换人换段落
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MI-008')) {
+      try {
+        const r = await createHostMeetingWithSpeech(browser, suffix, 'm8');
+        const fails = [];
+        await openPanelViaToolbar(r.page);
+        const stProbe = await getMinutesStatus(r.page, r.meetingToken);
+        if (stProbe.status !== 200) {
+          fails.push(`状态接口不可用（HTTP ${stProbe.status}），无法验证多人转写`);
+          record('TC-MI-008', false, fails.join('；'), { statusHttp: stProbe.status });
+        } else {
+          const guestTkR = await postSigned('/auth/room/getJoinToken', { room_id: r.roomId, user_info: { name: `MI访客_${suffix}`, user_id: 'mig' + randomUUID().replace(/-/g, '').slice(0, 12), is_admin: false } });
+          if (!guestTkR.json?.token) throw new Error('guest token 获取失败');
+          const gLaunch = await launchRoomCtxWithSpeech(browser, r.roomId, guestTkR.json.token);
+          try {
+            await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true, 40000);
+            await r.page.waitForTimeout(3000);
+            const t0 = Date.now();
+            let segs = [];
+            let speakers = new Set();
+            while (Date.now() - t0 < 90000) {
+              segs = await readTranscriptSegments(r.page);
+              speakers = new Set(segs.filter((sg) => sg.speaker && sg.speakerId).map((sg) => `${sg.speaker}|${sg.speakerId}`));
+              if (speakers.size >= 2) break;
+              await r.page.waitForTimeout(2500);
+            }
+            if (speakers.size < 2) fails.push(`90s 内转写流只检测到 ${speakers.size} 个说话人段落（应 ≥2 个不同说话人）`);
+            else {
+              const speakerSeq = segs.filter((sg) => sg.speaker && sg.speakerId).map((sg) => `${sg.speaker}|${sg.speakerId}`);
+              if (new Set(speakerSeq).size < 2) fails.push('不同说话人未分布在独立段落中');
+              for (const sg of segs) {
+                if (sg.br > 0 || sg.hasNl) { fails.push('转写段落存在强制换行'); break; }
+                if (sg.speaker && sg.speakerId && /[\p{P}\p{S}]/u.test(sg.body)) { fails.push(`转写段落正文含标点：${sg.text.slice(0, 30)}`); break; }
+              }
+              const perSpeakerCount = {};
+              for (const sg of segs) { if (sg.speaker) perSpeakerCount[sg.speaker] = (perSpeakerCount[sg.speaker] || 0) + 1; }
+              if (segs.length > 0 && Math.max(...Object.values(perSpeakerCount), 0) === segs.length) fails.push('所有转写都在同一说话人段落中，换人未产生新段落');
+            }
+            await r.page.screenshot({ path: path.join(outDir, 'TC-MI-008-multi-speaker.png') }).catch(() => {});
+            record('TC-MI-008', fails.length === 0, fails.length ? fails.join('；') : `多人轮流说话转写流带说话人标注且换人自动分段（检测到 ${speakers.size} 个说话人、${segs.length} 个段落）`,
+              { speakers: Array.from(speakers), segCount: segs.length, sample: segs.slice(0, 4).map((sg) => sg.text.slice(0, 50)) });
+          } finally {
+            if (gLaunch && gLaunch.ctx) await gLaunch.ctx.close().catch(() => {});
+          }
+        }
+      } catch (e) {
+        record('TC-MI-008', false, `执行异常：${redact(e.message)}`);
       }
     }
   } finally {

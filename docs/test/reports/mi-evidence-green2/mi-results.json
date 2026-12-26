@@ -1,0 +1,24 @@
+{
+  "generatedAt": "2026-12-26T06:10:30.296Z",
+  "webBaseUrl": "https://lan-meet.whclaw.top",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "results": [
+    {
+      "id": "TC-MI-001",
+      "name": "面板三段式精简布局，去除假数据/冗余表单徽标，顶部标题+下载图标+关闭图标",
+      "pass": true,
+      "detail": "三段式精简布局、假数据清除、图标按钮精确、卡片标题「会中总结」与 Markdown 真实渲染（无裸 ** ）全部符合",
+      "evidence": {
+        "presentForbidden": [],
+        "markedCount": 1,
+        "contentCount": 1
+      }
+    }
+  ],
+  "cleanup": {
+    "leftoverTestUsers": 0,
+    "leftoverRunningTestRooms": 0
+  }
+}

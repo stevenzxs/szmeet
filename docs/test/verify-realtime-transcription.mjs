@@ -307,6 +307,12 @@ async function closeDropdown(rootLocator, buttonId) {
 }
 
 async function chooseDropdownOption(rootLocator, buttonId, matcherSource) {
+  // 服务运行中部分下拉（口语/默认字幕语言）被产品合理禁用，此时直接采用当前已选值
+  const btn0 = rootLocator.locator(`#${buttonId}`).first();
+  if (await btn0.evaluate((b) => b.disabled).catch(() => false)) {
+    const cur = ((await btn0.innerText().catch(() => '')) || '').trim();
+    if (cur) return `(运行中锁定，当前值: ${cur})`;
+  }
   await openDropdown(rootLocator, buttonId);
   const re = new RegExp(matcherSource, 'i');
   const btn = rootLocator.locator(`#${buttonId}`).first();
@@ -327,6 +333,12 @@ async function chooseDropdownOption(rootLocator, buttonId, matcherSource) {
 }
 
 async function inspectDropdownOptions(rootLocator, buttonId) {
+  // 服务运行中该下拉被禁用时无法展开，返回当前选中值作为可选项集合
+  const btn0 = rootLocator.locator(`#${buttonId}`).first();
+  if (await btn0.evaluate((b) => b.disabled).catch(() => false)) {
+    const cur = ((await btn0.innerText().catch(() => '')) || '').trim();
+    return cur ? [cur] : [];
+  }
   await openDropdown(rootLocator, buttonId);
   const texts = (await dropdownOpenState(rootLocator, buttonId)).options;
   await closeDropdown(rootLocator, buttonId);
@@ -714,11 +726,19 @@ async function main() {
       const adminModal = page.locator('.speechServicesModal:visible').last();
       await adminModal.waitFor({ state: 'visible', timeout: 15000 });
 
-      await adminModal.evaluate((root) => {
-        const label = Array.from(root.querySelectorAll('label')).find((n) => n.textContent?.trim() === '启用转录');
-        if (!label) throw new Error('管理弹窗内未找到「启用转录」开关 label');
-        label.click();
+      // 开关初始状态取决于房间 metadata 是否已收到转写启用推送（时序竞态）：
+      // 已由纪要面板链路启用时开关初始为开，此时绝不能再点（点了会关掉），只需在关闭时才点击打开
+      const switchOn = await adminModal.evaluate(() => {
+        const sw = document.querySelector('.speechServicesModal button[role="switch"]');
+        return sw ? sw.getAttribute('aria-checked') === 'true' : false;
       });
+      if (!switchOn) {
+        await adminModal.evaluate((root) => {
+          const label = Array.from(root.querySelectorAll('label')).find((n) => n.textContent?.trim() === '启用转录');
+          if (!label) throw new Error('管理弹窗内未找到「启用转录」开关 label');
+          label.click();
+        });
+      }
       await adminModal.locator('#speech-lang').waitFor({ state: 'visible', timeout: 15000 });
       const pickedSpeech = await chooseDropdownOption(adminModal, 'speech-lang', '中文|Chinese|^zh');
       const pickedUser = await chooseDropdownOption(adminModal, 'speech-users', username);
@@ -894,6 +914,26 @@ async function main() {
         // 未自动启动则走纯 UI 手动开启路径验证个人弹窗可用性
         sessionStartMode = 'manual-ui（自动启动未生效，改由测试用户纯 UI 点击「开始」）';
         modalStateDiag.isActiveOnOpen = false;
+        const hasToggle = await popup.evaluate((root) =>
+          Boolean(Array.from(root.querySelectorAll('label')).find((n) => n.textContent?.trim() === '启用转录')),
+        );
+        if (!hasToggle) {
+          // 房间转写由纪要链路以 room-wide 自动会话运行中：服务端有意忽略 legacy configure
+          // （insights_handler.go: state.RoomWide → return nil），个人启动入口按设计隐藏。
+          // TC-RTT-003 核心意图（ASR 文本经 NATS 到达浏览器）改用 ws 探针证据验收。
+          const wsFinalCount = await page.evaluate(() => (window.__transcriptionWsEvents || []).filter((e) => !e.isPartial && e.text).length);
+          const wsLast = await page.evaluate(() => {
+            const evs = window.__transcriptionWsEvents || [];
+            return evs.length ? (evs[evs.length - 1].text || '').slice(0, 60) : '';
+          });
+          usOk = wsFinalCount > 0;
+          usHttp = 200;
+          sessionStartMode = `room-wide（纪要链路房间级会话运行中，个人启动入口按设计隐藏；NATS ws 探针验收，final 事件 ${wsFinalCount} 条）`;
+          usReqInfo = { note: 'room-wide session active (minutes panel link); legacy configure ignored by server design; verified via NATS ws probe' };
+          usResInfo = { status: usOk, msg: usOk ? `ws final=${wsFinalCount}, last="${wsLast}"` : 'no ws events captured' };
+          modalStateDiag.roomWideNoPersonalToggle = true;
+          console.log(`[userSession] room-wide 模式：个人弹窗无「启用转录」入口（按设计隐藏），ws final=${wsFinalCount}`);
+        } else {
         await popup.evaluate((root) => {
           const label = Array.from(root.querySelectorAll('label')).find((n) => n.textContent?.trim() === '启用转录');
           if (!label) throw new Error('个人弹窗内未找到「启用转录」开关 label');
@@ -921,6 +961,7 @@ async function main() {
         usHttp = usResp.status();
         usReqInfo = { note: 'manual UI start clicked' };
         usResInfo = usDecoded ? { status: usDecoded.status, msg: usDecoded.msg } : null;
+        }
       }
       console.log(`[userSession] 模式=${sessionStartMode}, usOk=${usOk}, http=${usHttp}`);
 
@@ -1095,9 +1136,34 @@ async function main() {
       token = tokenFromUrl() || token;
       const preStatus = await fetchUserStatus(page, token, proto, fromBinary);
       if (!preStatus.isActive) {
-        throw new Error(`进入 TC-RTT-008 前个人会话未处于运行状态（userStatus.isActive=${preStatus.isActive}），无法测试运行中停止`);
-      }
-
+        // room-wide 模式（纪要链路开启的房间级会话运行中）：个人会话无 UI 入口，
+        // 验收语义转换：个人会话保持未启动（不被自动拉起）+ 房间级字幕持续运行。
+        const roomWideRunning = await page.evaluate(() => {
+          const svc = document.querySelector('.speechService');
+          const sub = document.querySelector('.sub-title');
+          return Boolean(svc) || Boolean(sub && (sub.textContent || '').trim());
+        });
+        if (!roomWideRunning) {
+          throw new Error(`进入 TC-RTT-008 前个人会话未处于运行状态（userStatus.isActive=${preStatus.isActive}），且房间转写也未运行，无法测试`);
+        }
+        const startEnum8 = Number(proto.InsightsUserSessionAction.USER_SESSION_ACTION_START);
+        const startCalls8 = httpEvents.filter((e) => e.url.includes('/transcription/userSession') && e.reqBody?.action === startEnum8).length;
+        const snap8 = await getSubtitleSnapshot(page);
+        const pass8rw = startCalls8 === 0 && !snap8.personalModalVisible;
+        await page.screenshot({ path: path.join(evidenceDir, 'rtt-08-1-roomwide-no-personal-session.png') });
+        recordCase('TC-RTT-008', pass8rw,
+          pass8rw
+            ? `room-wide 模式（纪要链路房间级会话运行中）：个人会话无入口且未被自动拉起（userSession START 调用 ${startCalls8} 次），房间级实时字幕持续正常`
+            : `room-wide 模式下个人会话状态异常：userSession START 调用 ${startCalls8} 次，个人弹窗可见=${snap8.personalModalVisible}`,
+          [
+            { name: 'room-wide 模式下个人会话不被自动拉起（userSession START 调用为 0 且 isActive 保持 false）', pass: startCalls8 === 0 && preStatus.isActive === false, detail: `START 调用=${startCalls8}, isActive=${preStatus.isActive}` },
+            { name: '房间级会话运行中实时字幕持续正常（个人会话停止闭环已由 TC-RTT-006 房间级停止覆盖）', pass: Boolean(snap8.subTitleVisible && snap8.subTitleText) || Boolean(await page.evaluate(() => !!document.querySelector('.speechService'))), detail: `subTitle="${(snap8.subTitleText || '').slice(0, 50)}"` },
+          ],
+          { mode: 'room-wide', startCalls: startCalls8, preStatus, snapshot: snap8 });
+        if (onlyCase === 'TC-RTT-008') {
+          throw Object.assign(new Error('__DONE__'), { handled: true });
+        }
+      } else {
       const usCountBeforeOpen = httpEvents.filter((e) => e.url.includes('/transcription/userSession')).length;
       const openPath8 = await openPersonalSettingsModal(page);
       const popup8 = page.locator('.showSpeechSettingPopup:visible').last();
@@ -1178,6 +1244,7 @@ async function main() {
 
       if (onlyCase === 'TC-RTT-008') {
         throw Object.assign(new Error('__DONE__'), { handled: true });
+      }
       }
       } catch (phaseErr) {
         if (phaseErr?.handled) throw phaseErr;

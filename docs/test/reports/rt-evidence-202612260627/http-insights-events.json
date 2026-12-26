@@ -1,0 +1,129 @@
+[
+  {
+    "ts": 1798266460669,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/minutes/session",
+    "status": 200
+  },
+  {
+    "ts": 1798266460671,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/status",
+    "status": 200
+  },
+  {
+    "ts": 1798266460671,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+    "status": 200
+  },
+  {
+    "ts": 1798266460974,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/supportedLangs",
+    "status": 200,
+    "resBody": {
+      "status": true,
+      "msg": "success"
+    }
+  },
+  {
+    "ts": 1798266460975,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/supportedLangs",
+    "status": 200
+  },
+  {
+    "ts": 1798266463185,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+    "status": 200
+  },
+  {
+    "ts": 1798266465696,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+    "status": 200
+  },
+  {
+    "ts": 1798266466994,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/configure",
+    "status": 200,
+    "reqBody": {
+      "isEnabled": true,
+      "allowedSpokenLangs": [
+        "zh"
+      ],
+      "allowedSpeechUsersCount": 1,
+      "defaultSubtitleLang": "zh-CN",
+      "isEnabledTranslation": false
+    },
+    "resBody": {
+      "status": true,
+      "msg": "success"
+    }
+  },
+  {
+    "ts": 1798266468202,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+    "status": 200
+  },
+  {
+    "ts": 1798266470708,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+    "status": 200
+  },
+  {
+    "ts": 1798266473214,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+    "status": 200
+  },
+  {
+    "ts": 1798266474244,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/userStatus",
+    "status": 200,
+    "resBody": {
+      "isActive": false,
+      "msg": ""
+    }
+  },
+  {
+    "ts": 1798266475726,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+    "status": 200
+  },
+  {
+    "ts": 1798266478231,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+    "status": 200
+  },
+  {
+    "ts": 1798266480737,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+    "status": 200
+  },
+  {
+    "ts": 1798266483243,
+    "method": "GET",
+    "url": "http://localhost:18080/api/insights/minutes/summary-cards?since_seq=0",
+    "status": 200
+  },
+  {
+    "ts": 1798266484139,
+    "method": "POST",
+    "url": "http://localhost:18080/api/insights/transcription/end",
+    "status": 200,
+    "resBody": {
+      "status": true,
+      "msg": "success"
+    }
+  }
+]
