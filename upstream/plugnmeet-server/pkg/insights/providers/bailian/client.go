@@ -83,7 +83,7 @@ func (p *BailianProvider) AITextChatStream(ctx context.Context, chatModel string
 func (p *BailianProvider) AIChatTextSummarize(ctx context.Context, summarizeModel string, history []*plugnmeet.InsightsAITextChatContent) (string, uint32, uint32, error) {
 	workspaceID := p.account.GetOptionsString("workspace_id", "")
 	region := p.account.GetOptionsString("region", "cn-beijing")
-	apiKey := p.account.Credentials.APIKey
+	apiKey := p.account.GetOptionsString("llm_api_key", p.account.Credentials.APIKey)
 
 	if summarizeModel == "" {
 		summarizeModel = p.account.GetOptionsString("llm_model", "qwen-plus")
@@ -94,20 +94,12 @@ func (p *BailianProvider) AIChatTextSummarize(ctx context.Context, summarizeMode
 
 // StartBatchSummarizeAudioFile starts an asynchronous summarization job for Bailian.
 func (p *BailianProvider) StartBatchSummarizeAudioFile(ctx context.Context, filePath, summarizeModel, userPrompt string) (jobId string, fileName string, err error) {
-	workspaceID := p.account.GetOptionsString("workspace_id", "")
-	region := p.account.GetOptionsString("region", "cn-beijing")
-	apiKey := p.account.Credentials.APIKey
-
-	if summarizeModel == "" {
-		summarizeModel = p.account.GetOptionsString("llm_model", "qwen-plus")
-	}
-
-	return startBatchSummarize(ctx, workspaceID, region, apiKey, summarizeModel, filePath, userPrompt, p.logger)
+	return "", "", insights.ErrUnsupportedSummaryAudio
 }
 
 // CheckBatchJobStatus checks the status of a Bailian batch job.
 func (p *BailianProvider) CheckBatchJobStatus(ctx context.Context, jobId string) (*insights.BatchJobResponse, error) {
-	return checkBatchJobStatus(ctx, jobId, p.logger)
+	return &insights.BatchJobResponse{Status: insights.BatchJobStatusFailed, Error: "job not found"}, nil
 }
 
 // DeleteUploadedFile deletes a file uploaded to Bailian (no-op for now).

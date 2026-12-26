@@ -2,8 +2,10 @@ package insightsservice
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/livekit/media-sdk"
 	"github.com/mynaparrot/plugnmeet-protocol/plugnmeet"
@@ -68,6 +70,14 @@ func (t *TranscriptionTask) RunAudioStream(ctx context.Context, audioStream <-ch
 		return provider.CreateTranscription(ctx, roomId, userId, options)
 	})
 	run.handleEvent = func(event *insights.TranscriptionEvent) {
+		if ctx.Err() == nil && event.Type == insights.EventTypeFinalResult && event.Result.GetText() != "" {
+			final := insights.MinutesFinalEvent{RoomID: roomId, RoomTableID: roomTableId, At: time.Now().UTC(), Text: event.Result.GetText()}
+			if payload, err := json.Marshal(final); err == nil {
+				if err = t.natsConn.Publish(insights.MinutesFinalSubject, payload); err != nil {
+					log.WithError(err).Warn("failed to publish original final transcript")
+				}
+			}
+		}
 		t.handleTranscriptionEvent(event, roomId, userId, synthesisChannel, log)
 	}
 	run.setUsage = func(active bool) {

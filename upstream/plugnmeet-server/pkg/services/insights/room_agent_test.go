@@ -35,6 +35,20 @@ func isCanceled(ch chan struct{}) bool {
 	}
 }
 
+func TestRoomWideCaptureIgnoresLegacyUserControls(t *testing.T) {
+	pipeline, canceled := newTestPipeline("TR_1")
+	agent := newTestAgent(map[string]*activePipeline{"user-1": pipeline})
+	agent.payload.CaptureAllParticipantsTracks = true
+	if err := agent.ActivateTaskForUser("user-1", []byte(`{"spoken_lang":"en"}`)); err != nil {
+		t.Fatal(err)
+	}
+	agent.UpdateAllowedUsers(map[string]bool{"user-2": true})
+	agent.EndTasksForUser("user-1")
+	if agent.activePipelines["user-1"] != pipeline || isCanceled(canceled) || len(agent.activeUserTasks) != 0 || len(agent.allowedUsers) != 0 {
+		t.Fatal("legacy controls changed the active room-wide capture")
+	}
+}
+
 // A late failure report must not touch a replacement pipeline that reuses the
 // same track SID.
 func TestCleanupFailedPipelineMatchesPointer(t *testing.T) {
