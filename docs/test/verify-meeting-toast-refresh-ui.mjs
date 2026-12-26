@@ -58,13 +58,14 @@ process.env.PNM_BASE_URL = webBaseUrl;
 process.env.PLAYWRIGHT_BROWSERS_PATH ||= '0';
 for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy']) delete process.env[k];
 
-const CASE_IDS = ['TC-MT-001', 'TC-MT-002', 'TC-MT-003', 'TC-MT-004', 'TC-MT-005'];
+const CASE_IDS = ['TC-MT-001', 'TC-MT-002', 'TC-MT-003', 'TC-MT-004', 'TC-MT-005', 'TC-MT-006'];
 const CASE_NAMES = {
   'TC-MT-001': '会议预定页点击「进入会议」（主按钮与更多操作菜单）新开窗口进入会议，原管理页不跳转',
   'TC-MT-002': '复制链接/邀请提示统一用 Message 浮层展示且原页面零抖动（会议预定页与首页）',
   'TC-MT-003': '其他页面提示同样使用 Message 浮层且不抖动（会议历史导出提示与首页预定成功提示）',
   'TC-MT-004': '首页「预定会议」左侧新增刷新图标按钮，一次点击同时刷新预定会议与会议历史列表',
   'TC-MT-005': '双标签页闭环：后台取消预定后回到首页点刷新即移除并进入历史，后端列表联动与防缓存契约',
+  'TC-MT-006': '首页刷新会议图标按钮点击后有可见刷新反馈（按钮忙碌/旋转或 Message 提示），且真实拉新两端会议列表',
 };
 const argv = process.argv.slice(2);
 const caseIdx = argv.indexOf('--case');
@@ -903,6 +904,95 @@ async function main() {
         record('TC-MT-005', false, fails.join('；'), {});
       } finally {
         if (mgrPage) await mgrPage.close().catch(() => {});
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MT-006 首页刷新会议按钮：可见刷新反馈 + 真实拉新列表
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MT-006')) {
+      const fails = [];
+      const check = (cond, msg) => { if (!cond) fails.push(msg); };
+      let probe = null;
+      try {
+        await ensureHomePage(page);
+        await page.getByRole('tab', { name: '预定会议', exact: true }).click();
+        await page.waitForTimeout(600);
+        const title = `mt_refresh6_${suffix}`;
+        const created = await createScheduleViaApi(page, title, 50);
+        check(Boolean(created.meeting), `创建刷新测试会议失败（HTTP ${created.status}）`);
+        const beforeVisible = await page.evaluate(
+          (t) => Array.from(document.querySelectorAll('div[data-meeting-card]')).some((c) => (c.innerText || '').includes(t)),
+          title,
+        );
+        check(!beforeVisible, '页面加载后新创建会议已出现，无法验证刷新按钮真实拉新（初始列表应尚未包含）');
+        const { locator: refreshBtn, info } = await locateRefreshButtonNearTab(page);
+        check(Boolean(refreshBtn), `「预定会议」左侧未找到刷新图标按钮（matches=${JSON.stringify(info.matches || [])}）`);
+        if (refreshBtn) {
+          const reqCount = { scheduled: 0, history: 0 };
+          const onReq = (req) => {
+            const u = req.url();
+            if (req.method() !== 'GET') return;
+            if (/\/api\/v1\/meetings\/scheduled(\?|$)/.test(u)) reqCount.scheduled += 1;
+            if (/\/api\/v1\/meetings\/history(\?|$)/.test(u)) reqCount.history += 1;
+          };
+          page.on('request', onReq);
+          await page.evaluate(() => {
+            window.__mt6Samples = [];
+            const t0 = performance.now();
+            window.__mt6Timer = setInterval(() => {
+              const btn = Array.from(document.querySelectorAll('button')).find((b) =>
+                (b.getAttribute('aria-label') || b.getAttribute('title') || '').includes('刷新'),
+              );
+              const spinner = btn ? btn.querySelector('svg') : null;
+              const toastEl = Array.from(document.querySelectorAll('div, p, span')).find((el) => {
+                const cs = getComputedStyle(el);
+                const r = el.getBoundingClientRect();
+                return cs.position === 'fixed' && r.width > 0 && r.height > 0 && /刷新/.test(el.innerText || '') && (el.innerText || '').trim().length < 30;
+              });
+              window.__mt6Samples.push({
+                t: Math.round(performance.now() - t0),
+                disabled: btn ? btn.disabled : null,
+                spinning: spinner ? (spinner.getAttribute('class') || '').includes('animate-spin') : false,
+                ariaBusy: btn ? btn.getAttribute('aria-busy') : null,
+                toast: toastEl ? (toastEl.innerText || '').trim().slice(0, 30) : '',
+              });
+            }, 20);
+          });
+          await refreshBtn.click();
+          await page.waitForTimeout(1500);
+          await page.evaluate(() => clearInterval(window.__mt6Timer));
+          page.off('request', onReq);
+          await page.waitForTimeout(800);
+          const samples = await page.evaluate(() => window.__mt6Samples || []);
+          const busySamples = samples.filter((s) => s.disabled || s.spinning || s.ariaBusy === 'true' || s.toast);
+          const busySpan = busySamples.length ? busySamples[busySamples.length - 1].t - busySamples[0].t : 0;
+          const toastSeen = samples.some((s) => s.toast);
+          probe = { reqCount, sampleCount: samples.length, busyCount: busySamples.length, busySpan, toastSeen, busySample: busySamples[0] || null };
+          check(reqCount.scheduled >= 1, `点击刷新后未请求预定会议接口（次数 ${reqCount.scheduled}）`);
+          check(reqCount.history >= 1, `点击刷新后未请求会议历史接口（次数 ${reqCount.history}）`);
+          const afterVisible = await page.evaluate(
+            (t) => Array.from(document.querySelectorAll('div[data-meeting-card]')).some((c) => (c.innerText || '').includes(t)),
+            title,
+          );
+          check(afterVisible, `点击刷新后列表未出现服务端新增会议「${title}」（页面数据未刷新）`);
+          check(
+            busySpan >= 250 || toastSeen,
+            `点击刷新后无可见刷新反馈（刷新按钮禁用/旋转仅 ${busySpan}ms <250ms，且未出现刷新 Message 浮层；按钮点击后应进入可感知的刷新中状态或提示已刷新）`,
+          );
+        }
+        await page.screenshot({ path: path.join(outDir, 'TC-MT-006-home-refresh.png') }).catch(() => {});
+        record(
+          'TC-MT-006',
+          fails.length === 0,
+          fails.length
+            ? fails.join('；')
+            : `首页刷新按钮点击后可见刷新反馈（忙碌/旋转 ${probe.busySpan}ms${probe.toastSeen ? ' + Message 提示' : ''}）并真实刷新两端列表（新增会议出现）`,
+          probe || {},
+        );
+      } catch (e) {
+        fails.push(`执行异常：${e.message}`);
+        record('TC-MT-006', false, fails.join('；'), probe || {});
       }
     }
   } finally {

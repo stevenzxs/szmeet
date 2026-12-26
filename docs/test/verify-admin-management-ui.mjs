@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 管理后台用户、菜单、加载态与主题黑盒回归脚本（test-bot 用户明确反馈问题自动收录用例 TC-AM-001 ~ TC-AM-008）
+ * 管理后台用户、菜单、加载态与主题黑盒回归脚本（test-bot 用户明确反馈问题自动收录用例 TC-AM-001 ~ TC-AM-009）
  * 来源：2026-12-24 用户测试反馈 4 组问题（用户删除/编辑、搜索重置闪烁、菜单不符/排序停用无效、外观主题与左下主题切换不同步）。
  *
  * 用法（在仓库根目录执行）：
@@ -61,6 +61,7 @@ const CASE_IDS = [
   'TC-AM-006',
   'TC-AM-007',
   'TC-AM-008',
+  'TC-AM-009',
 ];
 const CASE_NAMES = {
   'TC-AM-001': '用户管理后端接口：PATCH 支持修改邮箱/角色、DELETE 删除用户且鉴权与防自毁保护完备',
@@ -71,6 +72,7 @@ const CASE_NAMES = {
   'TC-AM-006': '菜单管理页：修改菜单排序对左侧导航顺序即时且持久生效（跨浏览器上下文一致）',
   'TC-AM-007': '菜单管理页：菜单停用/启用对左侧导航与状态筛选即时且持久生效',
   'TC-AM-008': '系统管理页：外观主题变更与左侧底部主题切换双向同步且刷新后保持一致',
+  'TC-AM-009': '管理后台所有列表页点击搜索/重置按钮不抖动：数据卡片高度/顶部不塌缩跳变、不整块替换为加载中',
 };
 const argv = process.argv.slice(2);
 const caseIdx = argv.indexOf('--case');
@@ -1331,6 +1333,136 @@ async function main() {
         }
       }
       record('TC-AM-008', fails.length === 0, fails.length ? fails.join('；') : '外观主题卡片与左下主题按钮双向即时同步（html.dark/卡片选中态/左下 aria-label 一致），刷新后仍保持一致，且已恢复原主题', {});
+    }
+
+    // ------------------------------------------------------------------
+    // TC-AM-009 管理后台所有列表页点击搜索/重置不抖动
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-AM-009')) {
+      const fails = [];
+      const check = (cond, msg) => { if (!cond) fails.push(msg); };
+      const summaries = {};
+      try {
+        // 造数：为当前临时管理员创建 2 条预定会议并取消 1 条，令预定/历史列表非空
+        const suffix9 = `am9_${Date.now().toString(36).slice(-5)}`;
+        for (let i = 0; i < 2; i++) {
+          const r = await api(page, 'POST', '/api/v1/meetings/schedule', {
+            title: `${suffix9}_${i}`,
+            start_time: new Date(Date.now() + (30 + i * 10) * 60000).toISOString(),
+            duration_minutes: 30,
+          });
+          if (r.status !== 200 || !r.data?.meeting?.id) {
+            fails.push(`准备后台列表测试数据失败（预定会议 HTTP ${r.status}）`);
+          } else if (i === 1) {
+            await api(page, 'DELETE', `/api/v1/meetings/scheduled/${r.data.meeting.id}`);
+          }
+        }
+        // 给后台列表 GET 请求注入延迟，使加载态可被稳定观测
+        const delayHandler = async (route) => {
+          if (route.request().method() === 'GET') await page.waitForTimeout(650);
+          await route.continue();
+        };
+        await page.route('**/api/v1/admin/**', delayHandler);
+        await page.route('**/api/v1/meetings/**', delayHandler);
+
+        const sections = ['用户管理', '会议预定', '权限管理', '菜单管理', '会议历史'];
+        for (const sec of sections) {
+          await navToSection(page, sec);
+          await page.locator('form[role="search"]').first().waitFor({ state: 'visible', timeout: 15000 });
+          await page.waitForTimeout(1300);
+          const readState = () => page.evaluate(() => {
+            const main = document.querySelector('[data-admin-shell] main') || document.querySelector('main');
+            const card = main?.querySelector('section');
+            const filterBar = document.querySelector('form[role="search"]');
+            const rect = (el) => {
+              if (!el) return null;
+              const b = el.getBoundingClientRect();
+              return { top: Math.round(b.top), height: Math.round(b.height), bottom: Math.round(b.bottom) };
+            };
+            const mainText = (main?.innerText || '').replace(/\s+/g, ' ').trim();
+            return {
+              scrollY: Math.round(window.scrollY),
+              card: rect(card),
+              filterBar: rect(filterBar),
+              mainTextStart: mainText.slice(0, 60),
+              loadingReplace: /^加载中/.test(mainText) || /(^|\s)加载中…(\s|$)/.test(mainText.slice(0, 80)),
+              rowCount: main ? main.querySelectorAll('tbody tr, article').length : 0,
+            };
+          });
+          const before = await readState();
+          const probeClick = async () => {
+            const samples = [];
+            const btn = page.locator('form[role="search"]').getByRole('button', { name: /^(搜索|重置)$/ }).filter({ hasText: /^(搜索|重置)$/ });
+            const sampleOnce = async () => {
+              const s = await readState();
+              samples.push(s);
+              return s;
+            };
+            return { samples, ...(await (async () => {
+              return { btnCount: await btn.count() };
+            })()) };
+          };
+          const runProbe = async (label) => {
+            const target = page.locator('form[role="search"]').getByRole('button', { name: label, exact: true }).first();
+            if (!(await target.count())) {
+              fails.push(`${sec}：筛选栏缺少「${label}」按钮`);
+              return null;
+            }
+            await target.click({ noWaitAfter: true }).catch(() => {});
+            const samples = [];
+            for (let i = 0; i < 12; i++) {
+              samples.push(await readState());
+              await page.waitForTimeout(80);
+            }
+            await page.waitForTimeout(1100);
+            const after = await readState();
+            return { samples, after };
+          };
+          const searchRes = await runProbe('搜索');
+          const resetRes = await runProbe('重置');
+          const judge = (label, res) => {
+            if (!res) return;
+            const heights = res.samples.map((s) => s.card?.height ?? -1).filter((h) => h >= 0);
+            const fbarTops = res.samples.map((s) => s.filterBar?.top ?? -1).filter((t) => t >= 0);
+            const scrollYs = [...new Set(res.samples.map((s) => s.scrollY))];
+            const minH = Math.min(...heights, before.card?.height ?? 0);
+            const maxFb = Math.max(...fbarTops, before.filterBar?.top ?? 0);
+            const minFb = Math.min(...fbarTops, before.filterBar?.top ?? 0);
+            const loadingReplace = res.samples.some((s) => s.loadingReplace);
+            const zeroRows = before.rowCount > 0 && res.samples.some((s) => s.rowCount === 0);
+            if (before.card && minH < before.card.height - 24) {
+              fails.push(`${sec}：点击「${label}」时数据卡片高度塌缩跳动（${before.card.height}px→${minH}px，差 ${before.card.height - minH}px；加载期间不得把列表整块替换为「加载中」占位）`);
+            }
+            if (loadingReplace || zeroRows) {
+              fails.push(`${sec}：点击「${label}」时加载中整块替换原列表内容（loadingReplace=${loadingReplace}, rowCount 从 ${before.rowCount} 变为 0=${zeroRows}）`);
+            }
+            if (maxFb - minFb > 2) fails.push(`${sec}：点击「${label}」时筛选栏位置跳动（top 变动 ${maxFb - minFb}px）`);
+            if (scrollYs.length > 1) fails.push(`${sec}：点击「${label}」时页面滚动位置跳动（scrollY=${JSON.stringify(scrollYs)}）`);
+          };
+          judge('搜索', searchRes);
+          judge('重置', resetRes);
+          summaries[sec] = {
+            before: { card: before.card, filterBar: before.filterBar, rowCount: before.rowCount },
+            searchHeights: searchRes?.samples.map((s) => s.card?.height) || [],
+            resetHeights: resetRes?.samples.map((s) => s.card?.height) || [],
+            searchLoadingReplace: searchRes?.samples.some((s) => s.loadingReplace) || false,
+            resetLoadingReplace: resetRes?.samples.some((s) => s.loadingReplace) || false,
+          };
+        }
+        await page.unroute('**/api/v1/admin/**', delayHandler).catch(() => {});
+        await page.unroute('**/api/v1/meetings/**', delayHandler).catch(() => {});
+        await page.screenshot({ path: path.join(outDir, 'TC-AM-009-manager-search-stable.png') }).catch(() => {});
+      } catch (e) {
+        fails.push(`执行异常：${e.message}`);
+      }
+      record(
+        'TC-AM-009',
+        fails.length === 0,
+        fails.length
+          ? fails.join('；')
+          : '管理后台 5 个列表页（用户/预定/权限/菜单/历史）点击搜索与重置时数据卡片高度与顶部稳定，无加载中整块替换、无页面滚动跳动',
+        { summaries },
+      );
     }
   } finally {
     // 清理全部测试期间创建的账号（精确按用户名白名单，绝不动已有用户）

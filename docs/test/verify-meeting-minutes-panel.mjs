@@ -53,7 +53,7 @@ for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_
   delete process.env[k];
 }
 
-const CASE_IDS = ['TC-MI-001', 'TC-MI-002', 'TC-MI-003', 'TC-MI-004', 'TC-MI-005', 'TC-MI-006', 'TC-MI-007', 'TC-MI-008', 'TC-MI-009', 'TC-MI-010', 'TC-MI-011', 'TC-MI-012', 'TC-MI-013'];
+const CASE_IDS = ['TC-MI-001', 'TC-MI-002', 'TC-MI-003', 'TC-MI-004', 'TC-MI-005', 'TC-MI-006', 'TC-MI-007', 'TC-MI-008', 'TC-MI-009', 'TC-MI-010', 'TC-MI-011', 'TC-MI-012', 'TC-MI-013', 'TC-MI-014', 'TC-MI-015', 'TC-MI-016'];
 const CASE_NAMES = {
   'TC-MI-001': '面板三段式精简布局，去除假数据/冗余表单徽标，顶部标题+下载图标+关闭图标',
   'TC-MI-002': '开面板即启语音转写与会中总结，转写文字无换行无句中标点且自动吸底',
@@ -63,11 +63,14 @@ const CASE_NAMES = {
   'TC-MI-006': '顶部下载图标按钮导出当前真实转写与总结内容（非假数据）',
   'TC-MI-007': '频繁快速点击工具栏图标：UI 秒开秒关不卡，异步收敛与最后点击严格一致',
   'TC-MI-008': '多人轮流说话时转写文字流带说话人标注且换人自动换段落',
-  'TC-MI-009': '页脚区「字幕」开关与「会中总结」图标分别独立控制转写与会中总结（面板不关、互不影响）',
+  'TC-MI-009': '页脚「字幕开/关」Switch 仅控制本机字幕与字幕历史显隐（不控制后台转写/总结），「会中总结启动/停止」文案同样式无空格',
   'TC-MI-010': '内容区手动滚动后停止自动吸底，滚回底部后恢复跟随文字滚动',
   'TC-MI-011': '语音转写文本中文片段间无多余空格，且保留 ASR 句子标点语义连贯（字幕与会议纪要）',
   'TC-MI-012': '打开左侧字幕历史时中间实时字幕保持在底部原位置不跑顶且不遮挡历史弹层',
   'TC-MI-013': '点击会中总结卡片折叠时标题行位置不跳动（内容向上收缩，点击目标不位移）',
+  'TC-MI-014': '会议纪要开启并正常结束后，会议历史列表可下载真实会议纪要（含小结与转写内容）',
+  'TC-MI-015': '多人会议主持人静音后其他参会者发言，语音转写仍持续输出文字',
+  'TC-MI-016': '右侧会议纪要栏顶部吸顶可折叠「会议纪要」卡片：内容随会议实时更新、展开高度受限不遮转写、标题下载完整纪要',
 };
 
 const argv = process.argv.slice(2);
@@ -179,6 +182,26 @@ async function nodePortalApi(token, method, pathname, body) {
   return { status: res.status, json };
 }
 
+async function portalLoginApi(username, password) {
+  const r = await nodePortalApi(null, 'POST', '/api/v1/auth/login', { username, password });
+  return { status: r.status, token: r.json?.token || '', json: r.json };
+}
+
+async function openPortalHomeByLogin(browser, username, password) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
+  openContexts.add(ctx);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15000);
+  await page.goto(`${webBaseUrl}/portal.html#/login`, { waitUntil: 'domcontentloaded' });
+  await page.locator('#login-username').fill(username);
+  await page.locator('#login-password').fill(password);
+  await page.getByRole('button', { name: /^登录$/ }).first().click();
+  await page.waitForURL(/#\/home/, { timeout: 20000 }).catch(() => {});
+  await page.getByRole('tablist', { name: '我的会议列表' }).waitFor({ state: 'visible', timeout: 20000 });
+  await page.waitForTimeout(1000);
+  return { ctx, page };
+}
+
 const testUsers = [];
 const trackedRoomIds = new Set();
 const openContexts = new Set();
@@ -256,15 +279,43 @@ async function ensureWavSample() {
   return wavPath;
 }
 
+// Close the previous case's browser contexts and end its rooms before starting
+// the next case. Without this, a full-suite run keeps every earlier room's
+// synthetic audio streaming into the ASR provider, exhausting the concurrent
+// realtime-stream quota by the later cases (observed at TC-MI-014/016).
+async function cleanupPreviousCaseResources() {
+  for (const c of Array.from(openContexts)) {
+    await c.close().catch(() => {});
+    openContexts.delete(c);
+  }
+  const rids = Array.from(trackedRoomIds).filter((r) => /^[0-9a-z-]{1,64}$/i.test(r));
+  trackedRoomIds.clear();
+  for (const rid of rids) {
+    await postSigned('/auth/room/endRoom', { room_id: rid }, 8000).catch(() => null);
+  }
+  if (rids.length) {
+    await sleep(1800);
+    try {
+      const numRids = rids.filter((r) => /^[0-9]{6,12}$/.test(r));
+      if (numRids.length) {
+        const paths = numRids.map((r) => `/app/artifacts/meeting_summary/${r}`).join(' ');
+        execFileSync('docker', ['exec', 'plugnmeet-dev-plugnmeet-api-1', 'sh', '-c', `rm -rf -- ${paths} 2>/dev/null; true`], { stdio: 'pipe' });
+      }
+    } catch { /* ignore */ }
+  }
+}
+
 async function createHostMeetingWithSpeech(browser, suffix, label) {
+  await cleanupPreviousCaseResources();
   const { registerViaUi } = await import(pathToFileURL(path.join(repoRoot, 'scripts/smoke-portal.mjs')).href);
   const portalCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
   openContexts.add(portalCtx);
   const pp = await portalCtx.newPage();
   const uName = `miu_${label}_${suffix}`.replace(/[^a-z0-9_]/g, '').slice(0, 28);
-  await registerViaUi(pp, uName, `${uName}@example.com`, `MiTest!${suffix}aA1`);
+  const uPwd = `MiTest!${suffix}aA1`;
+  await registerViaUi(pp, uName, `${uName}@example.com`, uPwd);
   const uid = Number(dbQuery(`SELECT id FROM pnm_product_users WHERE username='${uName}' LIMIT 1;`));
-  testUsers.push({ id: uid, username: uName });
+  testUsers.push({ id: uid, username: uName, password: uPwd });
   const portalToken = await pp.evaluate(() => localStorage.getItem('pnm_session') || sessionStorage.getItem('pnm_session'));
   const q = await nodePortalApi(portalToken, 'POST', '/api/v1/meetings/quick', { title: `MI测试_${label}_${suffix}` });
   if (!q.json?.room_id || !q.json?.token) throw new Error(`创建测试快速会议失败 HTTP ${q.status}`);
@@ -417,7 +468,7 @@ async function createHostMeetingWithSpeech(browser, suffix, label) {
   }
   await page.locator('#main-footer').waitFor({ state: 'visible', timeout: 35000 });
   await page.waitForTimeout(1500);
-  return { page, ctx, roomId, meetingToken };
+  return { page, ctx, roomId, meetingToken, portalUsername: uName, portalPassword: uPwd };
 }
 
 async function launchRoomCtxWithSpeech(browser, roomId, token) {
@@ -702,6 +753,40 @@ async function readSummaryCardStates(page) {
   });
 }
 
+async function readDocumentCard(page) {
+  return page.evaluate(() => {
+    const card = document.querySelector('[data-minutes-document-card]');
+    if (!card) return { found: false };
+    const rectOf = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height, width: r.width };
+    };
+    const contentArea = document.querySelector('[data-minutes-content="true"]');
+    const toggle = card.querySelector('button[aria-expanded]');
+    const dl = card.querySelector('[data-minutes-document-download]');
+    const body = card.querySelector('[data-minutes-document-content]');
+    const styles = getComputedStyle(card);
+    return {
+      found: true,
+      rect: rectOf(card),
+      contentRect: rectOf(contentArea),
+      contentScrollTop: contentArea ? contentArea.scrollTop : null,
+      contentScrollHeight: contentArea ? contentArea.scrollHeight : null,
+      toggleFound: !!toggle,
+      expanded: toggle ? toggle.getAttribute('aria-expanded') : null,
+      downloadFound: !!dl,
+      downloadAria: dl ? dl.getAttribute('aria-label') : null,
+      bodyFound: !!body,
+      bodyVisible: body ? body.getClientRects().length > 0 : false,
+      bodyText: body ? (body.innerText || body.textContent || '').replace(/\s+/g, ' ').trim() : '',
+      text: (card.innerText || card.textContent || '').replace(/\s+/g, ' ').trim(),
+      position: styles.position,
+      stickyTop: styles.top,
+    };
+  });
+}
+
 // ============================================================================
 async function main() {
   const { chromium } = createRequire(path.join(repoRoot, 'tools/e2e/package.json'))('playwright');
@@ -738,9 +823,9 @@ async function main() {
         const presentForbidden = forbidden.filter((w) => panelText.includes(w));
         if (presentForbidden.length) fails.push(`面板仍残留应精简掉的文案/假数据：${JSON.stringify(presentForbidden)}`);
 
-        const dlBtn = r.page.locator('[data-minutes-panel="true"] button[aria-label="下载会议纪要"], .minutes-panel button[aria-label="下载会议纪要"]').first();
+        const dlBtn = r.page.locator('[data-minutes-document-download], [data-minutes-panel="true"] button[aria-label="下载会议纪要"], .minutes-panel button[aria-label="下载会议纪要"]').first();
         if (!(await dlBtn.count())) {
-          fails.push('顶部缺少 aria-label="下载会议纪要" 的下载按钮');
+          fails.push('缺少下载会议纪要按钮（新吸顶纪要卡标题 [data-minutes-document-download] 或现有 aria-label="下载会议纪要" 下载按钮）');
         } else {
           const t = ((await dlBtn.innerText()) || '').trim();
           if (t !== '') fails.push(`下载按钮仍带可见文字「${t}」（应纯图标无文字）`);
@@ -795,7 +880,8 @@ async function main() {
           } else {
             const card0 = cardEls.nth(0);
             const cardText = ((await card0.innerText()) || '').replace(/\s+/g, ' ');
-            if (!cardText.includes('会中总结')) fails.push(`总结卡片标题未显示「会中总结」（当前卡片文本开头=${JSON.stringify(cardText.slice(0, 30))}）`);
+            if (!cardText.includes('小结')) fails.push(`总结卡片标题未显示「小结」（当前卡片文本开头=${JSON.stringify(cardText.slice(0, 30))}）`);
+            if (cardText.includes('会中总结')) fails.push('总结卡片仍显示旧标题「会中总结」（应为「小结」）');
             if (cardText.includes('**')) fails.push('总结卡片正文仍显示字面 ** 裸星号（Markdown 未渲染）');
             const strongCount = await card0.locator('strong, b').count();
             if (strongCount === 0) fails.push('总结卡片正文中没有 <strong>/<b> 渲染元素（Markdown 加粗未生效）');
@@ -803,7 +889,7 @@ async function main() {
         }
         await r.page.screenshot({ path: path.join(outDir, 'TC-MI-001-panel-layout.png') }).catch(() => {});
 
-        record('TC-MI-001', fails.length === 0, fails.length ? fails.join('；') : '三段式精简布局、假数据清除、图标按钮精确、卡片标题「会中总结」与 Markdown 真实渲染（无裸 ** ）全部符合', { presentForbidden, markedCount, contentCount });
+        record('TC-MI-001', fails.length === 0, fails.length ? fails.join('；') : '三段式精简布局、假数据清除、图标按钮精确、卡片标题「小结」与 Markdown 真实渲染（无裸 ** ）全部符合', { presentForbidden, markedCount, contentCount });
       } catch (e) {
         record('TC-MI-001', false, `执行异常：${redact(e.message)}`);
       }
@@ -1129,9 +1215,9 @@ async function main() {
         const r = await createHostMeetingWithSpeech(browser, suffix, 'm6');
         await openPanelViaToolbar(r.page);
         const fails = [];
-        const dlBtn = r.page.locator('[data-minutes-panel="true"] button[aria-label="下载会议纪要"], .minutes-panel button[aria-label="下载会议纪要"]').first();
+        const dlBtn = r.page.locator('[data-minutes-document-download], [data-minutes-panel="true"] button[aria-label="下载会议纪要"], .minutes-panel button[aria-label="下载会议纪要"]').first();
         if (!(await dlBtn.count())) {
-          fails.push('找不到 aria-label="下载会议纪要" 的顶部图标下载按钮');
+          fails.push('找不到下载会议纪要按钮（[data-minutes-document-download] 或 aria-label="下载会议纪要"）');
           record('TC-MI-006', false, fails.join('；'), {});
         } else {
           // Wait for some real transcript text to exist in panel
@@ -1311,7 +1397,7 @@ async function main() {
     }
 
     // ------------------------------------------------------------------
-    // TC-MI-009 页脚「字幕」开关与「会中总结」图标分别独立控制
+    // TC-MI-009 页脚字幕开关仅控制本机字幕/字幕历史显示；文案样式与无空格规范
     // ------------------------------------------------------------------
     if (shouldRun('TC-MI-009')) {
       try {
@@ -1321,27 +1407,92 @@ async function main() {
         if (!opened) fails.push('点击工具栏图标未打开会议纪要面板');
         const stOn = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true && j.summarization_enabled === true, 45000);
         if (!stOn.ok) fails.push(`开面板后 45s 内转写与总结未同时开启（${JSON.stringify(stOn.last.json).slice(0, 120)}）`);
-
-        const f0 = await readFooterInfo(r.page);
-        if (!f0.footerFound) fails.push('右侧面板缺少底部页脚区(footer)');
-        if (!f0.footerText.includes('字幕')) fails.push(`页脚区未显示「字幕」文案（当前页脚文本=${JSON.stringify(f0.footerText.slice(0, 80))}）`);
-        if (!f0.footerText.includes('会中总结')) fails.push(`页脚区未显示「会中总结」文案（当前页脚文本=${JSON.stringify(f0.footerText.slice(0, 80))}）`);
-        if (!/(开|关)/.test(f0.footerText)) fails.push(`页脚区未显示开/关状态文案（当前页脚文本=${JSON.stringify(f0.footerText.slice(0, 80))}）`);
-        if (!f0.summaryBtnFound) {
-          fails.push('页脚缺少现有会中总结图标按钮 button[data-minutes-summary-toggle]');
-        } else {
-          if (f0.summaryBtnText !== '') fails.push(`会中总结图标按钮应保持纯图标无文字（当前按钮内文字=${JSON.stringify(f0.summaryBtnText)}）`);
-          if (f0.summaryAria !== '停止会中总结') fails.push(`会中总结运行态按钮 aria-label='${f0.summaryAria}'（应为「停止会中总结」）`);
+        let live0 = null;
+        const tLive = Date.now();
+        while (Date.now() - tLive < 30000) {
+          live0 = await readLiveSubtitleState(r.page);
+          if (live0.subTitleVisible && live0.subTitleText) break;
+          await r.page.waitForTimeout(1000);
         }
+        if (!live0 || !live0.subTitleVisible || !live0.subTitleText) fails.push('开面板后 30s 内实时字幕未显示，无法验证字幕开关显隐');
 
-        let uiDiag = { switchFound: f0.switchFound };
+        const detail = await r.page.evaluate(() => {
+          const panel = document.querySelector('[data-minutes-panel="true"], .minutes-panel');
+          const footer = panel?.querySelector('footer');
+          const sw = footer?.querySelector('[data-minutes-transcription-toggle]');
+          const sumBtn = footer?.querySelector('button[data-minutes-summary-toggle]');
+          const styleOf = (el) => {
+            const cs = getComputedStyle(el);
+            return { color: cs.color, fontWeight: cs.fontWeight, fontSize: cs.fontSize };
+          };
+          const transLabel = footer?.querySelector('[data-minutes-transcription-label]');
+          const transStatus = footer?.querySelector('[data-minutes-transcription-status]');
+          const sumLabel = footer?.querySelector('[data-minutes-summary-label]');
+          const sumStatus = footer?.querySelector('[data-minutes-summary-status]');
+          const groupText = (el) => (el?.parentElement?.textContent || '').replace(/\s+/g, '').trim();
+          const histBtn = Array.from(document.querySelectorAll('button[aria-label="字幕历史"]')).find((b) => b.getClientRects().length > 0);
+          const svc = document.querySelector('.speechService');
+          return {
+            footerFound: !!footer,
+            footerText: (footer?.textContent || '').replace(/\s+/g, ' ').trim(),
+            transLabelText: transLabel?.textContent?.trim() || '',
+            transStatusText: transStatus?.textContent?.trim() || '',
+            transGroupText: groupText(transLabel),
+            transGap: transLabel && transStatus ? Math.round(transStatus.getBoundingClientRect().left - transLabel.getBoundingClientRect().right) : null,
+            sumLabelText: sumLabel?.textContent?.trim() || '',
+            sumStatusText: sumStatus?.textContent?.trim() || '',
+            sumGroupText: groupText(sumLabel),
+            sumGap: sumLabel && sumStatus ? Math.round(sumStatus.getBoundingClientRect().left - sumLabel.getBoundingClientRect().right) : null,
+            transStyle: transLabel && transStatus ? { label: styleOf(transLabel), status: styleOf(transStatus) } : null,
+            sumStyle: sumLabel && sumStatus ? { label: styleOf(sumLabel), status: styleOf(sumStatus) } : null,
+            switchFound: !!sw,
+            switchChecked: sw ? sw.getAttribute('aria-checked') === 'true' : null,
+            switchRole: sw ? sw.getAttribute('role') || sw.tagName.toLowerCase() : null,
+            summaryBtnFound: !!sumBtn,
+            summaryBtnText: sumBtn ? (sumBtn.innerText || '').trim() : null,
+            summaryAria: sumBtn?.getAttribute('aria-label') || null,
+            historyBtnVisible: !!histBtn,
+            serviceVisible: svc ? svc.getClientRects().length > 0 : false,
+          };
+        });
+        if (!detail.footerFound) fails.push('右侧面板缺少底部页脚区(footer)');
+        if (!['字幕开', '字幕关'].includes(detail.transGroupText)) {
+          fails.push(`页脚字幕文案应为「字幕开」或「字幕关」（文字同样样式且不用空格隔开；实际 group="${detail.transGroupText}"，label="${detail.transLabelText}"，status="${detail.transStatusText}"，footer="${detail.footerText.slice(0, 80)}"）`);
+        }
+        if (!['会中总结启动', '会中总结停止'].includes(detail.sumGroupText)) {
+          fails.push(`页脚会中总结文案应为「会中总结启动」或「会中总结停止」（文字同样样式且不用空格隔开；实际 group="${detail.sumGroupText}"，label="${detail.sumLabelText}"，status="${detail.sumStatusText}"）`);
+        }
+        if (detail.sumLabelText && detail.sumLabelText !== '会中总结') fails.push(`页脚会中总结标签应为「会中总结」（实际="${detail.sumLabelText}"）`);
+        if (detail.transLabelText && detail.transLabelText !== '字幕') fails.push(`页脚字幕标签应为「字幕」（实际="${detail.transLabelText}"）`);
+        if (detail.sumStatusText && detail.sumStatusText !== '停止') {
+          fails.push(`会中总结运行中状态应为「停止」（实际 status="${detail.sumStatusText}"，完整应显示「会中总结停止」）`);
+        }
+        if (detail.transGap !== null && Math.abs(detail.transGap) > 2) {
+          fails.push(`页脚「字幕」与状态文字之间仍有可见间隙（${detail.transGap}px；要求不用空格/间隙隔开，应相邻显示「字幕开/关」）`);
+        }
+        if (detail.sumGap !== null && Math.abs(detail.sumGap) > 2) {
+          fails.push(`页脚「会中总结」与状态文字之间仍有可见间隙（${detail.sumGap}px；要求不用空格/间隙隔开，应相邻显示「会中总结启动/停止」）`);
+        }
+        if (detail.transStyle && (detail.transStyle.label.color !== detail.transStyle.status.color || detail.transStyle.label.fontWeight !== detail.transStyle.status.fontWeight || detail.transStyle.label.fontSize !== detail.transStyle.status.fontSize)) {
+          fails.push(`页脚「字幕」与状态文字样式不一致（label=${JSON.stringify(detail.transStyle.label)}, status=${JSON.stringify(detail.transStyle.status)}）`);
+        }
+        if (detail.sumStyle && (detail.sumStyle.label.color !== detail.sumStyle.status.color || detail.sumStyle.label.fontWeight !== detail.sumStyle.status.fontWeight || detail.sumStyle.label.fontSize !== detail.sumStyle.status.fontSize)) {
+          fails.push(`页脚「会中总结」与状态文字样式不一致（label=${JSON.stringify(detail.sumStyle.label)}, status=${JSON.stringify(detail.sumStyle.status)}）`);
+        }
+        if (!detail.summaryBtnFound) fails.push('页脚缺少现有会中总结图标按钮 button[data-minutes-summary-toggle]');
+        else {
+          if (detail.summaryBtnText !== '') fails.push(`会中总结图标按钮应保持纯图标无文字（当前按钮内文字=${JSON.stringify(detail.summaryBtnText)}）`);
+          if (detail.summaryAria !== '停止会中总结') fails.push(`会中总结运行态按钮 aria-label='${detail.summaryAria}'（应为「停止会中总结」）`);
+        }
         const swLoc = transcriptionSwitchLocator(r.page);
+        let uiDiag = { switchFound: detail.switchFound };
         if (!(await swLoc.count())) {
-          fails.push('页脚缺少字幕开关（switch：需带 data-minutes-transcription-toggle 或 role="switch"/checkbox）');
+          fails.push('页脚缺少字幕开关（switch：需带 data-minutes-transcription-toggle 或 role="switch"）');
         } else {
-          if (f0.switchChecked !== true) fails.push(`运行态字幕 switch 未处于开启态（checked=${f0.switchChecked}, aria-checked=${f0.switchAriaChecked}）`);
-          if (f0.switchRole && !['switch', 'checkbox'].includes(f0.switchRole)) fails.push(`字幕开关元素角色为 ${f0.switchRole}（应为 switch/checkbox）`);
-          // 1) 关闭字幕
+          if (detail.switchChecked !== true) fails.push(`运行态字幕 switch 未处于开启态（checked=${detail.switchChecked}）`);
+          if (detail.switchRole && !['switch', 'checkbox'].includes(detail.switchRole)) fails.push(`字幕开关元素角色为 ${detail.switchRole}（应为 switch/checkbox）`);
+          if (!detail.historyBtnVisible) fails.push('开启状态下未显示左侧「字幕历史」图标按钮');
+          // 关闭字幕显示（仅本机显示，不影响后台转写/总结）
           await clickTranscriptionSwitch(r.page);
           const tOff = Date.now();
           let uiOff = false;
@@ -1351,21 +1502,30 @@ async function main() {
             await r.page.waitForTimeout(150);
           }
           if (!uiOff) fails.push('点击字幕开关后 4s 内开关 UI 未切换为关闭态');
-          await r.page.waitForTimeout(500);
-          if (!(await isMinutesOpen(r.page))) fails.push('关闭字幕开关后面板被关闭（应保持打开）');
-          const stT0 = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === false && j.summarization_enabled === true, 25000);
-          if (!stT0.ok) fails.push(`关闭字幕后 25s 内服务端未收敛为 transcription_enabled=false 且 summarization_enabled=true（实际=${JSON.stringify(stT0.last.json).slice(0, 140)}）`);
           await r.page.waitForTimeout(1200);
+          if (!(await isMinutesOpen(r.page))) fails.push('关闭字幕显示后面板被关闭（应保持打开）');
+          await r.page.waitForTimeout(2500);
+          const stStillOn = await getMinutesStatus(r.page, r.meetingToken);
+          if (stStillOn.status !== 200 || stStillOn.json?.transcription_enabled !== true || stStillOn.json?.summarization_enabled !== true) {
+            fails.push(`关闭字幕显示后后台状态被改变（实际=${JSON.stringify(stStillOn.json).slice(0, 140)}，期望 transcription_enabled=true 且 summarization_enabled=true；字幕开关只应控制本机显示/隐藏）`);
+          }
           const subOff = await readLiveSubtitleState(r.page);
-          if (subOff.subTitleVisible) fails.push('关闭字幕后实时字幕 .sub-title 仍可见（字幕开关未停止转写/字幕显示）');
-          const segsBefore = await readTranscriptSegments(r.page);
-          const bodyLenBefore = segsBefore.reduce((n, s) => n + s.body.length, 0);
-          await r.page.waitForTimeout(6000);
-          const segsAfter = await readTranscriptSegments(r.page);
-          const bodyLenAfter = segsAfter.reduce((n, s) => n + s.body.length, 0);
-          if (bodyLenAfter > bodyLenBefore + 2) fails.push(`关闭字幕后 6s 内会议纪要转写文字仍在增长（${bodyLenBefore}→${bodyLenAfter} 字，未停止转写）`);
-
-          // 2) 重新开启字幕
+          if (subOff.subTitleVisible) fails.push('关闭字幕显示后本机实时字幕 .sub-title 仍可见');
+          const histVisibleOff = await r.page.evaluate(() => Array.from(document.querySelectorAll('button[aria-label="字幕历史"]')).some((b) => b.getClientRects().length > 0));
+          if (histVisibleOff) fails.push('关闭字幕显示后本机「字幕历史」图标按钮仍可见');
+          const svcVisibleOff = await r.page.evaluate(() => { const s = document.querySelector('.speechService'); return s ? s.getClientRects().length > 0 : false; });
+          if (svcVisibleOff) fails.push('关闭字幕显示后本机字幕组件 .speechService 仍可见');
+          const lenBefore = (await readTranscriptSegments(r.page)).reduce((n, s) => n + s.body.length, 0);
+          let grew = false;
+          let lenAfter = lenBefore;
+          const tGrow = Date.now();
+          while (Date.now() - tGrow < 30000) {
+            await r.page.waitForTimeout(1500);
+            lenAfter = (await readTranscriptSegments(r.page)).reduce((n, s) => n + s.body.length, 0);
+            if (lenAfter > lenBefore + 2) { grew = true; break; }
+          }
+          if (!grew) fails.push(`关闭字幕显示后 30s 内会议纪要转写文字未继续增长（${lenBefore}→${lenAfter} 字；后台转写不应被字幕显示开关影响）`);
+          // 重新开启字幕显示
           await clickTranscriptionSwitch(r.page);
           const tOn = Date.now();
           let uiOn = false;
@@ -1375,34 +1535,24 @@ async function main() {
             await r.page.waitForTimeout(150);
           }
           if (!uiOn) fails.push('再次点击字幕开关后 4s 内开关 UI 未恢复开启态');
-          const stT1 = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true && j.summarization_enabled === true, 30000);
-          if (!stT1.ok) fails.push(`重新开启字幕后 30s 内服务端未恢复 transcription_enabled=true 且 summarization_enabled=true（实际=${JSON.stringify(stT1.last.json).slice(0, 140)}）`);
-          if (!(await isMinutesOpen(r.page))) fails.push('重新开启字幕后纪要面板被关闭');
           const tResume = Date.now();
           let resumed = false;
-          while (Date.now() - tResume < 30000) {
-            const segs = await readTranscriptSegments(r.page);
-            const len = segs.reduce((n, s) => n + s.body.length, 0);
+          while (Date.now() - tResume < 25000) {
             const sub = await readLiveSubtitleState(r.page);
-            if (len > bodyLenAfter + 2 || (sub.subTitleVisible && sub.subTitleText)) { resumed = true; break; }
-            await r.page.waitForTimeout(1500);
+            const histVisibleOn = await r.page.evaluate(() => Array.from(document.querySelectorAll('button[aria-label="字幕历史"]')).some((b) => b.getClientRects().length > 0));
+            if (histVisibleOn && (sub.subTitleVisible || sub.subTitleFound)) { resumed = true; break; }
+            await r.page.waitForTimeout(1000);
           }
-          if (!resumed) fails.push('重新开启字幕 30s 内未恢复实时字幕/转写文字输出');
-          uiDiag = { switchFound: true, uiOff, uiOn, bodyLenBefore, bodyLenAfter, resumed, stT0: stT0.last.json, stT1: stT1.last.json };
-        }
-
-        // 3) 后端独立启停契约：stop_transcription / start_transcription
-        const apiStop = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'stop_transcription', seq: Date.now() });
-        if (apiStop.status !== 200 || apiStop.json?.status !== true || apiStop.json?.transcription_enabled !== false || apiStop.json?.summarization_enabled !== true) {
-          fails.push(`后端 POST /minutes/session action=stop_transcription 契约不符：HTTP ${apiStop.status} body=${JSON.stringify(apiStop.json).slice(0, 140)}（期望 200 且 transcription_enabled=false, summarization_enabled=true）`);
-        }
-        const apiStart = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'start_transcription', seq: Date.now() + 1 });
-        if (apiStart.status !== 200 || apiStart.json?.status !== true || apiStart.json?.transcription_enabled !== true || apiStart.json?.summarization_enabled !== true) {
-          fails.push(`后端 POST /minutes/session action=start_transcription 契约不符：HTTP ${apiStart.status} body=${JSON.stringify(apiStart.json).slice(0, 140)}（期望 200 且 transcription_enabled=true, summarization_enabled=true）`);
+          if (!resumed) fails.push('重新开启字幕显示 25s 内未恢复左侧字幕历史按钮/实时字幕显示');
+          const stAfter = await getMinutesStatus(r.page, r.meetingToken);
+          if (stAfter.status !== 200 || stAfter.json?.transcription_enabled !== true || stAfter.json?.summarization_enabled !== true) {
+            fails.push(`重新开启字幕显示后后台状态异常（实际=${JSON.stringify(stAfter.json).slice(0, 140)}）`);
+          }
+          uiDiag = { switchFound: true, uiOff, uiOn, lenBefore, lenAfter, grew, stStillOn: stStillOn.json, stAfter: stAfter.json };
         }
         await r.page.screenshot({ path: path.join(outDir, 'TC-MI-009-footer-switches.png') }).catch(() => {});
-        record('TC-MI-009', fails.length === 0, fails.length ? fails.join('；') : '页脚区含「字幕」开关与「会中总结」图标：字幕开关独立启停转写（面板不关、总结不受影响、实时字幕卸载/恢复、转写停止/恢复增长），后端 stop_transcription/start_transcription 契约通过',
-          { footer: f0, uiDiag, apiStop: apiStop.json, apiStart: apiStart.json });
+        record('TC-MI-009', fails.length === 0, fails.length ? fails.join('；') : '页脚文案与样式符合新规范（字幕开/关、会中总结启动/停止、同一样式无空格）；字幕 Switch 仅控制本机实时字幕与字幕历史显隐，面板不关、后台转写/总结保持开启且转写继续增长',
+          { footer: detail, uiDiag });
       } catch (e) {
         record('TC-MI-009', false, `执行异常：${redact(e.message)}`);
       }
@@ -1753,6 +1903,389 @@ async function main() {
         }
       } catch (e) {
         record('TC-MI-013', false, `执行异常：${redact(e.message)}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MI-014 会议纪要开启并正常结束后，历史列表可下载真实会议纪要
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MI-014')) {
+      try {
+        const r = await createHostMeetingWithSpeech(browser, suffix, 'm14');
+        const fails = [];
+        const diag = {};
+        const norm = (x) => String(x || '').replace(/\s+/g, '');
+        await openPanelViaToolbar(r.page);
+        await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true, 45000);
+        const startRes = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'start_summary', interval_seconds: 15, seq: Date.now() });
+        if (startRes.status !== 200 || !startRes.json?.status) fails.push(`启动 15s 短周期总结失败（HTTP ${startRes.status}）`);
+        let segs = [];
+        let cardCount = 0;
+        let cards = [];
+        const tWait = Date.now();
+        while (Date.now() - tWait < 100000) {
+          segs = await readTranscriptSegments(r.page);
+          cardCount = await r.page.locator('[data-minutes-summary-card]').count();
+          if (cardCount >= 1) {
+            const cr = await minutesApi(r.page, r.meetingToken, 'GET', '/minutes/summary-cards?since_seq=0');
+            cards = Array.isArray(cr.json?.cards) ? cr.json.cards : [];
+          }
+          const cjk = segs.reduce((n, s) => n + (s.body.match(/[\u4e00-\u9fff]/g) || []).length, 0);
+          if (cjk >= 8 && cardCount >= 1 && cards.length >= 1) break;
+          await r.page.waitForTimeout(2000);
+        }
+        const sampleBody = segs.map((s) => s.body).find((b) => (b.match(/[\u4e00-\u9fff]/g) || []).length >= 4) || '';
+        const sumHan = (String(cards[0]?.text || '').replace(/[#*`>\-]/g, ' ').match(/[\u4e00-\u9fff]{4,}/) || [''])[0];
+        if (!sampleBody) fails.push('100s 内未获取到会议转写中文内容');
+        if (!sumHan) fails.push('100s 内未生成小结卡片内容（GET /minutes/summary-cards 为空）');
+        const endRes = await postSigned('/auth/room/endRoom', { room_id: r.roomId });
+        diag.endStatus = endRes.status;
+        if (endRes.status !== 200) fails.push(`调用结束会议接口失败（HTTP ${endRes.status}）`);
+        const loginRes = await portalLoginApi(r.portalUsername, r.portalPassword);
+        if (loginRes.status !== 200 || !loginRes.token) fails.push(`临时房主门户登录失败（HTTP ${loginRes.status}）`);
+        let histItem = null;
+        const tHist = Date.now();
+        while (Date.now() - tHist < 45000) {
+          const hr = await nodePortalApi(loginRes.token, 'GET', '/api/v1/meetings/history?page=1&page_size=10');
+          const list = Array.isArray(hr.json?.meetings) ? hr.json.meetings : [];
+          histItem = list.find((m) => String(m.room_id) === String(r.roomId)) || null;
+          if (histItem && histItem.has_minutes === true && histItem.status === 'ended') break;
+          await r.page.waitForTimeout(2000);
+        }
+        diag.historyItem = histItem;
+        if (!histItem) fails.push('会议结束后 45s 内门户历史列表 GET /api/v1/meetings/history 未出现该会议');
+        else {
+          if (histItem.status !== 'ended') fails.push(`会议正常结束后历史记录状态=${histItem.status}（应为 ended）`);
+          if (histItem.has_minutes !== true) fails.push(`会议结束后历史记录 has_minutes=${histItem.has_minutes}（应为 true，表示已持久化会议纪要可下载）`);
+        }
+        let apiDownload = null;
+        if (loginRes.token) {
+          apiDownload = await nodePortalApi(loginRes.token, 'GET', `/api/v1/meetings/${r.roomId}/minutes-download`);
+          if (apiDownload.status !== 200 || apiDownload.json?.status !== true || typeof apiDownload.json?.content !== 'string') {
+            fails.push(`GET /api/v1/meetings/:roomId/minutes-download 契约不符：HTTP ${apiDownload.status} body=${JSON.stringify(apiDownload.json).slice(0, 160)}（期望 200 且 status=true, content 为非空纪要文本）`);
+          } else {
+            const content = apiDownload.json.content;
+            const contentNorm = norm(content);
+            if (!content.includes('会议纪要')) fails.push('后端下载纪要缺少「会议纪要」标题');
+            if (sampleBody && !contentNorm.includes(norm(sampleBody).slice(0, 6))) fails.push(`后端下载纪要未包含会议转写片段「${norm(sampleBody).slice(0, 6)}」`);
+            if (sumHan && !contentNorm.includes(norm(sumHan).slice(0, 6))) fails.push(`后端下载纪要未包含会议小结片段「${sumHan.slice(0, 8)}」`);
+          }
+        }
+        let uiDownload = '';
+        try {
+          const portal = await openPortalHomeByLogin(browser, r.portalUsername, r.portalPassword);
+          try {
+            await portal.page.getByRole('tab', { name: '会议历史', exact: true }).click();
+            await portal.page.waitForTimeout(1000);
+            const targetTitle = `MI测试_m14_${suffix}`;
+            const titleEl = portal.page.getByRole('heading', { name: targetTitle, exact: true }).first();
+            const titleFound = await titleEl.waitFor({ state: 'visible', timeout: 15000 }).then(() => true).catch(() => false);
+            if (!titleFound) fails.push(`首页会议历史列表未显示该已结束会议「${targetTitle}」`);
+            else {
+              // 刷新一次确保后端最新历史/纪要字段已反映到列表
+              const refreshBtn = portal.page.locator('button[aria-label="刷新会议列表"]:visible').first();
+              if (await refreshBtn.count()) {
+                await refreshBtn.click().catch(() => {});
+                await portal.page.waitForTimeout(1500);
+              }
+              const dlBtn = portal.page.locator('[data-history-minutes-download]:visible, button[aria-label="下载会议纪要"]:visible').first();
+              if (!(await dlBtn.count())) {
+                fails.push('会议历史列表该会议卡片缺少下载会议纪要按钮（[data-history-minutes-download] 或 aria-label="下载会议纪要"）');
+              } else {
+                const dlPromise = portal.page.waitForEvent('download', { timeout: 12000 }).catch(() => null);
+                await dlBtn.click().catch(() => {});
+                const dl = await dlPromise;
+                if (!dl) fails.push('点击历史列表下载会议纪要按钮未触发文件下载');
+                else {
+                  const p = await dl.path();
+                  uiDownload = p && fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
+                  if (!uiDownload.includes('会议纪要')) fails.push('历史列表下载文件缺少「会议纪要」标题');
+                  if (sampleBody && !norm(uiDownload).includes(norm(sampleBody).slice(0, 6))) fails.push('历史列表下载文件未包含会议转写内容');
+                  if (sumHan && !norm(uiDownload).includes(norm(sumHan).slice(0, 6))) fails.push('历史列表下载文件未包含会议小结内容');
+                }
+              }
+            }
+            await portal.page.screenshot({ path: path.join(outDir, 'TC-MI-014-history-minutes-download.png') }).catch(() => {});
+          } finally {
+            await portal.ctx.close().catch(() => {});
+            openContexts.delete(portal.ctx);
+          }
+        } catch (e) {
+          fails.push(`历史列表 UI 验收异常：${redact(e.message)}`);
+        }
+        record(
+          'TC-MI-014',
+          fails.length === 0,
+          fails.length
+            ? fails.join('；')
+            : `会议纪要开启并正常结束后，历史列表 has_minutes=true 且可下载真实会议纪要（API ${apiDownload?.json?.content?.length || 0} 字符、UI 下载 ${uiDownload.length} 字符，含转写与小结内容）`,
+          {
+            ...diag,
+            apiDownloadStatus: apiDownload?.status,
+            apiDownloadLen: apiDownload?.json?.content?.length || 0,
+            uiDownloadLen: uiDownload.length,
+            sampleBody: sampleBody.slice(0, 24),
+            sumHan: sumHan.slice(0, 16),
+          },
+        );
+      } catch (e) {
+        record('TC-MI-014', false, `执行异常：${redact(e.message)}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MI-016 右侧纪要栏顶部吸顶可折叠「会议纪要」卡片
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MI-016')) {
+      try {
+        const r = await createHostMeetingWithSpeech(browser, suffix, 'm16');
+        const fails = [];
+        const norm = (x) => String(x || '').replace(/\s+/g, '');
+        await openPanelViaToolbar(r.page);
+        await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true, 45000);
+        const startRes = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'start_summary', interval_seconds: 15, seq: Date.now() });
+        if (startRes.status !== 200 || !startRes.json?.status) fails.push(`启动 15s 短周期总结失败（HTTP ${startRes.status}）`);
+        let doc = { found: false };
+        let segs = [];
+        let cardCount = 0;
+        const tWait = Date.now();
+        while (Date.now() - tWait < 100000) {
+          doc = await readDocumentCard(r.page);
+          segs = await readTranscriptSegments(r.page);
+          cardCount = await r.page.locator('[data-minutes-summary-card]').count();
+          const cjk = segs.reduce((n, s) => n + (s.body.match(/[\u4e00-\u9fff]/g) || []).length, 0);
+          if (doc.found && cjk >= 8 && cardCount >= 1) break;
+          await r.page.waitForTimeout(2000);
+        }
+        const cjk = segs.reduce((n, s) => n + (s.body.match(/[\u4e00-\u9fff]/g) || []).length, 0);
+        if (!doc.found) {
+          fails.push('右侧会议纪要栏顶部缺少吸顶可折叠「会议纪要」卡片 [data-minutes-document-card]');
+        } else {
+          if (cjk < 8) fails.push(`100s 内会议纪要转写中文不足（${cjk} 字）`);
+          if (cardCount < 1) fails.push('100s 内未生成小结卡片，无法验证会议纪要卡片聚合内容');
+          if (!doc.text.includes('会议纪要')) fails.push(`顶部卡片未显示「会议纪要」标题（当前文本开头=${JSON.stringify(doc.text.slice(0, 40))}）`);
+          if (!doc.toggleFound) fails.push('会议纪要卡片缺少可折叠切换按钮 button[aria-expanded]');
+          if (!doc.downloadFound) fails.push('会议纪要卡片标题缺少下载按钮 [data-minutes-document-download]');
+          if (doc.expanded === 'false') {
+            await r.page.locator('[data-minutes-document-card] button[aria-expanded]').first().click().catch(() => {});
+            await r.page.waitForTimeout(400);
+          }
+          const expandedDoc = await readDocumentCard(r.page);
+          if (expandedDoc.bodyVisible && expandedDoc.rect && expandedDoc.rect.height > 200) {
+            fails.push(`会议纪要卡片展开高度过高（${expandedDoc.rect.height.toFixed(0)}px > 200px，应限制高度避免盖住语音转写内容）`);
+          }
+          const sampleBody = segs.map((s) => s.body).find((b) => (b.match(/[\u4e00-\u9fff]/g) || []).length >= 4) || '';
+          const summaryTexts = await r.page.locator('[data-minutes-summary-card]').allInnerTexts().catch(() => []);
+          const sumSample = String(summaryTexts[0] || '').replace(/\s+/g, ' ');
+          const sumHan = (sumSample.match(/[\u4e00-\u9fff]{4,}/g) || ['']).sort((a, b) => b.length - a.length)[0] || '';
+          const docNorm = norm(expandedDoc.bodyText);
+          if (sampleBody && !docNorm.includes(norm(sampleBody).slice(0, 6))) {
+            fails.push(`会议纪要卡片内容未包含当前转写文字片段「${norm(sampleBody).slice(0, 6)}」（内容开头=${JSON.stringify(expandedDoc.bodyText.slice(0, 100))}）`);
+          }
+          if (sumHan && !docNorm.includes(norm(sumHan).slice(0, 6))) {
+            fails.push(`会议纪要卡片内容未包含当前小结片段「${sumHan.slice(0, 8)}」（内容开头=${JSON.stringify(expandedDoc.bodyText.slice(0, 100))}）`);
+          }
+          const contentH = await r.page.evaluate(() => {
+            const el = document.querySelector('[data-minutes-content="true"]');
+            return el ? { top: el.getBoundingClientRect().top, height: el.getBoundingClientRect().height, scrollHeight: el.scrollHeight } : null;
+          });
+          if (contentH && expandedDoc.rect && contentH.scrollHeight < expandedDoc.rect.height + 40) {
+            fails.push(`面板内容区内容高度不足以验证「展开不遮挡转写」（contentScrollHeight=${contentH.scrollHeight}, cardHeight=${expandedDoc.rect.height.toFixed(0)}）`);
+          }
+          // 吸顶：固定内容区高度并滚动后，卡片仍固定在内容区顶部
+          await r.page.evaluate(() => {
+            const el = document.querySelector('[data-minutes-content="true"]');
+            if (el) { el.style.maxHeight = '360px'; el.style.height = '360px'; }
+          });
+          await r.page.waitForTimeout(400);
+          const beforeScroll = await readDocumentCard(r.page);
+          await r.page.evaluate(() => {
+            const el = document.querySelector('[data-minutes-content="true"]');
+            if (el) { el.scrollTop = Math.min(160, Math.max(0, el.scrollHeight - el.clientHeight)); el.dispatchEvent(new Event('scroll', { bubbles: true })); }
+          });
+          await r.page.waitForTimeout(500);
+          const afterScroll = await readDocumentCard(r.page);
+          if (afterScroll.contentScrollTop > 20) {
+            const topShift = beforeScroll.rect && afterScroll.rect ? Math.abs(afterScroll.rect.top - beforeScroll.rect.top) : 999;
+            const nearContentTop = afterScroll.contentRect && afterScroll.rect ? afterScroll.rect.top <= afterScroll.contentRect.top + 80 : false;
+            if (topShift > 12 || !nearContentTop) {
+              fails.push(`滚动内容区后会议纪要卡片未吸顶（滚动前 top=${beforeScroll.rect?.top?.toFixed(0)}，滚动后 top=${afterScroll.rect?.top?.toFixed(0)}，content.top=${afterScroll.contentRect?.top?.toFixed(0)}，scrollTop=${afterScroll.contentScrollTop}）`);
+            }
+          } else {
+            fails.push('强制内容区溢出后无法滚动（contentScrollTop 未增长），无法验证吸顶');
+          }
+          // 内容随会议持续更新
+          const bodyBefore = afterScroll.bodyText || '';
+          let updated = false;
+          let bodyAfter = bodyBefore;
+          const tUpd = Date.now();
+          while (Date.now() - tUpd < 30000) {
+            await r.page.waitForTimeout(2000);
+            const d = await readDocumentCard(r.page);
+            bodyAfter = d.bodyText || '';
+            if (bodyAfter !== bodyBefore && bodyAfter.length >= bodyBefore.length && bodyAfter.length > bodyBefore.length) {
+              updated = true;
+              break;
+            }
+          }
+          if (!updated) fails.push('会议纪要卡片内容未随会议继续更新（30s 内正文长度未增长）');
+          // 折叠/展开
+          const toggle = r.page.locator('[data-minutes-document-card] button[aria-expanded]').first();
+          if (await toggle.count()) {
+            await toggle.click().catch(() => {});
+            await r.page.waitForTimeout(400);
+            const collapsed = await readDocumentCard(r.page);
+            if (collapsed.expanded !== 'false') fails.push(`点击会议纪要卡片标题后 aria-expanded=${collapsed.expanded}（应为 false）`);
+            if (collapsed.bodyVisible && collapsed.rect && expandedDoc.rect && collapsed.rect.height >= expandedDoc.rect.height - 20) {
+              fails.push('点击折叠后会议纪要卡片正文未收起');
+            }
+            await toggle.click().catch(() => {});
+            await r.page.waitForTimeout(400);
+            if ((await readDocumentCard(r.page)).expanded !== 'true') fails.push('再次点击后会议纪要卡片未恢复展开');
+          }
+          // 点击标题下载
+          let downloadChars = 0;
+          const dlBtn = r.page.locator('[data-minutes-document-download]').first();
+          if (!(await dlBtn.count())) {
+            fails.push('会议纪要卡片标题缺少可点击的下载按钮 [data-minutes-document-download]');
+          } else {
+            const dlPromise = r.page.waitForEvent('download', { timeout: 12000 }).catch(() => null);
+            await dlBtn.click().catch(() => {});
+            const dl = await dlPromise;
+            if (!dl) fails.push('点击会议纪要卡片标题下载按钮未触发文件下载');
+            else {
+              const p = await dl.path();
+              const content = p && fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
+              downloadChars = content.length;
+              const contentNorm = norm(content);
+              if (!content.includes('会议纪要')) fails.push('下载的会议纪要文件缺少「会议纪要」标题');
+              if (content.trim().length < 20) fails.push(`下载的会议纪要文件内容过短（${content.length} 字符）`);
+              if (sampleBody && !contentNorm.includes(norm(sampleBody).slice(0, 6))) fails.push('下载的会议纪要文件未包含当前转写内容');
+              if (sumHan && !contentNorm.includes(norm(sumHan).slice(0, 6))) fails.push('下载的会议纪要文件未包含当前小结内容');
+            }
+          }
+          await r.page.screenshot({ path: path.join(outDir, 'TC-MI-016-document-card.png') }).catch(() => {});
+          record(
+            'TC-MI-016',
+            fails.length === 0,
+            fails.length
+              ? fails.join('；')
+              : `顶部吸顶可折叠「会议纪要」卡片符合要求：展开高度 ${expandedDoc.rect.height.toFixed(0)}px ≤200px 不遮转写、内容含转写与小结并随会议更新、滚动吸顶、点击标题下载完整纪要（${downloadChars} 字符）`,
+            {
+              expandedHeight: expandedDoc.rect?.height,
+              stickyDelta: afterScroll.contentRect && afterScroll.rect ? afterScroll.rect.top - afterScroll.contentRect.top : null,
+              downloadChars,
+              summarySample: sumHan.slice(0, 12),
+              bodySample: sampleBody.slice(0, 20),
+            },
+          );
+        }
+        if (fails.length && !results.some((x) => x.id === 'TC-MI-016')) {
+          record('TC-MI-016', false, fails.join('；'), {});
+        }
+      } catch (e) {
+        record('TC-MI-016', false, `执行异常：${redact(e.message)}`);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // TC-MI-015 多人会议主持人静音，其他参会者发言转写仍持续输出
+    // ------------------------------------------------------------------
+    if (shouldRun('TC-MI-015')) {
+      try {
+        const r = await createHostMeetingWithSpeech(browser, suffix, 'm15');
+        const fails = [];
+        const guestDisplay = `MI静音访客_${suffix}`;
+        let gLaunch = null;
+        try {
+          await r.page.waitForTimeout(2500);
+          // 先由主持人点击底部麦克风按钮静音，再开启会议纪要并让其他参会者加入发言
+          const micBtn = r.page.locator('#main-footer button[aria-label="静音麦克风"]:visible').first();
+          if (!(await micBtn.count())) {
+            fails.push('未找到底部工具栏静音麦克风按钮（aria-label="静音麦克风"）');
+          } else {
+            await micBtn.click();
+            const tMute = Date.now();
+            let muted = false;
+            while (Date.now() - tMute < 5000) {
+              if (await r.page.locator('#main-footer button[aria-label="取消麦克风静音"]:visible').count()) {
+                muted = true;
+                break;
+              }
+              await r.page.waitForTimeout(150);
+            }
+            if (!muted) fails.push('点击静音麦克风后按钮未变为「取消麦克风静音」（主持人静音未生效）');
+          }
+          // 其他参会者在主持人静音状态下加入会议并发言
+          const guestTkR = await postSigned('/auth/room/getJoinToken', {
+            room_id: r.roomId,
+            user_info: {
+              name: guestDisplay,
+              user_id: 'mig' + randomUUID().replace(/-/g, '').slice(0, 12),
+              is_admin: false,
+            },
+          });
+          if (!guestTkR.json?.token) throw new Error('guest token 获取失败');
+          gLaunch = await launchRoomCtxWithSpeech(browser, r.roomId, guestTkR.json.token);
+          await r.page.waitForTimeout(1500);
+          const opened = await openPanelViaToolbar(r.page);
+          if (!opened) fails.push('点击工具栏图标未打开会议纪要面板');
+          const stOn = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true, 45000);
+          if (!stOn.ok) fails.push('开面板后 45s 内转写未开启');
+          await r.page.waitForTimeout(1500);
+          let segsBefore = [];
+          segsBefore = await readTranscriptSegments(r.page);
+          const isGuest = (s) => Boolean(s.speaker && s.speaker.includes('静音访客'));
+          const guestBeforeText = segsBefore.filter(isGuest).reduce((n, s) => n + s.body.length, 0);
+          const guestBeforeCjk = segsBefore.filter(isGuest).reduce((n, s) => n + (s.body.match(/[一-龥]/g) || []).length, 0);
+          let guestAfter = [];
+          const tAfter = Date.now();
+          let snap = null;
+          while (Date.now() - tAfter < 60000) {
+            await r.page.waitForTimeout(1500);
+            const segsNow = await readTranscriptSegments(r.page);
+            const guestSegs = segsNow.filter(isGuest);
+            const guestNowText = guestSegs.reduce((n, s) => n + s.body.length, 0);
+            const guestNowCjk = guestSegs.reduce((n, s) => n + (s.body.match(/[一-龥]/g) || []).length, 0);
+            snap = { segCount: segsNow.length, guestSegCount: guestSegs.length, guestNowText, guestNowCjk };
+            if (guestNowCjk >= 4 && guestNowText > guestBeforeText + 2) {
+              guestAfter = guestSegs;
+              break;
+            }
+          }
+          if (!guestAfter.length) {
+            const segsEnd = await readTranscriptSegments(r.page);
+            const sub = await readLiveSubtitleState(r.page);
+            fails.push(
+              `主持人静音后 60s 内其他参会者发言未产生新的转写文字（访客静音前文字=${guestBeforeText}/中文=${guestBeforeCjk}，结束后访客段落=${segsEnd.filter(isGuest).length}，全部段落=${JSON.stringify(segsEnd.map((s) => s.text.slice(0, 40)))}，实时字幕=${JSON.stringify((sub.subTitleText || '').slice(0, 60))}）`,
+            );
+          } else {
+            const subNow = await readLiveSubtitleState(r.page);
+            const subCjk = (subNow.subTitleText || '').match(/[一-龥]/g) || [];
+            if (!subNow.subTitleVisible || subCjk.length < 2) {
+              fails.push(`主持人静音后其他参会者发言时实时字幕 .sub-title 无可见中文文字（visible=${subNow.subTitleVisible}, text=${JSON.stringify((subNow.subTitleText || '').slice(0, 80))}）`);
+            }
+          }
+          await r.page.screenshot({ path: path.join(outDir, 'TC-MI-015-host-muted-guest-speaks.png') }).catch(() => {});
+          record(
+            'TC-MI-015',
+            fails.length === 0,
+            fails.length
+              ? fails.join('；')
+              : `主持人静音后其他参会者继续发言，语音转写持续输出（访客段落 ${guestAfter.length} 段）`,
+            {
+              segsBeforeCount: segsBefore.length,
+              guestBeforeText,
+              guestBeforeCjk,
+              snap,
+              guestAfter: guestAfter.map((s) => s.text.slice(0, 60)),
+            },
+          );
+        } finally {
+          if (gLaunch && gLaunch.ctx) await gLaunch.ctx.close().catch(() => {});
+        }
+      } catch (e) {
+        record('TC-MI-015', false, `执行异常：${redact(e.message)}`);
       }
     }
   } finally {
