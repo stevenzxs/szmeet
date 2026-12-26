@@ -30,6 +30,7 @@ import SubscriptionHandler from './SubscriptionHandler';
 import { IErrorPageProps } from '../../components/extra-pages/Error';
 import { IConnectLivekit } from '../livekit/types';
 import { store } from '../../store';
+import { endMinutesSession } from '../../store/slices/minutesPanelSlice';
 import i18n from '../i18n';
 import {
   decryptDataFromUint8Array,
@@ -299,6 +300,9 @@ export default class ConnectNats {
   };
 
   public endSession = async (msg: string, backToMainRoom?: boolean) => {
+    if (store.getState().session.currentRoom.sid === this.currentRoomInfo?.sid) {
+      store.dispatch(endMinutesSession());
+    }
     // Hybrid mode: tell the native host to release its LiveKit publisher + media
     // (no-op in a regular browser)
     teardownNativePublisher();
