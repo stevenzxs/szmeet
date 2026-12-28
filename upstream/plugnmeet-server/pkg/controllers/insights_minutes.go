@@ -14,6 +14,7 @@ func (i *InsightsController) RegisterMinutesRoutes(router fiber.Router) {
 	minutes.Post("/session", i.handleMinutesSession)
 	minutes.Get("/status", i.handleMinutesStatus)
 	minutes.Get("/summary-cards", i.handleMinutesCards)
+	minutes.Post("/meeting-summary", i.handleMeetingSummary)
 }
 
 func (i *InsightsController) handleMinutesSession(c fiber.Ctx) error {

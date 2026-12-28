@@ -28,6 +28,7 @@ type MeetingMinutesEntry struct {
 	EntryKey    string     `gorm:"column:entry_key;type:varchar(36);not null;uniqueIndex"`
 	At          time.Time  `gorm:"column:event_at;precision:6;not null"`
 	End         *time.Time `gorm:"column:window_end;precision:6"`
+	AcceptedSeq *int64     `gorm:"column:accepted_seq"`
 	SpeakerID   string     `gorm:"column:speaker_id;type:text;not null"`
 	SpeakerName string     `gorm:"column:speaker_name;type:text;not null"`
 	Text        string     `gorm:"column:body;type:longtext;not null"`
