@@ -22,7 +22,7 @@ func (s *InsightsModel) minutesFinalPublisher(info *plugnmeet.NatsKvRoomInfo, ar
 		event.RoomSID = archive.sid
 		if archiveEnabled {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(s.ctx), 5*time.Second)
-			err := archive.addFinal(ctx, event)
+			err := s.archiveSummaryFinal(ctx, archive, event)
 			cancel()
 			if err != nil {
 				s.logger.WithField("room_sid", archive.sid).Error("failed to archive meeting transcription")
@@ -78,9 +78,13 @@ type minutesArchive struct {
 }
 
 func (a minutesArchive) addFinal(ctx context.Context, event insights.MinutesFinalEvent) error {
-	return a.update(ctx, &dbmodels.MeetingMinutesEntry{
-		RoomSID: a.sid, EntryKey: uuid.NewString(), At: event.At.UTC(), Text: event.Text, SpeakerID: event.SpeakerID, SpeakerName: event.SpeakerName,
-	})
+	return a.update(ctx, finalArchiveEntry(a.sid, event))
+}
+
+func finalArchiveEntry(sid string, event insights.MinutesFinalEvent) *dbmodels.MeetingMinutesEntry {
+	return &dbmodels.MeetingMinutesEntry{
+		RoomSID: sid, EntryKey: uuid.NewString(), At: event.At.UTC(), Text: event.Text, SpeakerID: event.SpeakerID, SpeakerName: event.SpeakerName,
+	}
 }
 
 func (a minutesArchive) addCard(ctx context.Context, card MinutesCard) error {
