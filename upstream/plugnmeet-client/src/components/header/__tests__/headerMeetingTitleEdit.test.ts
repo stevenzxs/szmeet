@@ -235,6 +235,14 @@ describe('Header in-meeting title editing (UI-20261228-01)', () => {
     renderHeader();
     await openDialog();
     expect(dialogInput()?.value).toBe(CURRENT_TITLE);
+    expect(dialogInput()?.getAttribute('placeholder')).toBeNull();
+    const dialogContent = document.querySelector('[data-slot="dialog-content"]')!;
+    expect(dialogContent.querySelector('[aria-label="关闭"]')).toBeNull();
+    expect(
+      Array.from(dialogContent.querySelectorAll('button')).map((button) =>
+        button.textContent?.trim(),
+      ),
+    ).toEqual(['取消', '保存']);
     expect(document.body.textContent).not.toContain(
       '修改本次主题；取消或关闭保留原主题，确认后需点击「快速会议」才创建房间。',
     );
@@ -266,6 +274,28 @@ describe('Header in-meeting title editing (UI-20261228-01)', () => {
     expect(dialogInput()).toBeNull();
     expect(mockUpdateRoomTitle).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();
+    expect(headerTitle().textContent).toBe(CURRENT_TITLE);
+  });
+
+  it('keeps a cleared title empty without a placeholder and shows the required error without closing', async () => {
+    createTestStore(true);
+    renderHeader();
+    await openDialog();
+    expect(dialogInput()?.getAttribute('placeholder')).toBeNull();
+    await act(async () => {
+      setInputValue(dialogInput()!, '');
+    });
+    expect(dialogInput()?.value).toBe('');
+    expect(dialogInput()?.hasAttribute('placeholder')).toBe(false);
+    await act(async () => {
+      dialogForm().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(document.querySelector('[data-meeting-title-error]')?.textContent).toBe(
+      '请输入会议主题',
+    );
+    expect(dialogInput()?.value).toBe('');
+    expect(document.activeElement).toBe(dialogInput());
+    expect(mockUpdateRoomTitle).not.toHaveBeenCalled();
     expect(headerTitle().textContent).toBe(CURRENT_TITLE);
   });
 

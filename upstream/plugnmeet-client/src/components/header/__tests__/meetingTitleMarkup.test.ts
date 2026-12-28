@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 const header = readFileSync(new URL('../index.tsx', import.meta.url), 'utf8');
 const editor = readFileSync(new URL('../meetingTitleEditor.tsx', import.meta.url), 'utf8');
 const dialog = readFileSync(new URL('../meetingTitleDialog.tsx', import.meta.url), 'utf8');
+const uiDialog = readFileSync(new URL('../../ui/dialog.tsx', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../../../helpers/api/roomTitleAPI.ts', import.meta.url), 'utf8');
 
 describe('In-meeting title edit source contract (UI-20261228-01)', () => {
@@ -62,6 +63,12 @@ describe('In-meeting title edit source contract (UI-20261228-01)', () => {
     expect(dialog).toContain('disabled={saving}');
     expect(dialog).toContain('title === currentTitle.trim()');
     expect(dialog).toContain('保存中…');
+    expect(dialog).toContain('hideClose');
+    expect(dialog).not.toContain('DialogClose');
+    expect(dialog).not.toContain('placeholder');
+    expect(uiDialog).toContain('hideClose = false');
+    expect(uiDialog).toContain('{!hideClose && (');
+    expect(uiDialog).toContain('aria-label="关闭"');
   });
 
   it('uses the backend contract path, raw room token and {title} payload', () => {
