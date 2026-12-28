@@ -99,6 +99,10 @@ test:
       enabled: false
       description: "第六轮：快速会议主题编辑、工具栏与纪要独立、复制当前会议号与纯图标主题切换、工具栏提示完整可见、标题栏下载实际总结与移除旧吸顶卡、普通在线参会者不渲染下载图标（verify-round-six.mjs；纯 REST 回归跳过）"
       priority: ["P0", "P1"]
+    r7:
+      enabled: false
+      description: "第七轮（UI v1.13 / UI-20261228-01）：会中顶栏标题左侧 32×32 编辑图标（仅主持人/房间管理员，普通在线参会者完全不渲染）、精简弹窗（无关闭 X、输入框无 placeholder、无两行说明）、未修改关闭不请求、保存中禁用、成功顶栏与会议历史持久化+Message「会议主题已更新」、失败提示「会议主题更新失败，请重试」并可重试、POST /api/room/updateTitle 契约（raw token、200/400/403）、#/home 快速会议无编辑入口直接默认建房、下载 .md 一级标题固定「# 会议纪要」、长会议多段多话题下载覆盖最早与最晚已定稿话题（verify-round-seven.mjs；纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
 
 notification:
   enabled: false

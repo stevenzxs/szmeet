@@ -6,11 +6,14 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 const cases = new Map([
-  ['TC-R6-001', ['管理员快速会议建房前主题编辑', quickTitle]],
+  // 第七轮口径：原 #/home 快速会议入口编辑图标与建房前主题弹窗已被 Owner 要求移除并由 TC-R7-001/002 取代；
+  // TC-R6-001 保留可复跑，断言更新为「#/home 无编辑入口、无建房前弹窗、直接按默认主题建房」。
+  ['TC-R6-001', ['（已由 TC-R7-001/002 取代）#/home 快速会议无编辑入口并直接默认建房', quickTitle]],
   ['TC-R6-002', ['工具栏与会议纪要开关独立', toolbarIsolation]],
   ['TC-R6-003', ['复制当前会议号及纯图标主题切换', copyAndTheme]],
   ['TC-R6-004', ['本地会议工具栏提示完整可见', tooltipVisibility]],
-  ['TC-R6-005', ['标题栏下载整场会议总结并移除旧吸顶卡', downloadSummary]],
+  // 标题口径与长会议多段多话题完整性已由 TC-R7-003/004 取代/扩展；本用例保留下载交互、门禁、防重复与错误重试断言。
+  ['TC-R6-005', ['（标题与长会议完整性由 TC-R7-003/004 扩展）标题栏下载整场会议总结并移除旧吸顶卡', downloadSummary]],
 ]);
 const args = process.argv.slice(2);
 const options = new Map();
@@ -198,270 +201,163 @@ const titleEdit = (page) => page.getByRole('button', { name: '编辑会议主题
   .filter({ visible: true }).first();
 
 async function quickTitle(run) {
+  // TC-R6-001 已按第七轮新口径更新（由 TC-R7-001/002 取代并扩展）：
+  // 原「#/home 快速会议入口左侧 32×32 编辑图标 + 建房前主题弹窗」已按 Owner 第七轮反馈移除，
+  // 现在只验证 #/home 无编辑入口、无建房前弹窗，点击快速会议直接按默认主题创建并成功入会。
   const { browser, suffix, check, note, screenshot } = run;
   const { webBaseUrl, dbQuery, postSigned, nodePortalApi } = fixture;
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', permissions: ['microphone', 'camera'] });
-  const page = await context.newPage();
-  run.page = page;
-  page.setDefaultTimeout(6500);
   const adminPassword = process.env.TEST_ADMIN_PASSWORD;
   const username = adminPassword ? 'admin' : `r6_admin_${suffix}`;
+  const password = `R6!${suffix}aA1`;
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', permissions: ['microphone', 'camera'] });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6500);
   const loggedRoomIds = new Set();
   const recoverTempRooms = () => {
     if (adminPassword) return;
-    const recorded = dbQuery(`SELECT room_id FROM pnm_scheduled_meetings WHERE host_username='${username}' AND kind='quick'`);
-    for (const id of recorded.split(/\s+/).filter((id) => /^\d{6,12}$/.test(id))) loggedRoomIds.add(id);
+    try {
+      const recorded = dbQuery(`SELECT room_id FROM pnm_scheduled_meetings WHERE host_username='${username}' AND kind='quick'`);
+      for (const id of recorded.split(/\s+/).filter((id) => /^\d{6,12}$/.test(id))) loggedRoomIds.add(id);
+    } catch { /* best-effort cleanup */ }
   };
-  const quickResponses = [];
   const quickRequests = [];
-  const titleMutations = [];
+  const quickResponses = [];
   let quickHttp = null;
-  let rtcBlocked = false;
-  context.on('request', (request) => {
+  const onRequest = (request) => {
     const url = new URL(request.url());
-    if (url.pathname.startsWith('/api/v1/meetings/') && /^(PATCH|PUT)$/.test(request.method())) {
-      titleMutations.push({ method: request.method(), pathname: url.pathname });
-    }
     if (url.pathname !== '/api/v1/meetings/quick' || request.method() !== 'POST') return;
-    try { quickRequests.push(request.postDataJSON()?.title ?? null); }
-    catch { quickRequests.push(null); }
-  });
-  context.on('response', (res) => {
-    if (new URL(res.url()).pathname !== '/api/v1/meetings/quick' || res.request().method() !== 'POST') return;
-    quickHttp = res.status();
-    quickResponses.push(res.json().then((data) => {
+    let body = null;
+    try { body = request.postDataJSON(); } catch { body = null; }
+    quickRequests.push({ title: body && Object.prototype.hasOwnProperty.call(body, 'title') ? body.title : null });
+  };
+  const onResponse = (response) => {
+    const url = new URL(response.url());
+    if (url.pathname !== '/api/v1/meetings/quick' || response.request().method() !== 'POST') return;
+    quickHttp = response.status();
+    quickResponses.push(response.json().then((data) => {
       if (/^\d{6,12}$/.test(String(data.room_id || ''))) loggedRoomIds.add(String(data.room_id));
-      return { status: res.status(), id: String(data.room_id || '') };
+      return { status: response.status(), roomId: String(data.room_id || '') };
     }).catch(() => null));
-  });
-  let savedTitle = '';
+  };
+  context.on('request', onRequest);
+  context.on('response', onResponse);
+  let rtcBlocked = false;
   try {
     note.loginSource = adminPassword ? 'TEST_ADMIN_PASSWORD' : 'smoke-portal.registerViaUi + 本地临时角色';
     if (!adminPassword) {
       const { registerViaUi } = await import('../../scripts/smoke-portal.mjs');
-      await registerViaUi(page, username, `${username}@example.com`, `R6!${suffix}aA1`);
+      await registerViaUi(page, username, `${username}@example.com`, password);
       dbQuery(`UPDATE pnm_product_users SET role='admin' WHERE username='${username}'`);
       await page.reload();
     } else {
-      await page.goto(`${webBaseUrl}/portal.html#/login`);
+      await page.goto(`${webBaseUrl}/portal.html#/login`, { waitUntil: 'domcontentloaded' });
       await page.locator('#login-username').fill(username);
-      await page.locator('#login-password').fill(adminPassword);
+      await page.locator('#login-password').fill(password);
       await page.getByRole('button', { name: '登录', exact: true }).first().click();
     }
     const quick = page.getByRole('button', { name: '快速会议', exact: true }).filter({ visible: true }).first();
-    await quick.waitFor();
+    await quick.waitFor({ state: 'visible', timeout: 15000 });
     const token = await page.evaluate(() => localStorage.getItem('pnm_session') || sessionStorage.getItem('pnm_session'));
     const probe = await nodePortalApi(token, 'GET', '/api/v1/admin/users?page=1&page_size=1');
     if (probe.status !== 200) return run.skip(`管理员登录未得到有效权限（HTTP ${probe.status}）`);
 
-    const edit = titleEdit(page);
-    note.editIcon = await waitFor(edit, 'visible', 4000);
-    check(note.editIcon, '门户首页快速会议入口左侧缺少「编辑会议主题」图标');
-    let originalTitle = '';
-    if (note.editIcon) {
-      const editBox = await edit.boundingBox();
-      const quickBox = await quick.boundingBox();
-      const iconTile = quick.locator('span[aria-hidden="true"]').first();
-      const iconBox = (await iconTile.count()) ? await iconTile.boundingBox() : null;
-      const anchorBox = iconBox ?? quickBox;
-      const iconOnly = (await edit.innerText()).trim() === '' && await edit.locator('svg').count() > 0;
-      const sizeOk = editBox && Math.abs(editBox.width - 32) <= 1 && Math.abs(editBox.height - 32) <= 1;
-      const placementOk = editBox && quickBox && editBox.x < quickBox.x &&
-        anchorBox && Math.abs((editBox.y + editBox.height / 2) - (anchorBox.y + anchorBox.height / 2)) <= 4;
-      const ariaLabel = await edit.getAttribute('aria-label');
-      note.editButton = { iconOnly, sizeOk, placementOk, ariaLabel, editBox, quickBox, iconBox };
-      check(iconOnly, '编辑主题入口不是带图标的纯图标按钮');
-      check(sizeOk, '编辑主题入口命中区不是 32×32');
-      check(placementOk, '编辑主题入口不在快速会议入口左侧且垂直居中');
-      check(ariaLabel === '编辑会议主题', '编辑主题入口 aria-label 不是「编辑会议主题」');
-      const editTip = await expectTooltipText(page, edit, '编辑会议主题', '编辑主题入口 Tooltip');
-      note.editTooltip = editTip.actual;
-      check(editTip.visible && editTip.matches, '编辑主题入口 Tooltip 不是「编辑会议主题」');
+    const editButtons = await page.getByRole('button', { name: '编辑会议主题', exact: true }).count();
+    const editLabels = await page.locator('button[aria-label*="编辑会议主题"], button[aria-label*="编辑主题"]').count();
+    const editTexts = await page.getByText('编辑会议主题', { exact: true }).count();
+    const quickCellButtons = await quick.locator('xpath=..').locator('button').count();
+    const quickGridLabels = await quick.locator('xpath=..').locator('button').evaluateAll((items) =>
+      items.map((item) => (item.getAttribute('aria-label') || item.textContent || '').trim()).filter(Boolean));
+    note.homeQuick = { editButtons, editLabels, editTexts, quickCellButtons, quickButtonLabels: quickGridLabels };
+    check(editButtons === 0 && editLabels === 0 && editTexts === 0, '#/home 快速会议入口左侧仍存在编辑会议主题入口（第七轮要求移除）');
+    check(quickCellButtons === 4 && ['加入会议', '预定会议', '快速会议', '会议号'].every((label) => quickGridLabels.includes(label)),
+      '#/home 快捷入口按钮集合异常（应仅加入会议/预定会议/快速会议/会议号 4 项，无编辑图标）');
+    await screenshot(page, 'portal-quick', undefined);
 
-      const dialog = page.getByRole('dialog').filter({ has: page.getByRole('textbox') }).first();
-      const input = dialog.getByRole('textbox').first();
-      const cancel = dialog.getByRole('button', { name: '取消', exact: true }).first();
-      const confirm = dialog.getByRole('button', { name: '确认', exact: true }).first();
-      const openDialog = async () => {
-        await edit.click();
-        const opened = await waitFor(dialog, 'visible', 3500);
-        await waitFor(input, 'visible', 2000);
-        await page.waitForTimeout(150);
-        return opened;
-      };
-      const closed = () => waitFor(dialog, 'hidden', 3000);
-      const prompt = dialog.getByText('请输入会议主题', { exact: true }).first();
-
-      check(await openDialog(), '点击编辑主题图标未打开编辑会议主题弹窗');
-      note.dialogTitleVisible = await waitFor(dialog.getByText('编辑会议主题', { exact: true }).first(), 'visible', 2000);
-      check(note.dialogTitleVisible, '弹窗标题不是「编辑会议主题」');
-      note.quickRequestsBeforeEdit = quickRequests.length;
-      check(quickRequests.length === 0, '打开主题编辑弹窗时已请求创建快速会议');
-      originalTitle = await input.inputValue();
-      note.originalPendingTitle = originalTitle;
-      check(originalTitle.trim().length > 0, '编辑会议主题弹窗未预填本次待创建主题');
-      note.inputMaxLength = await input.getAttribute('maxlength');
-      check(note.inputMaxLength === '200', '会议主题输入框 maxlength 不是 200');
-
-      const cancelBtnOk = await waitFor(cancel, 'visible', 1500);
-      const confirmBtnOk = await waitFor(confirm, 'visible', 1500);
-      note.dialogButtons = { cancelBtnOk, confirmBtnOk };
-      if (cancelBtnOk && confirmBtnOk) {
-        await input.fill('');
-        await confirm.click();
-        note.emptyPrompt = await waitFor(prompt, 'visible', 2000);
-        check(note.emptyPrompt, '会议主题留空提交未提示「请输入会议主题」');
-        check(await visible(dialog), '会议主题留空提交后弹窗被关闭');
-        await input.fill('   ');
-        await confirm.click();
-        note.whitespacePrompt = await poll(async () => (await prompt.count()) && visible(prompt), 1500, 100);
-        check(Boolean(note.whitespacePrompt), '会议主题仅输入空格提交未提示「请输入会议主题」');
-        check(await visible(dialog), '会议主题仅输入空格提交后弹窗被关闭');
-        check(quickRequests.length === 0, '留空校验期间已请求创建快速会议');
-
-        await input.fill('取消后不得保存');
-        await run.screenshot(page, 'edit-dialog', undefined, dialog);
-        await cancel.click();
-        check(await closed(), '点击取消后编辑会议主题弹窗未关闭');
-        check(quickRequests.length === 0, '取消主题编辑时已请求创建快速会议');
-        const reopenedAfterCancel = await openDialog();
-        check(reopenedAfterCancel, '取消后无法重新打开编辑会议主题弹窗');
-        const afterCancel = await input.inputValue();
-        note.cancelKeptTitle = afterCancel === originalTitle;
-        check(note.cancelKeptTitle, '取消操作改变了原待创建主题');
-
-        await input.fill('遮罩不得保存');
-        const overlay = page.locator('[data-slot="dialog-overlay"]').first();
-        if (await overlay.count()) await overlay.click({ position: { x: 10, y: 10 } });
-        else await page.mouse.click(5, 5);
-        const maskClosed = await closed();
-        check(maskClosed, '点击遮罩后编辑会议主题弹窗未关闭');
-        if (!maskClosed) {
-          await page.keyboard.press('Escape');
-          await closed();
-        }
-        check(quickRequests.length === 0, '遮罩关闭主题编辑时已请求创建快速会议');
-        const reopenedAfterMask = await openDialog();
-        check(reopenedAfterMask, '遮罩关闭后无法重新打开编辑会议主题弹窗');
-        if (reopenedAfterMask) check((await input.inputValue()) === originalTitle, '遮罩关闭改变了原待创建主题');
-
-        await input.fill('Esc不得保存');
-        await page.keyboard.press('Escape');
-        check(await closed(), '按 Esc 后编辑会议主题弹窗未关闭');
-        check(quickRequests.length === 0, 'Esc 关闭主题编辑时已请求创建快速会议');
-        check(await openDialog(), 'Esc 关闭后无法重新打开编辑会议主题弹窗');
-        check((await input.inputValue()) === originalTitle, 'Esc 关闭改变了原待创建主题');
-
-        savedTitle = `第六轮浏览器回归 ${suffix}`;
-        await input.fill(savedTitle);
-        await confirm.click();
-        check(await closed(), '点击确认后编辑会议主题弹窗未关闭');
-        check(quickRequests.length === 0, '确认主题编辑时已请求创建快速会议');
-        check(await openDialog(), '确认保存后无法重新打开编辑会议主题弹窗以核对回显');
-        note.confirmEcho = (await input.inputValue()) === savedTitle;
-        check(note.confirmEcho, '确认后重开弹窗未回显本次待创建主题');
-        await cancel.click();
-        await closed();
-        check(quickRequests.length === 0, '确认与回显核对期间已请求创建快速会议');
-        const historyBefore = await nodePortalApi(token, 'GET', `/api/v1/meetings/history?keyword=${encodeURIComponent(savedTitle)}`);
-        note.historyChangedBeforeCreate = historyBefore.status === 200 &&
-          Boolean(historyBefore.json?.meetings?.some((m) => m.title === savedTitle));
-        check(!note.historyChangedBeforeCreate, '确认主题时已修改会议历史');
+    const defaultTitle = `${username} 的快速会议`;
+    note.defaultTitle = defaultTitle;
+    const dialog = page.getByRole('dialog').filter({ has: page.getByRole('textbox') }).first();
+    let dialogSeen = false;
+    const dialogWatch = (async () => {
+      for (let i = 0; i < 8; i += 1) {
+        if (await dialog.isVisible().catch(() => false)) { dialogSeen = true; return; }
+        await new Promise((resolve) => setTimeout(resolve, 80));
       }
-      note.editDidNotCreateRoom = quickRequests.length === 0;
-      check(note.editDidNotCreateRoom, '打开、校验、取消、遮罩、Esc 或确认主题时已请求创建快速会议');
-    }
-    if (await visible(quick)) {
-      await screenshot(page, 'portal-quick', undefined, quick.locator('..'));
-      await quick.click();
-    }
+    })();
+    const responsePromise = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === '/api/v1/meetings/quick' && response.request().method() === 'POST', { timeout: 8000 }).catch(() => null);
+    await quick.click();
+    await responsePromise;
+    await dialogWatch;
+    note.preCreateDialogSeen = dialogSeen;
+    check(!dialogSeen, '点击快速会议时仍弹出建房前编辑会议主题对话框');
+    await Promise.allSettled(quickResponses);
+    recoverTempRooms();
+    const createdId = loggedRoomIds.size === 1 ? [...loggedRoomIds][0] : null;
+    note.quickHttp = quickHttp;
+    note.quickRequestCount = quickRequests.length;
+    note.quickRequestTitle = quickRequests[0]?.title ?? null;
+    check(note.quickRequestCount === 1 && quickHttp === 200, '点击快速会议后未成功发出一次创建请求');
+    const requestTitle = quickRequests[0]?.title;
+    check(requestTitle === null || requestTitle === undefined || requestTitle === '' || requestTitle === defaultTitle,
+      '快速会议请求携带了非默认主题');
+
     const entered = await poll(async () => {
       for (const tab of context.pages()) {
         if (!tab.url().startsWith(webBaseUrl)) continue;
-        const footer = tab.locator('#main-footer');
-        if (await visible(footer).catch(() => false)) return tab;
-        if (await visible(tab.getByText('ConnectionError: could not establish pc connection', { exact: true }))) {
+        if (await tab.locator('#main-footer').isVisible().catch(() => false)) return tab;
+        if (await tab.getByText('ConnectionError: could not establish pc connection', { exact: true }).isVisible().catch(() => false)) {
           rtcBlocked = true;
           return 'rtc-blocked';
         }
         const enter = tab.getByRole('button', { name: /^(进入会议|仅收听|加入)$|启用麦克风和摄像头/ }).filter({ visible: true }).first();
-        // On the portal, only click an explicit foreground dialog's entry action.
         if (new URL(tab.url()).hash.startsWith('#/home')) {
           const inDialog = tab.getByRole('dialog').getByRole('button', { name: '进入会议', exact: true }).first();
-          if (await visible(inDialog)) await inDialog.click();
+          if (await inDialog.isVisible().catch(() => false)) await inDialog.click();
         } else {
           const closePicker = tab.locator('div[role="dialog"]:not(#startupJoinModal) button[aria-label="Close"]:visible').first();
-          if (await visible(closePicker)) await closePicker.click();
-          else if (await visible(enter)) await enter.click();
+          if (await closePicker.isVisible().catch(() => false)) await closePicker.click();
+          else if (await enter.isVisible().catch(() => false)) await enter.click();
         }
       }
       return null;
-    }, 25000, 300);
-    await Promise.all(quickResponses);
-    recoverTempRooms();
-    const createdId = loggedRoomIds.size === 1 ? [...loggedRoomIds][0] : null;
+    }, 30000, 300);
     const actualRoom = entered === 'rtc-blocked' ? null : entered;
-    note.quickHttp = quickHttp;
-    note.quickRequestCount = quickRequests.length;
-    check(note.quickRequestCount === 1 && quickHttp === 200, '点击快速会议后未成功发出一次创建请求');
-    if (note.editIcon) {
-      note.quickRequestTitleMatches = quickRequests[0] === savedTitle;
-      check(note.quickRequestTitleMatches, '快速会议请求未发送已确认的本次主题');
-    }
     note.entered = Boolean(actualRoom);
-    note.roomNumberMatches = Boolean(actualRoom && createdId && await waitFor(roomNumber(actualRoom, createdId)));
-    if (rtcBlocked) run.skip('快速会议已发起；本地 WebRTC peer connection 建立失败，未核对入会会议号');
-    else if (actualRoom && !createdId && quickHttp === 200) run.skip('浏览器已入会，未能回读创建响应会议号以核对');
-    else check(note.entered && note.roomNumberMatches, '快速会议未成功入会或当前会议号与创建结果不符');
-    if (!note.editIcon) run.skip('主题编辑入口不可用，未执行弹窗、取消、确认、入会标题及历史标题比对');
-    if (note.editIcon && actualRoom) {
+    if (rtcBlocked) run.skip('快速会议已发起；本地 WebRTC peer connection 建立失败，未核对入会标题与会议号');
+    else if (!actualRoom) check(false, '点击快速会议后未成功入会');
+    else {
+      await actualRoom.waitForTimeout(1200);
       const roomTitle = actualRoom.locator('#main-header .header-title').first();
-      note.savedTitleInRoom = await poll(async () => (await roomTitle.innerText().catch(() => '')).trim() === savedTitle, 5000, 200);
-      if (!note.savedTitleInRoom) {
-        note.savedTitleInRoom = await waitFor(actualRoom.locator('#main-header').getByText(savedTitle, { exact: true }));
-      }
-      check(note.savedTitleInRoom, '入会标题未使用本次已确认的主题');
-    }
-    if (actualRoom) await screenshot(actualRoom, 'entered', createdId);
-    else await screenshot(page, 'entry-blocked', createdId);
-    if (note.editIcon && createdId) {
-      await postSigned('/auth/room/endRoom', { room_id: createdId }, 8000);
-      note.savedTitleInHistory = Boolean(await poll(async () => {
-        const history = await nodePortalApi(token, 'GET', `/api/v1/meetings/history?keyword=${encodeURIComponent(savedTitle)}`);
-        return history.status === 200 && history.json?.meetings?.some((meeting) => String(meeting.room_id) === createdId && meeting.title === savedTitle);
-      }, 12000, 750));
-      check(note.savedTitleInHistory, '未在会议历史中查到同会议号的本次主题');
-      if (note.savedTitleInHistory) {
-        const historyPage = await context.newPage();
-        try {
-          await historyPage.goto(`${webBaseUrl}/portal.html#/home`, { waitUntil: 'domcontentloaded' });
-          await historyPage.getByRole('tablist', { name: '我的会议列表' }).waitFor({ state: 'visible', timeout: 15000 });
-          await historyPage.getByRole('tab', { name: '会议历史', exact: true }).click();
-          note.historyListTitleVisible = await waitFor(historyPage.getByRole('heading', { name: savedTitle, exact: true }).first(), 'visible', 10000);
-          const editEntries = await historyPage.getByRole('button', { name: /编辑会议主题|编辑.*主题|修改.*主题|重命名/ }).count();
-          note.historyEditEntryCount = editEntries;
-          check(note.historyListTitleVisible, '会议历史列表标题不是本次主题');
-          check(editEntries === 1, '会议历史行出现主题编辑入口');
-        } finally {
-          await historyPage.close().catch(() => {});
-        }
+      note.defaultTitleInRoom = Boolean(await poll(async () => (await roomTitle.innerText().catch(() => '')).trim() === defaultTitle, 6000, 200));
+      check(note.defaultTitleInRoom, '快速会议未以默认主题创建房间');
+      note.roomNumberMatches = Boolean(createdId && await waitFor(roomNumber(actualRoom, createdId)));
+      if (createdId) check(note.roomNumberMatches, '快速会议入会后当前会议号与创建结果不符');
+      else run.skip('浏览器已入会，未能回读创建响应会议号以核对');
+      await screenshot(actualRoom, 'entered', createdId || undefined);
+      if (createdId) {
+        await postSigned('/auth/room/endRoom', { room_id: createdId }, 8000);
+        note.defaultTitleInHistory = Boolean(await poll(async () => {
+          const history = await nodePortalApi(token, 'GET', `/api/v1/meetings/history?keyword=${encodeURIComponent(defaultTitle)}`);
+          return history.status === 200 && history.json?.meetings?.some((meeting) =>
+            String(meeting.room_id) === createdId && meeting.title === defaultTitle);
+        }, 12000, 750));
+        check(note.defaultTitleInHistory, '未在会议历史中查到默认主题的快速会议');
       }
     }
-    note.titleMutationRequests = titleMutations.length;
-    check(titleMutations.length === 0, '主题编辑触发了历史改名类写请求（PATCH/PUT）');
   } finally {
+    context.off('request', onRequest);
+    context.off('response', onResponse);
     await Promise.allSettled(quickResponses);
     await context.close().catch(() => {});
-    // Navigation can discard the response body. Recover the test account's own rooms.
     try { recoverTempRooms(); } catch { /* best-effort cleanup */ }
     for (const id of loggedRoomIds) {
       await postSigned('/auth/room/endRoom', { room_id: id }, 8000).catch(() => null);
-      try { dbQuery(`DELETE FROM pnm_scheduled_meetings WHERE room_id='${id}'`); } catch { /* best-effort cleanup */ }
+      try { dbQuery(`DELETE FROM pnm_scheduled_meetings WHERE room_id='${id}';`); } catch { /* best-effort cleanup */ }
     }
     if (!adminPassword) {
       try {
-        dbQuery(`DELETE FROM pnm_scheduled_meetings WHERE host_username='${username}'`);
-        dbQuery(`DELETE FROM pnm_product_users WHERE username='${username}'`);
+        dbQuery(`DELETE FROM pnm_scheduled_meetings WHERE host_username='${username}';`);
+        dbQuery(`DELETE FROM pnm_product_users WHERE username='${username}';`);
       } catch { /* best-effort cleanup */ }
     }
   }
@@ -1297,6 +1193,8 @@ async function downloadSummary(run) {
   await negativeWithRetry(429, 'summary_in_progress');
   await negativeWithRetry(502, 'summary_generation_failed');
   await negativeWithRetry(504, 'summary_timeout');
+  run.note.titleGovernedBy = 'TC-R7-003';
+  run.note.longMeetingCompletenessGovernedBy = 'TC-R7-004';
   page.off('request', onRequest);
   } finally {
     if (guest) await guest.ctx.close().catch(() => {});

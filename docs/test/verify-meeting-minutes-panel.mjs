@@ -1113,8 +1113,13 @@ async function main() {
             if (!c.text || String(c.text).trim().length < 4) fails.push('总结卡片 text 为空或过短');
             if (/Range of input|invalid_parameter|failed/i.test(String(c.text))) fails.push(`总结卡片内容疑似错误信息：${String(c.text).slice(0, 80)}`);
           }
-          if (uiCount < 2) fails.push(`UI 页面显示的总结卡片数=${uiCount}（应 ≥2）`);
-          else {
+          if (uiCount < 2) {
+            fails.push(`UI 页面显示的总结卡片数=${uiCount}（应 ≥2）`);
+            await r.page.screenshot({ path: path.join(outDir, 'TC-MI-004-summary-cards.png') }).catch(() => {});
+            record('TC-MI-004', false, fails.join('；'), {
+              apiCards: cards.slice(0, 3).map((c) => ({ seq: c.seq, len: String(c.text || '').length })), uiCount,
+            });
+          } else {
             const firstTextBefore = ((await uiCards.nth(0).innerText()) || '').trim();
             await r.page.waitForTimeout(2000);
             const firstTextAfter = ((await uiCards.nth(0).innerText()) || '').trim();
@@ -1962,6 +1967,12 @@ async function main() {
           await r.page.waitForTimeout(2000);
         }
         const sampleBody = segs.map((s) => s.body).find((b) => (b.match(/[\u4e00-\u9fff]/g) || []).length >= 4) || '';
+        const finalTexts = await r.page.evaluate(() => (window.__transcriptionWsEvents || [])
+          .filter((e) => !e.isPartial && /[\u4e00-\u9fff]/.test(e.text)).map((e) => e.text));
+        const normFinalTexts = [...new Set(finalTexts.map((t) => norm(t)).filter(Boolean))];
+        const sampleFinal = normFinalTexts.find((t) => (t.match(/[\u4e00-\u9fff]/g) || []).length >= 2) || '';
+        diag.finalTextsCount = finalTexts.length;
+        diag.sampleFinal = sampleFinal.slice(0, 24);
         const sumHan = (String(cards[0]?.text || '').replace(/[#*`>\-]/g, ' ').match(/[\u4e00-\u9fff]{4,}/) || [''])[0];
         if (!sampleBody) fails.push('100s 内未获取到会议转写中文内容');
         if (!sumHan) fails.push('100s 内未生成小结卡片内容（GET /minutes/summary-cards 为空）');
@@ -1994,7 +2005,13 @@ async function main() {
             const content = apiDownload.json.content;
             const contentNorm = norm(content);
             if (!content.includes('会议纪要')) fails.push('后端下载纪要缺少「会议纪要」标题');
-            if (sampleBody && !contentNorm.includes(norm(sampleBody).slice(0, 6))) fails.push(`后端下载纪要未包含会议转写片段「${norm(sampleBody).slice(0, 6)}」`);
+            if (!content.includes('完整转写')) fails.push('后端下载纪要缺少「完整转写」章节');
+            if (normFinalTexts.length > 0) {
+              const missing = normFinalTexts.filter((t) => !contentNorm.includes(t));
+              if (missing.length) fails.push(`后端下载纪要未包含会议定稿转写片段「${missing[0].slice(0, 8)}」`);
+            } else if (sampleBody && !contentNorm.includes(norm(sampleBody).slice(0, 6))) {
+              fails.push(`后端下载纪要未包含会议转写片段「${norm(sampleBody).slice(0, 6)}」`);
+            }
             if (sumHan && !contentNorm.includes(norm(sumHan).slice(0, 6))) fails.push(`后端下载纪要未包含会议小结片段「${sumHan.slice(0, 8)}」`);
           }
         }
@@ -2027,7 +2044,13 @@ async function main() {
                   const p = await dl.path();
                   uiDownload = p && fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
                   if (!uiDownload.includes('会议纪要')) fails.push('历史列表下载文件缺少「会议纪要」标题');
-                  if (sampleBody && !norm(uiDownload).includes(norm(sampleBody).slice(0, 6))) fails.push('历史列表下载文件未包含会议转写内容');
+                  if (!uiDownload.includes('完整转写')) fails.push('历史列表下载文件缺少「完整转写」章节');
+                  if (normFinalTexts.length > 0) {
+                    const missingUi = normFinalTexts.filter((t) => !norm(uiDownload).includes(t));
+                    if (missingUi.length) fails.push(`历史列表下载文件未包含会议转写内容「${missingUi[0].slice(0, 8)}」`);
+                  } else if (sampleBody && !norm(uiDownload).includes(norm(sampleBody).slice(0, 6))) {
+                    fails.push('历史列表下载文件未包含会议转写内容');
+                  }
                   if (sumHan && !norm(uiDownload).includes(norm(sumHan).slice(0, 6))) fails.push('历史列表下载文件未包含会议小结内容');
                 }
               }
@@ -2052,6 +2075,8 @@ async function main() {
             apiDownloadLen: apiDownload?.json?.content?.length || 0,
             uiDownloadLen: uiDownload.length,
             sampleBody: sampleBody.slice(0, 24),
+            sampleFinal: sampleFinal.slice(0, 24),
+            finalTextsCount: finalTexts.length,
             sumHan: sumHan.slice(0, 16),
           },
         );
