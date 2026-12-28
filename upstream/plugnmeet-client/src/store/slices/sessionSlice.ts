@@ -158,6 +158,14 @@ const sessionSlice = createSlice({
         state.isActiveRecording = action.payload.isRecording ?? false;
       }
     },
+    updateCurrentRoomTitle: (state, action: PayloadAction<string>) => {
+      if (state.currentRoom.metadata) {
+        state.currentRoom.metadata = {
+          ...state.currentRoom.metadata,
+          roomTitle: action.payload,
+        };
+      }
+    },
     updateTotalVideoSubscribers: (state, action: PayloadAction<number>) => {
       state.totalVideoSubscribers = action.payload;
     },
@@ -189,6 +197,7 @@ export const {
   setWebcamPaginating,
   updateCurrentUserMetadata,
   updateCurrentRoomMetadata,
+  updateCurrentRoomTitle,
   updateTotalVideoSubscribers,
   updateTotalAudioSubscribers,
   updateUserDeviceType,

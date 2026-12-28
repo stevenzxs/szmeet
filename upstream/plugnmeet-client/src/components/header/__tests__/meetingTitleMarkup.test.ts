@@ -32,7 +32,7 @@ describe('In-meeting title edit source contract (UI-20261228-01)', () => {
     expect(editor).toContain('<Pencil width={16} height={16} aria-hidden="true" />');
     expect(editor).not.toContain('<span>编辑会议主题</span>');
     expect(editor).toContain("toast.success('会议主题已更新'");
-    expect(editor).toContain('updateCurrentRoomMetadata');
+    expect(editor).toContain('updateCurrentRoomTitle');
     expect(editor).toContain('document.title = result.title');
   });
 

@@ -1,12 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { clone } from '@bufbuild/protobuf';
-import { RoomMetadataSchema } from 'plugnmeet-protocol-js';
 import { Pencil } from '@ricons/tabler';
 import { toast } from 'react-toastify';
 
 import { updateRoomTitle } from '../../helpers/api/roomTitleAPI';
 import { useAppDispatch, useAppSelector } from '../../store';
-import { updateCurrentRoomMetadata } from '../../store/slices/sessionSlice';
+import { updateCurrentRoomTitle } from '../../store/slices/sessionSlice';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
 import MeetingTitleDialog from './meetingTitleDialog';
 
@@ -18,13 +16,10 @@ const MeetingTitleEditor: React.FC = () => {
   const currentTitle = useAppSelector(
     (state) => state.session.currentRoom.metadata?.roomTitle ?? '',
   );
-  const metadata = useAppSelector((state) => state.session.currentRoom.metadata);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const canEditRef = useRef(canEditTitle);
   canEditRef.current = canEditTitle;
-  const metadataRef = useRef(metadata);
-  metadataRef.current = metadata;
 
   useEffect(() => {
     if (!canEditTitle && dialogOpen) setDialogOpen(false);
@@ -34,12 +29,7 @@ const MeetingTitleEditor: React.FC = () => {
     async (title: string, signal: AbortSignal) => {
       const result = await updateRoomTitle(title, signal);
       if (signal.aborted || !canEditRef.current) return;
-      const latestMetadata = metadataRef.current;
-      if (latestMetadata) {
-        const next = clone(RoomMetadataSchema, latestMetadata);
-        next.roomTitle = result.title;
-        dispatch(updateCurrentRoomMetadata(next));
-      }
+      dispatch(updateCurrentRoomTitle(result.title));
       if (typeof document !== 'undefined') {
         document.title = result.title;
       }

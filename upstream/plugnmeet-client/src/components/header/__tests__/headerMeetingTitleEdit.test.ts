@@ -64,6 +64,7 @@ import Header from '../index';
 import sessionReducer, {
   addCurrentRoom,
   addCurrentUser,
+  updateCurrentRoomMetadata,
   updateCurrentUserMetadata,
 } from '../../../store/slices/sessionSlice';
 
@@ -109,7 +110,11 @@ const createTestStore = (isAdmin: boolean) => {
     addCurrentRoom({
       roomId: '500430441',
       sid: 'room-sid',
-      metadata: create(RoomMetadataSchema, { roomTitle: CURRENT_TITLE }),
+      metadata: create(RoomMetadataSchema, {
+        metadataId: 'meta-1',
+        roomTitle: CURRENT_TITLE,
+        welcomeMessage: '欢迎',
+      }),
     }),
   );
   storeRef.current = testStore;
@@ -284,6 +289,20 @@ describe('Header in-meeting title editing (UI-20261228-01)', () => {
     });
     expect(mockUpdateRoomTitle).toHaveBeenCalledOnce();
 
+    // A backend broadcast may update metadata (metadataId/other fields) while the
+    // request is in flight; applying the response must only set roomTitle.
+    act(() => {
+      store.dispatch(
+        updateCurrentRoomMetadata(
+          create(RoomMetadataSchema, {
+            metadataId: 'meta-2',
+            roomTitle: CURRENT_TITLE,
+            welcomeMessage: '广播更新',
+          }),
+        ),
+      );
+    });
+
     await act(async () => {
       pending.resolve({ roomId: '500430441', title: '项目复盘' });
       await pending.promise;
@@ -292,6 +311,8 @@ describe('Header in-meeting title editing (UI-20261228-01)', () => {
     expect(dialogInput()).toBeNull();
     expect(headerTitle().textContent).toBe('项目复盘');
     expect(store.getState().session.currentRoom.metadata?.roomTitle).toBe('项目复盘');
+    expect(store.getState().session.currentRoom.metadata?.metadataId).toBe('meta-2');
+    expect(store.getState().session.currentRoom.metadata?.welcomeMessage).toBe('广播更新');
     expect(document.title).toBe('项目复盘');
     expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('会议主题已更新', { autoClose: 2500 });
   });
