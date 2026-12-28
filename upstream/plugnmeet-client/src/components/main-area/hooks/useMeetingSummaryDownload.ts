@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { store, useAppSelector } from '../../../store';
 import { MeetingSummaryError, requestMeetingSummary } from '../../../helpers/api/minutesAPI';
+import { hasTranscriptWord } from '../../../helpers/transcriptText';
 import { triggerMinutesDownload } from '../../../portal/minutesDownload';
 
 /**
@@ -64,6 +65,19 @@ export function useMeetingSummaryDownload() {
 
   const download = async () => {
     if (active.current || remoteLocked) return;
+    // If the current minutes timeline proves there is no transcript/summary content
+    // yet, do not issue the POST; the server 409 handling remains the race fallback.
+    const hasAvailableContent = store
+      .getState()
+      .minutesPanel.items.some((item) =>
+        item.kind === 'summary'
+          ? hasTranscriptWord(item.text)
+          : hasTranscriptWord(`${item.completedText}${item.partialText}`),
+      );
+    if (!hasAvailableContent) {
+      setError(t('productRoom.minutes.downloadNoTranscript', '暂无语音转写，无法生成会议总结'));
+      return;
+    }
     const controller = new AbortController();
     active.current = controller;
     setPending(true);

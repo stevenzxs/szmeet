@@ -9,6 +9,16 @@ const { mockState } = vi.hoisted(() => ({
     session: {
       currentRoom: { sid: 'room-sid' as string | null },
     },
+    minutesPanel: {
+      items: [
+        {
+          kind: 'transcript' as 'transcript' | 'summary',
+          completedText: '大家好。',
+          partialText: '',
+          text: '',
+        },
+      ],
+    },
   },
 }));
 
@@ -87,6 +97,9 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     mockState.session.currentRoom.sid = 'room-sid';
+    mockState.minutesPanel.items = [
+      { kind: 'transcript', completedText: '大家好。', partialText: '', text: '' },
+    ];
     request = vi.mocked(requestMeetingSummary);
     trigger = vi.mocked(triggerMinutesDownload);
     request.mockReset();
@@ -145,6 +158,39 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
     expect(hook().error).toBe('暂无语音转写，无法生成会议总结');
     expect(hook().pending).toBe(false);
     expect(trigger).not.toHaveBeenCalled();
+  });
+
+  it('shows the no-transcript message without POST when the timeline has no content', async () => {
+    mockState.minutesPanel.items = [];
+    await act(async () => {
+      await hook().download();
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(hook().error).toBe('暂无语音转写，无法生成会议总结');
+    expect(hook().pending).toBe(false);
+    expect(trigger).not.toHaveBeenCalled();
+  });
+
+  it('still POSTs when only a stage summary is present, and when only transcript is present', async () => {
+    mockState.minutesPanel.items = [
+      { kind: 'summary', completedText: '', partialText: '', text: '## 阶段小结\n\n讨论要点。' },
+    ];
+    request.mockResolvedValueOnce(summary);
+    await act(async () => {
+      await hook().download();
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(trigger).toHaveBeenCalledOnce();
+
+    mockState.minutesPanel.items = [
+      { kind: 'transcript', completedText: '没有小结时的转写。', partialText: '', text: '' },
+    ];
+    request.mockResolvedValueOnce(summary);
+    await act(async () => {
+      await hook().download();
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(trigger).toHaveBeenCalledTimes(2);
   });
 
   it.each([502, 503, 504])(
