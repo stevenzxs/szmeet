@@ -27,7 +27,7 @@ import JoinMeetingDialog from '../components/JoinMeetingDialog';
 import PortalRail from '../components/PortalRail';
 import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleMeetingDialog';
 import AdminPagination from '../components/admin/AdminPagination';
-import { downloadHistoryMinutes } from '../minutesDownload';
+import { downloadHistoryMinutes, type HistoryMinutesStatus } from '../minutesDownload';
 import { showToast } from '../toast';
 import {
   buildMeetingLink,
@@ -45,8 +45,9 @@ interface HistoryMeeting {
   end_time: string;
   status: string;
   has_recording: boolean;
-  /** 后端逐条返回：该会议是否已持久化 AI 会议纪要（可下载）。 */
+  /** 后端在纪要可下载时返回 true，含可转换的旧归档。 */
   has_minutes?: boolean;
+  minutes_status?: HistoryMinutesStatus;
   /** 当前请求用户是否为该会议创建者/房主（后端逐条返回）。 */
   is_owner?: boolean;
 }
@@ -245,6 +246,12 @@ const HomePage: React.FC = () => {
       if (error instanceof ApiError && error.status === 404 && error.code === 'minutes_not_found') {
         await loadLists();
         setError('暂无会议纪要');
+      } else if (
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === 'minutes_generating'
+      ) {
+        setError('会议纪要正在生成，请稍后重试');
       } else {
         setError('会议纪要下载失败，请重试');
       }

@@ -8,7 +8,7 @@ import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/ad
 import AdminPagination from '../components/admin/AdminPagination';
 import TableIconButton from '../components/admin/TableIconButton';
 import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
-import { downloadMeetingMinutes } from '../minutesDownload';
+import { downloadMeetingMinutes, type HistoryMinutesStatus } from '../minutesDownload';
 import { showToast } from '../toast';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -39,8 +39,9 @@ interface AdminHistoryItem {
   status: string;
   has_recording: boolean;
   has_summary: boolean;
-  /** 后端逐条返回：是否已持久化 AI 会议纪要（可下载）。 */
+  /** 后端在纪要可下载时返回 true，含可转换的旧归档。 */
   has_minutes?: boolean;
+  minutes_status?: HistoryMinutesStatus;
 }
 
 function pad(n: number): string {
