@@ -176,7 +176,8 @@ func TestMeetingSummaryHTTPEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if res.StatusCode != http.StatusOK || body["status"] != true || body["room_id"] != roomID ||
-		body["filename"] != "meeting-summary-"+roomID+".md" || !strings.Contains(body["content"].(string), "# 发布会") {
+		body["filename"] != "meeting-summary-"+roomID+".md" || !strings.HasPrefix(body["content"].(string), "# 会议纪要\n") ||
+		!strings.Contains(body["content"].(string), "发布新版本") || strings.Contains(body["content"].(string), "发布会") {
 		t.Fatalf("unexpected meeting summary response: %d %+v", res.StatusCode, body)
 	}
 	if !strings.Contains(res.Header.Get("Cache-Control"), "no-store") {

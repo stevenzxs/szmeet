@@ -10,9 +10,11 @@ import (
 )
 
 const (
-	// The platform LLM proxy can take ~23s for a stage summary and ~6s for
-	// minutes; the nginx read timeout is 660s. Use a 60s client bound.
-	httpClientTimeout = 60 * time.Second
+	// The platform LLM proxy can take ~23s for a stage summary and ~47s for a
+	// long full-transcript minutes call; the in-meeting download request context
+	// bounds the whole call at 75s. Keep a 70s client bound inside that budget
+	// so an allowed 32KiB snapshot is not cancelled early.
+	httpClientTimeout = 70 * time.Second
 )
 
 // summaryRequest is the stage-summary request body (interface spec §7.2).

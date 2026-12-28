@@ -34,6 +34,7 @@ var (
 const (
 	meetingSummaryTimeout = minutesSummaryTimeout
 	meetingSummaryBusyTTL = meetingSummaryTimeout + 10*time.Second
+	meetingSummaryTitle   = "# 会议纪要"
 )
 
 var meetingSummaryUnlockScript = redis.NewScript(`
@@ -262,14 +263,15 @@ func (s *InsightsModel) prepareMeetingSummaryGenerator(ctx context.Context, meet
 }
 
 func renderBailianMeetingSummary(text string) (string, error) {
-	text = strings.TrimSpace(text)
+	text = strings.TrimSpace(normalizeMeetingSummaryText(text))
 	if !meetingSummaryHasContent(text) {
 		return "", ErrSummaryGeneration
 	}
-	if !strings.HasPrefix(strings.TrimLeft(text, " \t\r\n"), "#") {
-		text = "# 会议总结\n\n" + text
+	body := strings.TrimSpace(demoteLevelOneHeadings(stripLeadingLevelOneHeading(text)))
+	if !meetingSummaryHasContent(body) {
+		return "", ErrSummaryGeneration
 	}
-	return text, nil
+	return meetingSummaryTitle + "\n\n" + body, nil
 }
 
 func renderManagementMinutesMarkdown(result *management.MinutesResponse) (string, error) {
@@ -278,10 +280,10 @@ func renderManagementMinutesMarkdown(result *management.MinutesResponse) (string
 	}
 	minutes := result.Minutes
 	title := normalizeMeetingSummaryTitle(minutes.Title)
-	summary := strings.TrimSpace(minutes.Summary)
-	decisions := strings.TrimSpace(minutes.Decisions)
-	risks := strings.TrimSpace(minutes.Risks)
-	todos := formatMeetingMinutesTodos(result.Todos)
+	summary := normalizeMeetingSummaryBody(minutes.Summary)
+	decisions := normalizeMeetingSummaryBody(minutes.Decisions)
+	risks := normalizeMeetingSummaryBody(minutes.Risks)
+	todos := normalizeMeetingSummaryBody(formatMeetingMinutesTodos(result.Todos))
 	if !meetingSummaryHasContent(title) {
 		return "", ErrSummaryGeneration
 	}
@@ -290,7 +292,7 @@ func renderManagementMinutesMarkdown(result *management.MinutesResponse) (string
 	}
 
 	var out strings.Builder
-	fmt.Fprintf(&out, "# %s\n", title)
+	fmt.Fprintf(&out, "%s\n", meetingSummaryTitle)
 	writeMeetingSummarySection(&out, "会议总结", summary)
 	writeMeetingSummarySection(&out, "关键决定", decisions)
 	writeMeetingSummarySection(&out, "风险与待确认", risks)
@@ -302,6 +304,75 @@ func renderManagementMinutesMarkdown(result *management.MinutesResponse) (string
 
 func normalizeMeetingSummaryTitle(title string) string {
 	return strings.Join(strings.Fields(strings.TrimSpace(title)), " ")
+}
+
+// The in-meeting summary download always keeps one fixed top-level heading.
+// Provider output is normalized so another H1 cannot appear in the document.
+func normalizeMeetingSummaryText(text string) string {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	return strings.ReplaceAll(text, "\r", "\n")
+}
+
+func levelOneHeadingContent(line string) (string, bool) {
+	trimmed := strings.TrimSpace(line)
+	if !strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "##") {
+		return "", false
+	}
+	if len(trimmed) == 1 || (trimmed[1] != ' ' && trimmed[1] != '\t') {
+		return "", false
+	}
+	return strings.TrimSpace(trimmed[2:]), true
+}
+
+func stripLeadingLevelOneHeading(text string) string {
+	lines := strings.Split(text, "\n")
+	first := 0
+	for first < len(lines) && strings.TrimSpace(lines[first]) == "" {
+		first++
+	}
+	if first >= len(lines) {
+		return ""
+	}
+	if _, ok := levelOneHeadingContent(lines[first]); !ok {
+		return text
+	}
+	rest := lines[first+1:]
+	for len(rest) > 0 && strings.TrimSpace(rest[0]) == "" {
+		rest = rest[1:]
+	}
+	return strings.Join(rest, "\n")
+}
+
+func demoteLevelOneHeadings(text string) string {
+	text = normalizeMeetingSummaryText(text)
+	lines := strings.Split(text, "\n")
+	inFence := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			inFence = !inFence
+			continue
+		}
+		if inFence {
+			continue
+		}
+		if content, ok := levelOneHeadingContent(line); ok {
+			if content == "" {
+				lines[i] = "##"
+			} else {
+				lines[i] = "## " + content
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func normalizeMeetingSummaryBody(text string) string {
+	text = strings.TrimSpace(normalizeMeetingSummaryText(text))
+	if text == "" {
+		return ""
+	}
+	return strings.TrimSpace(demoteLevelOneHeadings(text))
 }
 
 func writeMeetingSummarySection(out *strings.Builder, heading, content string) {
