@@ -270,6 +270,9 @@ func TestGenerateMeetingSummarySnapshotCutoffAndInstanceBoundary(t *testing.T) {
 		require.NoError(t, got.err)
 		require.True(t, strings.HasPrefix(got.content, "# 会议纪要\n"))
 		require.Equal(t, 1, countLevelOneHeadings(got.content))
+		require.Contains(t, got.content, "主题：会议总结测试\n")
+		require.Contains(t, got.content, "–未记录（UTC）\n")
+		require.Contains(t, got.content, "参会：张三、李四\n")
 		require.NotContains(t, got.content, "发布会")
 	case <-time.After(5 * time.Second):
 		t.Fatal("meeting summary request did not finish")
@@ -320,7 +323,7 @@ func TestGenerateMeetingSummaryLongTranscriptTailPendingAndRetryRecovery(t *test
 		}
 		captured <- body.Text
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"code":0,"message":"success","minutes":{"title":"上游旧标题","summary":"- 覆盖ISO27001审核、机房设备清单与智能投票助手后段话题","decisions":"- 决定周五完成演练","risks":"- 尾部待入库内容需确认"},"todos":[{"content":"整理机房设备清单","owner":"徐哥","due":"周五","priority":1}]}`))
+		_, _ = w.Write([]byte(`{"code":0,"message":"success","minutes":{"title":"上游旧标题","summary":"- 早期讨论三十块钱质量\n- 中段讨论降噪耳机和鸡腿擀面\n- 后期覆盖ISO27001审核、机房设备清单与智能投票助手后段话题","decisions":"- 决定周五完成演练","risks":"- 尾部待入库内容需确认"},"todos":[{"content":"整理机房设备清单","owner":"徐哥","due":"周五","priority":1}]}`))
 	}))
 	defer srv.Close()
 
@@ -419,10 +422,12 @@ func TestGenerateMeetingSummaryLongTranscriptTailPendingAndRetryRecovery(t *test
 		require.Equal(t, 1, countLevelOneHeadings(got.content))
 		require.NotContains(t, got.content, "上游旧标题")
 		require.Contains(t, got.content, "ISO27001审核、机房设备清单与智能投票助手")
-		require.Contains(t, got.content, "## 会议总结")
-		require.Contains(t, got.content, "## 关键决定")
-		require.Contains(t, got.content, "## 风险与待确认")
-		require.Contains(t, got.content, "## 待办事项")
+		require.Contains(t, got.content, "## 讨论要点：\n- 早期讨论三十块钱质量\n- 中段讨论降噪耳机和鸡腿擀面\n- 后期覆盖ISO27001审核、机房设备清单与智能投票助手后段话题\n")
+		require.Contains(t, got.content, "## ✅ 决议：\n- 决定周五完成演练\n")
+		require.Contains(t, got.content, "## 📌 待办：\n【】整理机房设备清单｜徐哥｜未记录\n")
+		require.Contains(t, got.content, "## ⚠️ 待跟进疑问：\n未记录\n")
+		require.NotContains(t, got.content, "尾部待入库内容需确认", "management risks must not become follow-up questions")
+		require.Contains(t, got.content, "## 📅 下次会议：\n时间：未记录\n议题：未记录")
 	case <-time.After(10 * time.Second):
 		t.Fatal("retry meeting summary request did not finish")
 	}

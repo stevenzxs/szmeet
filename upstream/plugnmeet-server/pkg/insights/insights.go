@@ -20,7 +20,17 @@ const (
 	SummarizeJobQueueSubject    = InsightsJobsStream + "-summarize"
 	PendingSummarizeJobRedisKey = "pnm:insights:pending_summarize_jobs"
 	SummarizeJobMaxDeliverNum   = 3 // we'll try maximum of 3 times
+
+	MeetingMinutesJobsStream       = "pnm-meeting-minutes-jobs"
+	MeetingMinutesJobQueueSubject  = MeetingMinutesJobsStream + "-generate"
+	MeetingMinutesJobMaxDeliverNum = 3
+	MeetingMinutesJobAckWait       = 5 * time.Minute
+	MeetingMinutesJobNakDelay      = 5 * time.Second
 )
+
+// ErrMeetingMinutesJobTerminal marks a job failure that must not be retried
+// (the archive status has been persisted as unavailable).
+var ErrMeetingMinutesJobTerminal = errors.New("meeting minutes job terminal failure")
 
 // EventType defines the type of transcription lifecycle event.
 type EventType string
@@ -174,6 +184,14 @@ type SummarizePendingJobPayload struct {
 	FileName         string `json:"file_name"`
 	OriginalFilePath string `json:"original_file_path"`
 	CreatedAt        string `json:"created_at"`
+}
+
+// MeetingMinutesJobPayload identifies one frozen archive instance whose
+// unified meeting-minutes document must be generated asynchronously.
+type MeetingMinutesJobPayload struct {
+	RoomID      string `json:"room_id"`
+	RoomSID     string `json:"room_sid"`
+	RoomTableID uint64 `json:"room_table_id"`
 }
 
 // BatchJobResponse is a universal struct to hold the result of a batch job status check.

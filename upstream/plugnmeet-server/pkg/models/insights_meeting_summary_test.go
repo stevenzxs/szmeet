@@ -123,12 +123,14 @@ func TestPrepareMeetingSummaryGeneratorManagementRequestAndMarkdown(t *testing.T
 	_, hasWindowIndex := gotBody["windowIndex"]
 	require.False(t, hasWindowIndex, "full-meeting minutes must not reuse a stage window index")
 	require.Equal(t, 1, countLevelOneHeadings(content))
-	require.True(t, strings.HasPrefix(content, "# 会议纪要\n"))
+	require.True(t, strings.HasPrefix(content, "# 会议纪要\n主题：未记录\n时间：未记录\n参会：未记录\n"))
 	require.NotContains(t, content, "上游旧标题")
-	require.Contains(t, content, "发布新版本")
-	require.Contains(t, content, "确定周五发布")
-	require.Contains(t, content, "回滚方案需演练")
-	require.Contains(t, content, "完成回归")
+	require.Contains(t, content, "## 讨论要点：\n- 发布新版本\n")
+	require.Contains(t, content, "## ✅ 决议：\n- 确定周五发布\n")
+	require.Contains(t, content, "## 📌 待办：\n【】完成回归｜张三｜未记录\n")
+	require.Contains(t, content, "## ⚠️ 待跟进疑问：\n未记录\n")
+	require.Contains(t, content, "## 📅 下次会议：\n时间：未记录\n议题：未记录\n")
+	require.NotContains(t, content, "回滚方案需演练", "management risks must not be mapped to follow-up questions")
 }
 
 func TestPrepareMeetingSummaryGeneratorOptionalAPIKey(t *testing.T) {
@@ -155,7 +157,6 @@ func TestPrepareMeetingSummaryGeneratorUpstreamFailures(t *testing.T) {
 		want     error
 	}{
 		{name: "empty minutes", response: `{"code":0,"minutes":{"title":"","summary":"","decisions":"","risks":""}}`, status: 200, want: ErrSummaryGeneration},
-		{name: "empty title", response: `{"code":0,"minutes":{"title":" ","summary":"有内容"}}`, status: 200, want: ErrSummaryGeneration},
 		{name: "punctuation only", response: `{"code":0,"minutes":{"title":"标题","summary":"---"}}`, status: 200, want: ErrSummaryGeneration},
 		{name: "missing minutes", response: `{"code":0,"message":"success"}`, status: 200, want: ErrSummaryGeneration},
 		{name: "upstream error code", response: `{"code":502,"message":"LLM 未配置"}`, status: 200, want: ErrSummaryGeneration},
@@ -204,43 +205,14 @@ func TestPrepareMeetingSummaryGeneratorTimeout(t *testing.T) {
 }
 
 func TestRenderBailianMeetingSummaryMarkdown(t *testing.T) {
-	got, err := renderBailianMeetingSummary("  ## 要点\n\n- 发布新版本  ")
+	got, err := renderBailianMeetingSummary(`{"discussion_points":["发布新版本"],"decisions":["确定周五发布"]}`)
 	require.NoError(t, err)
-	require.Equal(t, "# 会议纪要\n\n## 要点\n\n- 发布新版本", got)
+	require.Equal(t, 1, countLevelOneHeadings(got))
+	require.True(t, strings.HasPrefix(got, "# 会议纪要\n主题：未记录\n时间：未记录\n参会：未记录\n"))
+	require.Contains(t, got, "## 讨论要点：\n- 发布新版本\n")
+	require.Contains(t, got, "## ✅ 决议：\n- 确定周五发布\n")
 
-	got, err = renderBailianMeetingSummary("发布新版本")
-	require.NoError(t, err)
-	require.Equal(t, "# 会议纪要\n\n发布新版本", got)
-
-	for _, tc := range []struct {
-		name, input, want string
-	}{
-		{
-			name:  "provider default heading is replaced",
-			input: "# 会议总结\n\n- 发布新版本\n- 完成回归",
-			want:  "# 会议纪要\n\n- 发布新版本\n- 完成回归",
-		},
-		{
-			name:  "fixed heading is not duplicated",
-			input: "# 会议纪要\n\n## 会议总结\n\n- 发布新版本",
-			want:  "# 会议纪要\n\n## 会议总结\n\n- 发布新版本",
-		},
-		{
-			name:  "provider title is dropped and extra h1 headings are demoted",
-			input: "# 旧的会议总结标题\n\n## 要点\n\n- 前段话题\n\n# 后续补充\n- 后段话题",
-			want:  "# 会议纪要\n\n## 要点\n\n- 前段话题\n\n## 后续补充\n- 后段话题",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := renderBailianMeetingSummary(tc.input)
-			require.NoError(t, err)
-			require.Equal(t, tc.want, got)
-			require.Equal(t, 1, countLevelOneHeadings(got))
-			require.True(t, strings.HasPrefix(got, "# 会议纪要"))
-		})
-	}
-
-	for _, text := range []string{"", " \n\t", "---\n##", "# 只有标题没有正文"} {
+	for _, text := range []string{"", " \n\t", "---\n##", "# 只有标题没有正文", "## 要点\n\n- 发布新版本", `{"decisions":"wrong"}`} {
 		_, err := renderBailianMeetingSummary(text)
 		require.ErrorIs(t, err, ErrSummaryGeneration)
 	}
@@ -260,9 +232,16 @@ func TestRenderManagementMinutesMarkdownValidation(t *testing.T) {
 	require.Equal(t, 1, countLevelOneHeadings(got))
 
 	_, err = renderManagementMinutesMarkdown(&management.MinutesResponse{
-		Minutes: &management.MinutesResult{Title: "  ", Summary: "摘要"},
+		Minutes: &management.MinutesResult{Title: "  ", Summary: "---"},
 	})
 	require.ErrorIs(t, err, ErrSummaryGeneration)
+	// An empty provider title is an upstream field gap, not a reason to fail
+	// when verifiable structured content exists.
+	got, err = renderManagementMinutesMarkdown(&management.MinutesResponse{
+		Minutes: &management.MinutesResult{Title: "  ", Summary: "有内容的摘要"},
+	})
+	require.NoError(t, err)
+	require.Contains(t, got, "## 讨论要点：\n- 有内容的摘要\n")
 }
 
 func TestRenderManagementMinutesMarkdownFixedTitleKeepsAllSections(t *testing.T) {
@@ -279,11 +258,13 @@ func TestRenderManagementMinutesMarkdownFixedTitleKeepsAllSections(t *testing.T)
 	require.Equal(t, 1, countLevelOneHeadings(got))
 	require.True(t, strings.HasPrefix(got, "# 会议纪要\n"))
 	require.NotContains(t, got, "会议转写内容整理")
-	require.Contains(t, got, "## 会议总结\n\n- 会议总结：早期讨论降噪耳机与鸡腿擀面。")
+	require.Contains(t, got, "## 讨论要点：\n- 会议总结：早期讨论降噪耳机与鸡腿擀面。\n")
 	require.Contains(t, got, "ISO27001审核、机房设备清单和投票助手")
-	require.Contains(t, got, "## 关键决定\n\n- 决定周五完成演练。")
-	require.Contains(t, got, "## 风险与待确认\n\n- 平台修改限制需再次确认。")
-	require.Contains(t, got, "## 待办事项\n\n- 整理机房设备清单（负责人：徐哥，截止：周五）")
+	require.Contains(t, got, "## ✅ 决议：\n- 决定周五完成演练。\n")
+	require.Contains(t, got, "## 📌 待办：\n【】整理机房设备清单｜徐哥｜未记录\n")
+	require.Contains(t, got, "## ⚠️ 待跟进疑问：\n未记录\n")
+	require.NotContains(t, got, "平台修改限制需再次确认")
+	require.Contains(t, got, "## 📅 下次会议：\n时间：未记录\n议题：未记录\n")
 	require.True(t, strings.HasSuffix(got, "\n"))
 }
 

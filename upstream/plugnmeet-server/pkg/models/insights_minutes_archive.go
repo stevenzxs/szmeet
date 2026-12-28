@@ -41,10 +41,14 @@ func (s *InsightsModel) finishMinutesRoom(roomID string, tableID uint64, sid str
 	archive := minutesArchive{s.db, roomID, tableID, sid}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(s.ctx), 5*time.Second)
 	err := archive.finish(ctx)
-	cancel()
 	if err != nil {
 		s.logger.WithField("room_sid", sid).Error("failed to finalize meeting minutes; archive entries retained for retry")
+	} else {
+		if schedErr := scheduleMeetingMinutesJob(ctx, s.db, s.js, s.natsService, sid); schedErr != nil {
+			s.logger.WithField("room_sid", sid).WithError(schedErr).Warn("failed to enqueue meeting minutes generation")
+		}
 	}
+	cancel()
 }
 
 func (s *InsightsModel) closeMinutesRoom(roomID string, tableID uint64, sid string) {
@@ -143,8 +147,24 @@ func (a minutesArchive) write(ctx context.Context, entry *dbmodels.MeetingMinute
 		if err := tx.Where("room_sid = ?", a.sid).Order("event_at, id").Find(&entries).Error; err != nil {
 			return err
 		}
-		return tx.Model(&doc).Updates(map[string]any{"finished": true, "content": renderMinutesMarkdown(entries)}).Error
+		updates := map[string]any{"finished": true, "content": renderMinutesMarkdown(entries)}
+		if entry == nil && hasFinalMeetingMinutesEntries(entries) && strings.TrimSpace(doc.MinutesContent) == "" && doc.MinutesStatus != dbmodels.MinutesStatusReady {
+			now := time.Now().UTC()
+			updates["minutes_status"] = dbmodels.MinutesStatusGenerating
+			updates["minutes_error"] = ""
+			updates["minutes_status_at"] = now
+		}
+		return tx.Model(&doc).Updates(updates).Error
 	})
+}
+
+func hasFinalMeetingMinutesEntries(entries []dbmodels.MeetingMinutesEntry) bool {
+	for _, entry := range entries {
+		if entry.End == nil && strings.TrimSpace(entry.Text) != "" && meetingSummaryHasContent(entry.Text) {
+			return true
+		}
+	}
+	return false
 }
 
 // Retry documents whose room ended while finalization was unavailable.
@@ -163,9 +183,40 @@ func (m *JanitorModel) finalizeEndedMeetingMinutes() {
 		archive := minutesArchive{m.db, doc.RoomID, doc.RoomTableID, doc.RoomSID}
 		ctx, cancel := context.WithTimeout(m.ctx, 5*time.Second)
 		err := archive.finish(ctx)
-		cancel()
 		if err != nil {
 			m.logger.WithField("room_sid", doc.RoomSID).Warn("failed to retry meeting minutes finalization")
+		} else if schedErr := scheduleMeetingMinutesJob(ctx, m.db, m.js, m.natsService, doc.RoomSID); schedErr != nil {
+			m.logger.WithField("room_sid", doc.RoomSID).WithError(schedErr).Warn("failed to enqueue meeting minutes generation")
+		}
+		cancel()
+	}
+}
+
+// reconcilePendingMeetingMinutesJobs retries frozen archives whose async
+// generation job could not be published or whose worker acknowledgement was
+// lost. Legacy archives (empty minutes_status) are converted on demand only and
+// are intentionally not picked up here.
+func (m *JanitorModel) reconcilePendingMeetingMinutesJobs() {
+	if m.db == nil || m.js == nil || m.natsService == nil {
+		return
+	}
+	cutoff := time.Now().UTC().Add(-minutesGeneratingRetryAfter)
+	var documents []dbmodels.MeetingMinutes
+	err := m.db.WithContext(m.ctx).
+		Select("room_sid").
+		Where("finished = ? AND minutes_content = ? AND minutes_status = ? AND (minutes_status_at IS NULL OR minutes_status_at < ?)",
+			true, "", dbmodels.MinutesStatusGenerating, cutoff).
+		Limit(50).Find(&documents).Error
+	if err != nil {
+		m.logger.WithError(err).Warn("failed to scan pending meeting minutes generation jobs")
+		return
+	}
+	for _, doc := range documents {
+		ctx, cancel := context.WithTimeout(m.ctx, 5*time.Second)
+		err := scheduleMeetingMinutesJob(ctx, m.db, m.js, m.natsService, doc.RoomSID)
+		cancel()
+		if err != nil {
+			m.logger.WithField("room_sid", doc.RoomSID).WithError(err).Warn("failed to re-enqueue meeting minutes generation")
 		}
 	}
 }

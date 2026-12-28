@@ -30,6 +30,7 @@ import (
 )
 
 func TestMeetingSummaryHTTPEndToEnd(t *testing.T) {
+	fixture := loadMinutesErrorContractFixture(t)
 	natsURL, redisAddr := os.Getenv("TEST_NATS_URL"), os.Getenv("TEST_REDIS_HOST")
 	if natsURL == "" || redisAddr == "" {
 		t.Skip("requires disposable JetStream and Redis fixtures (TEST_NATS_URL and TEST_REDIS_HOST)")
@@ -148,12 +149,6 @@ func TestMeetingSummaryHTTPEndToEnd(t *testing.T) {
 	if err := db.Create(&dbmodels.MeetingMinutes{RoomSID: sid, RoomID: roomID, RoomTableID: tableID}).Error; err != nil {
 		t.Fatal(err)
 	}
-	seq := int64(1)
-	if err := db.Create(&dbmodels.MeetingMinutesEntry{
-		RoomSID: sid, EntryKey: uuid.NewString(), At: time.Now().UTC(), AcceptedSeq: &seq, Text: "张经理：周五发布新版本。",
-	}).Error; err != nil {
-		t.Fatal(err)
-	}
 
 	ctrl := &InsightsController{insightsModel: model, logger: logger.WithField("controller", "insights")}
 	app := fiber.New()
@@ -164,9 +159,46 @@ func TestMeetingSummaryHTTPEndToEnd(t *testing.T) {
 		c.Locals("roomDbTableId", tableID)
 		return c.Next()
 	}))
+
+	// Empty in-meeting state is authoritative from the backend: the client
+	// requests directly when authorized/idle and maps 409 no_transcript.
+	// Empty in-meeting state is authoritative from the backend: the client
+	// requests directly when authorized/idle and maps 409 no_transcript.
 	req := httptest.NewRequest(http.MethodPost, "/api/insights/minutes/meeting-summary", strings.NewReader(`{"room_id":"other-room","transcript":"ignored"}`))
 	req.Header.Set("Content-Type", "application/json")
 	res, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var emptyBody map[string]any
+	if err := json.NewDecoder(res.Body).Decode(&emptyBody); err != nil {
+		res.Body.Close()
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	emptyContract := fixture.InMeetingEmptyTranscript
+	if res.StatusCode != emptyContract.HTTPStatus ||
+		emptyBody["status"] != false ||
+		emptyBody["code"] != emptyContract.Body["code"] ||
+		emptyBody["msg"] != emptyContract.Body["msg"] ||
+		emptyBody["msg"] == nil ||
+		emptyBody["content"] != nil ||
+		!strings.Contains(res.Header.Get("Cache-Control"), "no-store") {
+		t.Fatalf("unexpected empty in-meeting summary contract: %d %+v %v", res.StatusCode, emptyBody, res.Header)
+	}
+	// A failed no-transcript request must not leak a generation lock/clock.
+	_ = rds.Del(ctx, fmt.Sprintf("%smeeting-summary:{%d:%s}:clock", redisservice.Prefix, tableID, sid)).Err()
+
+	seq := int64(1)
+	if err := db.Create(&dbmodels.MeetingMinutesEntry{
+		RoomSID: sid, EntryKey: uuid.NewString(), At: time.Now().UTC(), AcceptedSeq: &seq, Text: "张经理：周五发布新版本。",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/insights/minutes/meeting-summary", strings.NewReader(`{"room_id":"other-room","transcript":"ignored"}`))
+	req.Header.Set("Content-Type", "application/json")
+	res, err = app.Test(req)
 	if err != nil {
 		t.Fatal(err)
 	}

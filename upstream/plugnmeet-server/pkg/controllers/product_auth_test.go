@@ -80,11 +80,21 @@ func newProductControllerTestApp(t *testing.T) *productTestEnv {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}, &dbmodels.ScheduledMeeting{}, &dbmodels.MeetingMinutes{}, &dbmodels.AdminMenu{}); err != nil {
+	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}, &dbmodels.ScheduledMeeting{}, &dbmodels.MeetingMinutes{}, &dbmodels.MeetingMinutesEntry{}, &dbmodels.SystemSettings{}, &dbmodels.AdminMenu{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if err := models.SeedDefaultAdminMenus(context.Background(), gdb); err != nil {
 		t.Fatalf("seed admin menus: %v", err)
+	}
+	if err := gdb.Exec(`CREATE TABLE IF NOT EXISTS pnm_system_settings (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		theme TEXT NOT NULL DEFAULT 'light',
+		smtp_config TEXT,
+		meeting_notes_config TEXT,
+		updated_at DATETIME NOT NULL,
+		updated_by INTEGER NOT NULL DEFAULT 0
+	)`).Error; err != nil {
+		t.Fatalf("create system settings table: %v", err)
 	}
 	for _, ddl := range []string{
 		`CREATE TABLE ` + (&dbmodels.Recording{}).TableName() + ` (id INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT, room_id TEXT, file_path TEXT, published INTEGER DEFAULT 1, size TEXT, created DATETIME DEFAULT CURRENT_TIMESTAMP)`,
@@ -120,7 +130,10 @@ func newProductControllerTestApp(t *testing.T) *productTestEnv {
 	meetCtrl.SetScheduleAndHistory(scheduleModel, historyModel)
 	scheduleCtrl := NewProductScheduleController(ProductScheduleControllerArgs{ScheduleModel: scheduleModel})
 	recIssuer := &fakeRecordingIssuer{tokens: map[string]string{}}
-	adminMeetCtrl := newProductAdminMeetingController(gdb, scheduleModel, historyModel, recIssuer, rooms)
+	insightsModel := models.NewInsightsModel(models.InsightsModelArgs{
+		Ctx: context.Background(), AppConfig: appCfg, DB: gdb, Logger: logger,
+	})
+	adminMeetCtrl := newProductAdminMeetingController(gdb, scheduleModel, historyModel, recIssuer, rooms, insightsModel)
 	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl, menuCtrl, scheduleCtrl, adminMeetCtrl)
 	return &productTestEnv{app: app, cfg: appCfg, rooms: rooms, db: gdb, recordings: recIssuer, adminMeetCtrl: adminMeetCtrl, scheduleModel: scheduleModel}
 }

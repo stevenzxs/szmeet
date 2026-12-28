@@ -171,6 +171,47 @@ func (s *NatsService) CreateSummarizeJobStreamWithConsumer(ctx context.Context, 
 	return consumer, nil
 }
 
+// CreateMeetingMinutesJobStream creates or updates the isolated JetStream work
+// queue used for asynchronous unified history-minutes generation.
+func (s *NatsService) CreateMeetingMinutesJobStream(ctx context.Context) (jetstream.Stream, error) {
+	replicas := s.app.NatsInfo.NumReplicas
+	if replicas <= 0 {
+		replicas = 1
+	}
+	return s.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+		Name:        insights.MeetingMinutesJobsStream,
+		Description: "plugNmeet meeting minutes generation jobs",
+		Retention:   jetstream.WorkQueuePolicy,
+		Replicas:    replicas,
+		Subjects: []string{
+			insights.MeetingMinutesJobQueueSubject,
+		},
+	})
+}
+
+func (s *NatsService) CreateMeetingMinutesJobStreamWithConsumer(ctx context.Context, log *logrus.Entry) (jetstream.Consumer, error) {
+	stream, err := s.CreateMeetingMinutesJobStream(ctx)
+	if err != nil {
+		log.WithError(err).Error("error creating meeting minutes job stream")
+		return nil, err
+	}
+	log.Info("Created/Updated meeting minutes job stream")
+
+	consumer, err := stream.CreateOrUpdateConsumer(ctx, jetstream.ConsumerConfig{
+		Durable:       insights.MeetingMinutesJobQueueSubject + "-durable",
+		AckPolicy:     jetstream.AckExplicitPolicy,
+		MaxDeliver:    insights.MeetingMinutesJobMaxDeliverNum,
+		AckWait:       insights.MeetingMinutesJobAckWait,
+		FilterSubject: insights.MeetingMinutesJobQueueSubject,
+	})
+	if err != nil {
+		log.WithError(err).Error("error creating meeting minutes job consumer")
+		return nil, err
+	}
+	log.Info("Created/Updated meeting minutes job consumer")
+	return consumer, nil
+}
+
 func (s *NatsService) DeleteConsumer(roomId, userId string) {
 	durableName := fmt.Sprintf(DurableNameTpl, roomId, userId)
 	_ = s.js.DeleteConsumer(s.ctx, s.app.NatsInfo.RoomStreamName, durableName)

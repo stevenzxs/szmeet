@@ -28,6 +28,7 @@ type InsightsController struct {
 	agentTaskSub    *nats.Subscription
 	minutesFinalSub *nats.Subscription
 	summarizeJobSub jetstream.ConsumeContext
+	minutesJobSub   jetstream.ConsumeContext
 	natsService     *natsservice.NatsService
 	logger          *logrus.Entry
 	insightsModel   *models.InsightsModel
@@ -67,6 +68,9 @@ func (i *InsightsController) Initialize() error {
 	if err := i.subscribeToSummarizeJobs(i.ctx); err != nil {
 		return err
 	}
+	if err := i.subscribeToMeetingMinutesJobs(i.ctx); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -81,6 +85,9 @@ func (i *InsightsController) Shutdown() {
 	}
 	if i.summarizeJobSub != nil {
 		i.summarizeJobSub.Stop()
+	}
+	if i.minutesJobSub != nil {
+		i.minutesJobSub.Stop()
 	}
 	i.insightsModel.Shutdown()
 }
@@ -160,6 +167,61 @@ func (i *InsightsController) subscribeToSummarizeJobs(ctx context.Context) error
 
 	i.logger.Infof("Successfully connected with %s queue", insights.SummarizeJobQueueSubject)
 	i.summarizeJobSub = consumeCtx
+	return nil
+}
+
+// subscribeToMeetingMinutesJobs consumes the durable work queue that generates
+// frozen unified history minutes asynchronously.
+func (i *InsightsController) subscribeToMeetingMinutesJobs(ctx context.Context) error {
+	consumer, err := i.natsService.CreateMeetingMinutesJobStreamWithConsumer(ctx, i.logger)
+	if err != nil {
+		return err
+	}
+	consumeCtx, err := consumer.Consume(func(msg jetstream.Msg) {
+		var payload insights.MeetingMinutesJobPayload
+		if err := json.Unmarshal(msg.Data(), &payload); err != nil {
+			i.logger.WithError(err).Error("failed to unmarshal meeting minutes job payload")
+			_ = msg.Term()
+			return
+		}
+		metadata, err := msg.Metadata()
+		if err != nil {
+			i.logger.WithError(err).Error("failed to get meeting minutes job metadata")
+			_ = msg.Nak()
+			return
+		}
+		log := i.logger.WithFields(logrus.Fields{
+			"numDelivered": metadata.NumDelivered,
+			"room_id":      payload.RoomID,
+			"room_sid":     payload.RoomSID,
+			"room_table":   payload.RoomTableID,
+		})
+		if err := i.insightsModel.StartProcessingMeetingMinutesJob(&payload, metadata); err != nil {
+			log.WithError(err).Error("failed to process meeting minutes job")
+			if errors.Is(err, insights.ErrMeetingMinutesJobTerminal) {
+				if termErr := msg.Term(); termErr != nil {
+					log.WithError(termErr).Error("failed to terminate meeting minutes job")
+				}
+				return
+			}
+			if nakErr := msg.NakWithDelay(insights.MeetingMinutesJobNakDelay); nakErr != nil {
+				log.WithError(nakErr).Error("failed to send NAK with delay")
+			}
+			return
+		}
+		if err := msg.Ack(); err != nil {
+			log.WithError(err).Error("failed to send ACK")
+		}
+	}, jetstream.ConsumeErrHandler(func(_ jetstream.ConsumeContext, err error) {
+		if ctx.Err() == nil && !errors.Is(err, jetstream.ErrConnectionClosed) {
+			i.logger.WithError(err).Warn("jetstream consume error for meeting minutes jobs")
+		}
+	}))
+	if err != nil {
+		return fmt.Errorf("failed to subscribe to meeting minutes jobs: %w", err)
+	}
+	i.logger.Infof("Successfully connected with %s queue", insights.MeetingMinutesJobQueueSubject)
+	i.minutesJobSub = consumeCtx
 	return nil
 }
 
