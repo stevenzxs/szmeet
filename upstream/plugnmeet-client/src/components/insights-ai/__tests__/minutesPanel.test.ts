@@ -125,25 +125,24 @@ const installGeometry = (
   naturalScrollHeight: () => number,
 ) => {
   let scrollTop = 0;
+  const scrollableHeight = () => {
+    const inlinePad = parseFloat(el.style.paddingBottom || '0');
+    return naturalScrollHeight() + (Number.isFinite(inlinePad) ? inlinePad : 0);
+  };
   Object.defineProperty(el, 'clientHeight', {
     configurable: true,
     get: () => clientHeight,
   });
   Object.defineProperty(el, 'scrollHeight', {
     configurable: true,
-    get: () => {
-      const inlinePad = parseFloat(el.style.paddingBottom || '0');
-      return naturalScrollHeight() + (Number.isFinite(inlinePad) ? inlinePad : 0);
-    },
+    // Like a real scroll container, scrollHeight never drops below clientHeight.
+    get: () => Math.max(clientHeight, scrollableHeight()),
   });
   Object.defineProperty(el, 'scrollTop', {
     configurable: true,
     get: () => scrollTop,
     set: (value: number) => {
-      const max = Math.max(
-        0,
-        naturalScrollHeight() + (parseFloat(el.style.paddingBottom || '0') || 0) - clientHeight,
-      );
+      const max = Math.max(0, scrollableHeight() - clientHeight);
       scrollTop = Math.max(0, Math.min(value, max));
     },
   });
@@ -684,6 +683,52 @@ describe('minutes panel', () => {
       header.click();
     });
     expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect(header.getBoundingClientRect().top).toBe(topBefore);
+  });
+
+  it('keeps the clicked summary header anchored when collapse leaves content shorter than the viewport (TC-MI-013)', () => {
+    const clientHeight = 300;
+    const itemHeight = (item: PanelState['items'][number]) =>
+      item.kind === 'transcript' ? 60 : 44 + (item.expanded ? 140 : 0);
+    const naturalScrollHeight = () =>
+      16 + mockState.minutesPanel.items.reduce((sum, it) => sum + itemHeight(it) + 16, 0);
+
+    renderPanel(true, { open: false });
+    const content = container.querySelector<HTMLElement>('[data-minutes-content="true"]')!;
+    installGeometry(content, clientHeight, naturalScrollHeight);
+    renderPanel(true, { open: true });
+
+    const naturalBefore = naturalScrollHeight();
+    expect(naturalBefore).toBeGreaterThan(clientHeight);
+    expect(content.scrollTop).toBe(naturalBefore - clientHeight);
+    expect(content.scrollTop).toBeGreaterThan(0);
+
+    const header = container.querySelector<HTMLButtonElement>(
+      '[data-minutes-summary-card] button[aria-expanded]',
+    )!;
+    vi.spyOn(header, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: -content.scrollTop }) as DOMRect,
+    );
+    const topBefore = header.getBoundingClientRect().top;
+
+    dispatch.mockImplementation((action: UnknownAction) => {
+      mockState.minutesPanel = minutesReducer(mockState.minutesPanel, action);
+      renderPanel(true, { open: true });
+      return action;
+    });
+
+    act(() => {
+      header.click();
+    });
+
+    // The collapsed content is shorter than the viewport, so a browser would clamp
+    // scrollTop to 0 unless the anchor adds enough temporary bottom padding.
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+    expect(naturalScrollHeight()).toBeLessThan(clientHeight);
+    expect(content.scrollTop).toBeGreaterThan(0);
+    expect(content.scrollTop).toBe(naturalBefore - clientHeight);
+    expect(content.scrollHeight).toBe(naturalBefore);
+    expect(Math.abs(header.getBoundingClientRect().top - topBefore)).toBeLessThanOrEqual(6);
     expect(header.getBoundingClientRect().top).toBe(topBefore);
   });
 
