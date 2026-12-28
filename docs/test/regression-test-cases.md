@@ -1741,12 +1741,13 @@
 >   - **2026-12-26 第四轮主人反馈自动收录（`TC-MI-014`~`TC-MI-016` + 修订 `TC-MI-001/005/006/009`，同轮再次指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」）**：① 页脚「字幕开/关」Switch 只控制本机字幕与字幕历史的显示/隐藏，不控制后台转写/总结逻辑（取代第三轮的独立启停转写语义）；页脚文字「字幕开/关」「会中总结启动/停止」同样式且不用空格/间隙隔开（会中总结运行中显示「会中总结停止」、停止显示「会中总结启动」）；② 会议纪要开启、会议正常结束后，会议历史列表应可下载会议纪要；③ 多人会议主持人静音、其他人发言时语音转写仍持续输出；④ `#/manager` 所有页面点击搜索/重置按钮页面抖动；⑤ 卡片中文字「会中总结」改为「小结」；⑥ 右侧会议纪要栏顶部新增吸顶可折叠「会议纪要」卡片，内容为会议纪要全部内容并随会议持续更新，展开高度受限不遮转写内容，点击标题下载即下载该会议纪要；⑦ `#/home` 点击刷新会议图标按钮页面没有刷新（可见反馈与数据拉新）。
 > - **2026-12-26 第四轮部署后全量复测（MI 16/16、AM 9/9、MT 6/6、RTT 8/8 全绿）**：UI 设计 PR #54（merge `5f8a8523c15d9b973ad24e0dadcfa94e5a0d9bca`）、后端 PR #55（merge `a9cc0a6ce871ff69f14ce877a986a34f265d4920`，纪要持久化+历史下载+静音旧轨竞态修复）、前端 PR #56（merge `69df4ab5b41e1ac28260266af1f8a53351819856`）合入 main；本地重建 `dist`（`index.iTh5TDCD`/`portal.EWgQnGMU`）并 recreate `plugnmeet-api`/`caddy` 部署后实测通过；绿色证据 `docs/test/reports/mi-evidence-final-green/mi-results.json` 等，报告 `docs/test/reports/test-report-20261226-1850.md`（本地）。测试脚本新增「每用例开始前关闭上一用例浏览器上下文并结束其房间」清理（避免全量运行时 13+ 房间并发合成音频流超过 ASR 并发上限导致后续用例无转写）。
 > - **2026-12-26 第五轮主人反馈自动收录（`TC-MI-017`，同轮指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」）**：系统管理「会议纪要服务方案」选择会管服务后会议纪要功能不可用；同时 `TC-AM-010` 覆盖修改字段自动保存与点击方案名称切换。红色复现：设置 `enabled=true, provider=management-platform` 后打开纪要面板 45s 状态仍 `running=false/transcription_enabled=false/summarization_enabled=false`、转写 0 字，后端日志 `meeting summarization credentials unavailable`（`management-platform` 运行时 provider 未实现，且局部更新未传 `enabled` 时被置 false）。证据 `docs/test/reports/mi-evidence-round5-red/mi-results.json`、`am-evidence-round5-red/`。
+> - 第六轮更新：`TC-MI-006` 和 `TC-MI-016` 退出活动用例，由 `TC-R6-005` 取代。会议结束后从历史列表下载真实纪要的 `TC-MI-014` 仍独立执行。
 > - 执行方式（仓库根目录）：全量 `node docs/test/verify-meeting-minutes-panel.mjs`；单条 `--case TC-MI-00X`；`--out-dir` 指定目录（默认 gitignored `artifacts/test-reports/mi-latest`）。纯 REST 执行器跳过（`config.yaml` 中 `mi.enabled: false`）。
 > - 安全与清理：仅用临时测试账号（`miu_*`）与自建测试房验收（绝不使用聊天中用户粘贴的 token）；测试房结束后清理临时账号、测试房间/预定行与残留 agent 任务；不输出 token/密码/密钥；语音样本使用本地 `artifacts/test-reports/synthetic-chinese-pauses.wav`（含每句 1.4s 自然停顿，缺失时脚本内用 SSML TTS 生成并缓存；测试浏览器内对静音段叠加 -63dBFS 抖动并关闭 usedtx，确保 VAD 900ms 可在自然停顿处切句，不修改产品代码）。
 
 ---
 
-### TC-MI-001: 会议纪要右侧面板三段式精简布局：去除假数据/冗余表单与徽标，顶部标题+下载图标+关闭图标
+### TC-MI-001: 会议纪要右侧面板三段式精简布局：顶部标题与下载图标
 
 | 字段 | 内容 |
 |------|------|
@@ -1756,18 +1757,18 @@
 **请求**:
 - 方法: SCRIPT
 - 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-001
-- 操作步骤: 点击底部工具栏 #main-footer [data-toolbar-key="minutes"] 打开右侧会议纪要面板，检查面板三段结构、可见文本白名单外剔除项、标题栏下载/关闭图标按钮与 tooltip、底部页脚按钮
+- 操作步骤: 点击底部工具栏 #main-footer [data-toolbar-key="minutes"] 打开右侧会议纪要面板，检查面板三段结构、可见文本白名单外剔除项、标题栏下载图标与 tooltip、底部页脚按钮
 
 **预期**:
 - 退出码: 0
 - 输出包含: "[PASS] TC-MI-001"
 - 面板根节点 [data-minutes-panel="true"]（兼容保留 .minutes-panel）可见，内含顶部标题栏、滚动内容区 [data-minutes-content="true"] 与底部页脚三段
 - 面板内不再出现以下旧内容：「会议概览」「转写未开启」「AI 纪要已开启」「启用会议摘要」「停止服务」「章节」「项目拆分」「VIP 权限与遗漏」「AI 纪要时间线」「AI 会议助手 · 刚刚」「行动项」「确认项目拆分与负责人」「排查网络与遗漏项并跟进」「AI 洞察观点」
-- 顶部标题栏含「会议纪要」标题；只有「下载」与「关闭」两个图标按钮：button[aria-label="下载会议纪要"] 无可见文字且含 svg 图标（hover tooltip 精确为「下载会议纪要」）、button[aria-label="关闭会议纪要"] 为纯图标关闭按钮；不再有设置齿轮按钮和「导出」文字按钮
+- 顶部标题栏含「会议纪要」标题与下载图标；下载按钮无可见文字且含 SVG，hover 显示下载提示；无关闭 X、设置齿轮或「导出」文字按钮
 - 底部页脚存在现有启动/停止会中总结图标按钮 button[data-minutes-summary-toggle]（纯图标无可见文字），并新增「字幕」开关（页脚双控件细节与独立启停行为由 TC-MI-009 专项验收）；不再有 AI 助手文字输入提示或发送按钮
-- 总结卡片标题文字为「小结」（不再显示旧标题「会中总结」），正文 Markdown 真实渲染且无字面 `**` 裸星号（2026-12-26 第四轮反馈修订）
+- 总结卡片标题文字为「小结」（不再显示旧标题「会中总结」），正文 Markdown 真实渲染且无字面 `**`/`__` 裸标记（2026-12-26 第四轮反馈修订）；仅当服务端原始总结文本含 `**`/`__` 加粗语法时断言渲染出 `<strong>/<b>`，否则断言存在 `.markdown-content` 且具备正常块级/行内渲染结构且无裸 Markdown 标记（2026-12-28 原始文本诊断：LLM 可输出不含加粗语法的编号/段落总结，旧断言无条件要求 strong/b 属断言过严）
 
-**状态**: ✅ 通过（2026-12-26 第四轮前端 PR #56 部署后 MI 16/16 全量复测通过：总结卡片标题「小结」、不再出现旧标题「会中总结」、Markdown 真实渲染无裸 **；绿色证据 `docs/test/reports/mi-evidence-final-green/mi-results.json`，红色证据 `docs/test/reports/mi-evidence-fourth-red/TC-MI-001.json`）
+**状态**: ✅ 通过（2026-12-28 修正 Markdown 加粗断言后单跑通过：先抓取服务端原始总结文本，仅当原文含 `**`/`__` 加粗语法时断言 `<strong>/<b>`，否则断言 `.markdown-content` 正常渲染结构且无裸标记；原始文本诊断见 `artifacts/test-reports/mi001-diagnosis/diagnosis.json`，修复后证据 `artifacts/test-reports/mi-round6-final-001-fixed/mi-results.json`。2026-12-26 第四轮证据：`docs/test/reports/mi-evidence-final-green/mi-results.json`）
 
 ---
 
@@ -1788,16 +1789,16 @@
 - 输出包含: "[PASS] TC-MI-002"
 - 打开面板后服务端真实进入运行状态：GET /api/insights/minutes/status 返回 transcription_enabled=true 且 summarization_enabled=true
 - 内容区 [data-minutes-transcript] 真实出现由百炼 ASR 识别合成中文语音得到的非空中文文字（中文字符数 ≥4，不是硬编码静态文案）
-- 转写文字格式（2026-12-26 第三轮主人反馈取代上一轮「词流全文零标点空格分隔」口径）：各 `[data-minutes-transcript]` 段正文中文片段之间不得出现多余空格（不得命中 `[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]`）；保留 ASR 原始句子标点（正文中文≥10 字时至少含一个 `。！？`，不得剥离标点），保证句子边界与语义连贯；格式细则与原始 final 完整性由 TC-MI-011 专项验收
+- 转写文字格式（2026-12-26 第三轮主人反馈取代上一轮「词流全文零标点空格分隔」口径）：各 `[data-minutes-transcript]` 段正文中文片段之间不得出现多余空格（不得命中 `[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]`）；保留 ASR 原始句子标点：仅当 ASR 原始 final 含 `。！？` 时要求正文保留（不得剥离标点），原始 final 无句末标点时要求原始文本原样保留、不得改写/新增/剥离（2026-12-28 诊断：本地 provider=management-platform 会管 ASR 原始输出无句末标点，旧断言无条件要求 `。！？` 属断言过严）；格式细则与原始 final 完整性由 TC-MI-011 专项验收
 - 转写段带说话人标注：段文本以 `显示名(用户ID): ` 前缀开头（显示名与括号内 ID 来自 ASR 消息的 fromUserName/fromUserId），同一人连续发言保持在同一段，不同人说话自动另起新段落（由 TC-MI-008 多人场景专项验证）
 - 各转写段内没有 <br> 换行标签、不含换行符（换行仅通过不同说话人分段 `<p>` 实现）
 - 滚动条跟随文字自动吸底：处于底部时（内容超过容器高度后）新文字到达继续保持 scrollHeight - (scrollTop + clientHeight) ≤ 40px，最新文字在可视区域内（手动上滚暂停/滚回底部恢复由 TC-MI-010 专项验收）
 
-**状态**: ✅ 通过（2026-12-26 第三轮 PR #52 部署后 13/13 全量复测通过：中文片段无多余空格、保留 ASR 句子标点、段落带「显示名(用户ID): 」说话人标注、底部状态自动吸底；旧「零标点空格分隔」口径已按 2026-12-26 第三轮反馈更新）
+**状态**: ✅ 通过（2026-12-28 按 ASR 原始输出是否含句末标点条件断言并复测全量通过；2026-12-26 第三轮 PR #52 部署后 13/13 全量复测通过：中文片段无多余空格、保留 ASR 句子标点、段落带「显示名(用户ID): 」说话人标注、底部状态自动吸底）
 
 ---
 
-### TC-MI-003: 关闭会议纪要（再点工具栏图标或点右上角关闭图标）即停止语音转写与会中总结
+### TC-MI-003: 再点底部会议纪要按钮关闭面板并停止语音转写与会中总结
 
 | 字段 | 内容 |
 |------|------|
@@ -1807,14 +1808,13 @@
 **请求**:
 - 方法: SCRIPT
 - 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-003
-- 操作步骤: 路径 A：再点底部工具栏会议纪要图标关面板；路径 B：重新打开面板后点顶部关闭图标关面板
+- 操作步骤: 再点底部工具栏会议纪要按钮关面板，然后使用同一按钮重新打开
 
 **预期**:
 - 退出码: 0
 - 输出包含: "[PASS] TC-MI-003"
-- 路径 A 再点工具栏图标后右侧纪要面板立即关闭（1s 内不可见），随后 30s 内服务端 GET /api/insights/minutes/status 显示 transcription_enabled=false 且 summarization_enabled=false
+- 再点底部会议纪要按钮后右侧纪要面板立即关闭（1s 内不可见），随后 30s 内服务端 GET /api/insights/minutes/status 显示 transcription_enabled=false 且 summarization_enabled=false
 - 重新点工具栏图标能再次打开面板并恢复 transcription_enabled=true、summarization_enabled=true
-- 路径 B 点右上角关闭图标后纪要面板立即关闭，30s 内 transcription_enabled=false 且 summarization_enabled=false
 
 **状态**: ✅ 通过（2026-12-26 三方 PR #43/#44/#45 + 通知避让 #46 + 双弹窗去重 #47 合入并完成本地 deploy/dev 部署后实测通过：工具栏再点与右上角关闭图标两条路径均立即关闭面板并在后台停止语音转写与会中总结；修复前 7/7 红色复现证据见 mi-evidence-red/mi-results.json，绿色证据见 mi-evidence-green/）
 
@@ -1869,6 +1869,8 @@
 
 ### TC-MI-006: 顶部下载图标按钮下载当前面板真实转写与总结内容（非假数据）
 
+> **历史用例，已由 `TC-R6-005` 取代。** 以下是旧版本约定，不用于现行验收。
+
 | 字段 | 内容 |
 |------|------|
 | 优先级 | P1 |
@@ -1906,9 +1908,9 @@
 - 输出包含: "[PASS] TC-MI-008"
 - 转写文字流至少出现 2 个不同说话人的段落（段首 `显示名(用户ID): ` 前缀中的显示名或用户 ID 不同）
 - 同一人连续识别文本合并在其所属段落内（不被拆散到其它说话人段落），不同说话人内容分别位于独立 `<p data-minutes-transcript>` 段落中（DOM 按时间顺序排列）
-- 每个转写段正文无中文片段间多余空格、无 <br>、无换行符，并保留 ASR 句子标点（中文≥10 字时至少含 `。！？`；2026-12-26 第三轮新口径，格式规则同 TC-MI-002）
+- 每个转写段正文无中文片段间多余空格、无 <br>、无换行符，并保留 ASR 原始句子标点：仅当 ASR 原始 final 含 `。！？` 时要求保留；原始 final 无句末标点时要求原始文本原样保留、不得改写/新增/剥离（2026-12-28 按 management-platform ASR 原始输出修正条件断言，格式规则同 TC-MI-002）
 
-**状态**: ✅ 通过（2026-12-26 第三轮 PR #52 部署后 13/13 全量复测通过：两人轮流说话检测到 2 个说话人、6 个独立分段，段格式符合中文无空格+保留句末标点+标注规则）
+**状态**: ✅ 通过（2026-12-28 按 ASR 原始输出是否含句末标点条件断言后复测通过；2026-12-26 第三轮 PR #52 部署后 13/13 全量复测通过：两人轮流说话检测到 2 个说话人、6 个独立分段，段格式符合中文无空格+原始标点保留+标注规则）
 
 ---
 
@@ -1998,12 +2000,12 @@
 - 退出码: 0
 - 输出包含: "[PASS] TC-MI-011"
 - 会议纪要转写正文中文片段之间不存在多余空格（不得命中 `[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]`）
-- 会议纪要转写正文保留 ASR 原始句子标点（中文 ≥10 字时至少包含一个 `。！？`，不得剥离标点）
-- 实时字幕 `.sub-title` 中文句子/片段之间不存在多余空格（不得命中 `[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]`）且保留句末标点（`。！？`）
-- 至少一条带句末标点的 ASR 原始 final 文本在会议纪要或实时字幕中完整保留（去空白后为完整子串，文字与标点未被改写/剥离）
+- 会议纪要转写正文保留 ASR 原始句子标点：仅当 ASR 原始 final 含 `。！？` 时要求正文保留（不得剥离标点）；原始 final 无句末标点时要求原始文本原样保留、不得改写/新增/剥离（2026-12-28 诊断：management-platform ASR 原始输出无句末标点，旧断言无条件要求 `。！？` 属断言过严）
+- 实时字幕 `.sub-title` 中文句子/片段之间不存在多余空格（不得命中 `[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]`）；仅当 ASR 原始 final 含 `。！？` 时要求字幕保留句末标点
+- 每条 ASR 原始 final 文本在会议纪要或实时字幕中以去空白后的完整子串保留（文字与已有标点未被改写/剥离）
 - 说明（test-bot 分析结论）：空格根因在前端拼接（`useLiveCaptions.ts`/`liveSubtitle.tsx`/`minutesPanelSlice.ts` 硬插空格）与会议纪要剥离标点；语义碎片化另由后端 `bailian/asr_stream.go` `server_vad.silence_duration_ms=400` 导致，需前后端共同整改（详见新时间戳测试报告）
 
-**状态**: ✅ 通过（2026-12-26 第三轮修复 PR #51/#52 部署后实测通过：会议纪要与实时字幕中文片段间无多余空格、保留 ASR 句子及句末标点、原始 final 完整保留（final 2 条/中文 35 字）；红色复现证据 `docs/test/reports/mi-evidence-third-red/TC-MI-011.json`，绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`）
+**状态**: ✅ 通过（2026-12-28 按 ASR 原始输出是否含句末标点条件断言并校验原始 final 完整保留后复测通过；诊断证据 `artifacts/test-reports/mi011-diagnosis/diagnosis.json` 显示当前 provider=management-platform 原始 final 无 `。！？` 且原始文本完整保留；2026-12-26 第三轮证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`）
 
 ---
 
@@ -2040,16 +2042,18 @@
 **请求**:
 - 方法: SCRIPT
 - 命令: node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-013
-- 操作步骤: 暂停合成语音等待内容稳定，滚动内容区使展开态总结卡片标题行位于可视区；记录卡片标题行 `button[aria-expanded]` 与卡片外框位置，点击折叠，等待 600ms 后再次记录 `aria-expanded`、标题行位置与卡片高度
+- 操作步骤: 暂停合成语音等待内容稳定，滚动内容区使展开态总结卡片标题行位于可视区；记录卡片标题行 `button[aria-expanded]`、卡片外框、内容区滚动位置与底 padding，点击折叠等待 600ms 记录；再点击展开等待 600ms 记录并检查与相邻内容无覆盖；再次等待超过 1500ms 锚定窗口后检查临时底部补偿是否清理、吸底距离是否恢复 ≤40px
 
 **预期**:
 - 退出码: 0
 - 输出包含: "[PASS] TC-MI-013"
 - 点击后卡片 `aria-expanded` 变为 false，正文收起、卡片高度明显收缩（收缩 ≥10px）
 - 卡片标题行视口位置保持原位（top 位移 ≤6px，鼠标点击目标不跳动），卡片底边向上收缩（不得整卡向下滚动跳动）
+- 再次点击展开后 `aria-expanded` 变为 true、卡片高度明显展开（≥10px）、标题行 top 位移 ≤6px 且卡片与相邻内容/其他卡片无覆盖（无几何重叠）
+- 锚定窗口（1500ms）结束后临时底部补偿 padding 恢复为原值，吸底跟随恢复（距内容底部 ≤40px）
 - 即使面板处于自动吸底状态，折叠操作也不得触发整页滚到底部导致点击目标位移
 
-**状态**: ✅ 通过（2026-12-26 第三轮修复 PR #52 部署后实测通过：点击折叠后卡片标题行 top 位移 0.0px、卡片高度 156→46px 向上收缩、aria-expanded=false；红色复现证据 `docs/test/reports/mi-evidence-third-red/TC-MI-013.json`，绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`）
+**状态**: ✅ 通过（2026-12-28 PR #70 已合入 main `295fb44` 并完成最终确认：折叠 600ms 标题行 dy=0.0px、高度 186→46px；展开 600ms dy=0.0px、高度 46→186px 且与相邻内容无覆盖；锚定窗口后 padding 恢复 16px、距底 0.0px；证据 `artifacts/test-reports/mi-merged-295fb44-013/`、`mi-merged-295fb44/`、`mi-merged-295fb44-003-retry/`。此前 PR #70 分支 `a96e507` 验证通过：`mi-pr70-013/`、`mi-pr70-full-2/`、`round6-pr70-005/`；2026-12-26 第三轮证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`）
 
 ---
 
@@ -2101,6 +2105,8 @@
 
 ### TC-MI-016: 右侧会议纪要栏顶部吸顶可折叠「会议纪要」卡片（内容随会议更新、展开高度受限不遮转写、标题下载完整纪要）
 
+> **历史用例，已由 `TC-R6-005` 取代。** 现行产品要求移除该吸顶卡片；普通小结卡片和历史纪要下载仍保留。
+
 | 字段 | 内容 |
 |------|------|
 | 优先级 | P0 |
@@ -2147,3 +2153,17 @@
 **状态**: ✅ 通过（2026-12-26 第五轮后端 PR #61 `d9c4c037` 合入并本地重建 api+caddy 后实测通过：`enabled=true, provider=management-platform` 下打开会议纪要面板，状态 `running=true, transcription_enabled=true, summarization_enabled=true`；经会管服务 `platformUrl` ASR WebSocket 输出真实中文转写 10~12 字；经会管 `summaryUrl` 生成含中文正文的小结卡片 1 张；无 provider not implemented/credentials unavailable/bailian api_key 错误；MI 17/17 全绿；修复前红色证据 `docs/test/reports/mi-evidence-round5-red/mi-results.json`，绿色证据 `docs/test/reports/mi-evidence-round5-green/mi-results.json`）
 
 ---
+
+## 十六、第六轮反馈本地浏览器回归 (R6)
+
+运行全部：`node docs/test/verify-round-six.mjs`。单跑：`node docs/test/verify-round-six.mjs --case TC-R6-005`。所有用例均可按编号单跑，`--out-dir` 默认 `artifacts/test-reports/round6-latest`。退出码 `0` 表示选中用例全部通过，`1` 表示有失败或清理异常，`2` 表示只有未验证或参数错误。JSON 分开记录已失败断言和待验证子项；截图遮蔽会议标题、会议号及密码/验证码输入。仅访问回环可达的 `deploy/dev`，复用现有实例。
+
+| 编号 | 优先级 | 操作与预期 |
+| --- | --- | --- |
+| `TC-R6-001` | P0 | 管理员在 `#/home` 快速会议入口左侧看到 32×32 纯图标编辑按钮（`aria-label`/Tooltip「编辑会议主题」，与入口垂直居中）。点击打开「编辑会议主题」弹窗：预填本次待创建主题、输入框 `maxlength=200`、trim 后非空、留空/仅空格提示「请输入会议主题」；打开、校验、取消、遮罩、Esc、确认均不得发起 `POST /api/v1/meetings/quick`；取消/遮罩/Esc 保留原待创建主题；确认仅更新本次待创建主题（不写历史、无 PATCH 改名）；随后点击快速会议才以该主题请求 `{title}` 创建房间，入会标题与会议历史列表标题均为本次主题，历史行无编辑入口。管理员密码只取 `TEST_ADMIN_PASSWORD`；未设置使用 `smoke-portal.registerViaUi` 注册仅本地提权的临时账号。 |
+| `TC-R6-002` | P0 | 底部「会议纪要」按钮为唯一切换入口，标题栏无关闭 X。会议纪要初始关与初始开各走一遍共享屏幕、成员、白板、投票、更多选择（含菜单操作），操作自身生效且不改变纪要开关；初始开时保持纪要宽度、滚动位置及转写/总结运行。桌面端投票侧栏与会议纪要可同时并排显示；成员与投票等非纪要侧栏保持互斥，切换非纪要侧栏不改变纪要开关。共享以合成画布选源，不捕获真实桌面，仍经本地 LiveKit 发布和停止。 |
+| `TC-R6-003` | P1 | 顶栏会议号胶囊左侧为 32×32 纯图标复制按钮（`aria-label`/Tooltip 精确「复制会议号」）；点击后真实剪贴板为去空格的 9 位会议号，成功显示顶部浮层 Message「会议号已复制」并自动消失；模拟复制失败显示「复制失败，请手动复制」。主题切换按钮仅月亮/太阳图标，无可见「深色／浅色」文字，浅色/深色下 `aria-label` 分别为「切换为深色主题」/「切换为浅色主题」，两态可切换且图标随主题更换。 |
+| `TC-R6-004` | P1 | 按 UI-20261226-05 四类可复现场景核对 Tooltip 顶层可见、不被 footer/顶栏/侧栏滚动容器裁切及不被遮挡：底栏「显示转录设置」在 `1440×900`/`1024×640` × 浅/深主题；底栏成员按钮（纪要开/关）；纪要侧栏会中总结启停按钮（侧栏 `overflow-hidden`）；顶栏复制会议号/连接质量说明。对可见提示检查视口边界、祖先 overflow 裁切、多个像素命中点及不遮挡触发元素并截图；原图未送达，不推断与用户原图同一控件。 |
+| `TC-R6-005` | P0 | 房主/房间管理员打开纪要：标题栏保留 44×44 纯图标「下载会议纪要」按钮（`aria-label`/Tooltip 精确，无关闭 X）；普通在线参会者进入纪要侧栏时标题栏仅显示「会议纪要」，不渲染 `[data-minutes-header-download]`（无占位、无禁用态、无 Tooltip 锚点、无可聚焦控件），内容区转写流与「小结」卡片正常显示。正文不渲染 `[data-minutes-document-card]`/`[data-minutes-document-content]` 等旧吸顶可折叠卡，仅转写流与可折叠小结。无转写时前端提示「暂无语音转写，无法生成会议总结」且不发起生成请求，直接调用接口返回 409。第一段语音生成阶段小结后停止阶段总结、保留转写，再播放第二段直至 ASR final，确认第二段尚未进入阶段小结。点击标题栏下载以房间 token 调用 `POST /api/insights/minutes/meeting-summary`，生成中按钮禁用/显示进行中且重复点击不产生第二次请求，同房生成中并发请求返回 429；随后下载 `.md`，文件涵盖两段语义（含末尾尚未进入阶段小结的 final），不是原始转写全文或阶段小结合集。浏览器拦截 429/502/504 时显示可重试反馈、无下载且按钮恢复，重试可重新发起并下载。历史纪要下载继续由 `TC-MI-014` 独立覆盖。 |
+
+**状态**：✅ TC-R6-001~005 全部通过（2026-12-28，main `589a6fa` 构建 `index.xvVhS-zr.js`；TC-R6-005 在 `artifacts/test-reports/round6-green-589a6fa-005/` 含主持人/房间管理员与普通在线参会者双视角证据；会中角色动态变化后的下载图标实时重判未单独构造场景，见报告未验证说明）

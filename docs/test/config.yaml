@@ -93,7 +93,11 @@ test:
       priority: ["P0", "P1"]
     mi:
       enabled: false
-      description: "会议纪要右侧框精简/转写文字流/周期小结卡片/页脚字幕开关仅控显隐与文案无空格同样式/总结启停/手动滚动与折叠锚定/字幕历史不跑顶/转写无空格保留标点/会议结束历史可下载纪要/主持人静音多人转写/顶部吸顶可折叠完整纪要卡片/选择会管服务方案后会议纪要可用（用户反馈自动收录；由 test bot 通过 docs/test/verify-meeting-minutes-panel.mjs 执行，纯 REST 回归跳过）"
+      description: "会议纪要右侧框精简/转写文字流/周期小结卡片/页脚字幕开关仅控显隐与文案无空格同样式/总结启停/手动滚动与小结折叠锚定/字幕历史不跑顶/转写无空格保留标点/会议结束历史可下载纪要/主持人静音多人转写/选择会管服务方案后会议纪要可用（verify-meeting-minutes-panel.mjs；纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
+    r6:
+      enabled: false
+      description: "第六轮：快速会议主题编辑、工具栏与纪要独立、复制当前会议号与纯图标主题切换、工具栏提示完整可见、标题栏下载实际总结与移除旧吸顶卡、普通在线参会者不渲染下载图标（verify-round-six.mjs；纯 REST 回归跳过）"
       priority: ["P0", "P1"]
 
 notification:

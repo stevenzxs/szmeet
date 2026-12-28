@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * 会议纪要右侧面板精简、语音转写文字流、周期总结卡片与异步启停黑盒验收（TC-MI-001 ~ TC-MI-013）
+ * 会议纪要面板、实时转写、小结与历史下载黑盒验收。第六轮标题栏下载由 TC-R6-005 覆盖。
  * 来源：2026-12-25/26 用户测试反馈（右侧框精简三区块、转写文字格式与吸底、可折叠总结卡保留、工具栏即启停与异步不卡；
  *       2026-12-26 第三轮反馈：页脚字幕开关+会中总结图标、手动滚动优先/回底恢复、总结卡折叠不跳动、转写无多余空格并保留语义标点、
  *       打开字幕历史时实时字幕不跑顶）。
  *
  * 用法（仓库根目录执行）：
- *   node docs/test/verify-meeting-minutes-panel.mjs                      # 全量 7 条
+ *   node docs/test/verify-meeting-minutes-panel.mjs                      # 全量活动用例
  *   node docs/test/verify-meeting-minutes-panel.mjs --case TC-MI-002      # 单跑指定用例（自带完整前置）
  *   node docs/test/verify-meeting-minutes-panel.mjs --out-dir <目录>      # 证据目录（默认 gitignored artifacts/test-reports/mi-latest）
  *
@@ -22,6 +22,8 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const isCli = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..', '..');
@@ -43,8 +45,11 @@ const isLocalHost =
   /^10\./.test(hostname) ||
   /^172\.(1[6-9]|2\d|3[01])\./.test(hostname);
 if (!isLocalHost) {
-  console.error(`拒绝在非本地地址执行测试: ${webBaseUrl}`);
-  process.exit(2);
+  if (isCli) {
+    console.error('拒绝在非本地地址执行测试');
+    process.exit(2);
+  }
+  throw new Error('需要本地测试入口');
 }
 
 process.env.PNM_BASE_URL = webBaseUrl;
@@ -53,14 +58,13 @@ for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_
   delete process.env[k];
 }
 
-const CASE_IDS = ['TC-MI-001', 'TC-MI-002', 'TC-MI-003', 'TC-MI-004', 'TC-MI-005', 'TC-MI-006', 'TC-MI-007', 'TC-MI-008', 'TC-MI-009', 'TC-MI-010', 'TC-MI-011', 'TC-MI-012', 'TC-MI-013', 'TC-MI-014', 'TC-MI-015', 'TC-MI-016', 'TC-MI-017'];
+const CASE_IDS = ['TC-MI-001', 'TC-MI-002', 'TC-MI-003', 'TC-MI-004', 'TC-MI-005', 'TC-MI-007', 'TC-MI-008', 'TC-MI-009', 'TC-MI-010', 'TC-MI-011', 'TC-MI-012', 'TC-MI-013', 'TC-MI-014', 'TC-MI-015', 'TC-MI-017'];
 const CASE_NAMES = {
-  'TC-MI-001': '面板三段式精简布局，去除假数据/冗余表单徽标，顶部标题+下载图标+关闭图标',
+  'TC-MI-001': '面板三段式精简布局，去除假数据/冗余表单徽标，顶部标题与下载图标',
   'TC-MI-002': '开面板即启语音转写与会中总结，转写文字无换行无句中标点且自动吸底',
-  'TC-MI-003': '关面板（工具栏再点或右上角关闭图标）即停止语音转写与会中总结',
+  'TC-MI-003': '再点底部会议纪要按钮关面板即停止语音转写与会中总结',
   'TC-MI-004': '周期总结生成真实可折叠卡片：插入文字流、多张保留不替换、独立折叠展开',
   'TC-MI-005': '页脚启动/停止会中总结图标只控制总结，不关面板也不停语音转写',
-  'TC-MI-006': '顶部下载图标按钮导出当前真实转写与总结内容（非假数据）',
   'TC-MI-007': '频繁快速点击工具栏图标：UI 秒开秒关不卡，异步收敛与最后点击严格一致',
   'TC-MI-008': '多人轮流说话时转写文字流带说话人标注且换人自动换段落',
   'TC-MI-009': '页脚「字幕开/关」Switch 仅控制本机字幕与字幕历史显隐（不控制后台转写/总结），「会中总结启动/停止」文案同样式无空格',
@@ -70,20 +74,21 @@ const CASE_NAMES = {
   'TC-MI-013': '点击会中总结卡片折叠时标题行位置不跳动（内容向上收缩，点击目标不位移）',
   'TC-MI-014': '会议纪要开启并正常结束后，会议历史列表可下载真实会议纪要（含小结与转写内容）',
   'TC-MI-015': '多人会议主持人静音后其他参会者发言，语音转写仍持续输出文字',
-  'TC-MI-016': '右侧会议纪要栏顶部吸顶可折叠「会议纪要」卡片：内容随会议实时更新、展开高度受限不遮转写、标题下载完整纪要',
   'TC-MI-017': '选择会议纪要服务方案「会管服务」后会议纪要功能可用：真实转写与会中总结正常生成（不报 provider 未实现/凭据缺失）',
 };
 
-const argv = process.argv.slice(2);
+const argv = isCli ? process.argv.slice(2) : [];
 const caseIdx = argv.indexOf('--case');
 const onlyCase = caseIdx >= 0 ? argv[caseIdx + 1] : null;
 if (onlyCase && !CASE_IDS.includes(onlyCase)) {
-  console.error(`未知用例 ${onlyCase}`);
+  console.error(['TC-MI-006', 'TC-MI-016'].includes(onlyCase)
+    ? `${onlyCase} 已由第六轮 TC-R6-005 取代，请运行 verify-round-six.mjs --case TC-R6-005`
+    : `未知用例 ${onlyCase}`);
   process.exit(2);
 }
 const outIdx = argv.indexOf('--out-dir');
 const outDir = path.resolve(repoRoot, outIdx >= 0 ? argv[outIdx + 1] : 'artifacts/test-reports/mi-latest');
-fs.mkdirSync(outDir, { recursive: true });
+if (isCli) fs.mkdirSync(outDir, { recursive: true });
 
 function redact(s) {
   let out = String(s);
@@ -205,6 +210,7 @@ async function openPortalHomeByLogin(browser, username, password) {
 
 const testUsers = [];
 const trackedRoomIds = new Set();
+const createdRoomIds = new Set();
 const openContexts = new Set();
 
 async function cleanupAll() {
@@ -216,7 +222,7 @@ async function cleanupAll() {
   await sleep(3500);
 
   const safeUids = testUsers.map((u) => Number(u.id)).filter((n) => Number.isInteger(n) && n > 0);
-  const safeRids = Array.from(trackedRoomIds).filter((r) => /^[0-9a-z-]{1,64}$/i.test(r)).map((r) => `'${r}'`);
+  const safeRids = Array.from(createdRoomIds).filter((r) => /^[0-9a-z-]{1,64}$/i.test(r)).map((r) => `'${r}'`);
   try {
     const conds = [];
     if (safeUids.length) conds.push(`host_user_id IN (${safeUids.join(',')})`);
@@ -236,24 +242,24 @@ async function cleanupAll() {
     }
   } catch { /* ignore */ }
 
-  const leftUsers = Number(dbQuery("SELECT COUNT(*) FROM pnm_product_users WHERE username LIKE 'miu\\_%';") || '0');
+  const safeNames = testUsers.map((u) => u.username).filter((u) => /^miu_[a-z0-9_]+$/.test(u)).map((u) => `'${u}'`);
+  const leftUsers = safeNames.length ? Number(dbQuery(`SELECT COUNT(*) FROM pnm_product_users WHERE username IN (${safeNames.join(',')});`) || '0') : 0;
   const leftRunning = safeRids.length ? Number(dbQuery(`SELECT COUNT(*) FROM pnm_room_info WHERE is_running = 1 AND roomId IN (${safeRids.join(',')});`) || '0') : 0;
   return { leftoverTestUsers: leftUsers, leftoverRunningTestRooms: leftRunning };
 }
 
-async function ensureWavSample() {
+async function ensureWavSample(sampleName = 'synthetic-chinese-pauses', sentence = '大家好，今天我们一起讨论会议纪要和语音识别功能。', repetitions = 6) {
   // VAD 改为 900ms 后，连续无停顿的循环 TTS 音频会被合成一条超长 final；
   // 会议纪要测试改用「每句后含 1.4s 自然停顿」的合成语音样本（RTT 仍使用原连续样本）
-  const wavPath = path.join(repoRoot, 'artifacts/test-reports/synthetic-chinese-pauses.wav');
+  const wavPath = path.join(repoRoot, `artifacts/test-reports/${sampleName}.wav`);
   if (fs.existsSync(wavPath) && fs.statSync(wavPath).size > 10000) return wavPath;
   // Fallback: generate sentence-paused Chinese speech wav with Windows SAPI SSML if sample absent
   fs.mkdirSync(path.dirname(wavPath), { recursive: true });
-  const ssmlPath = path.join(repoRoot, 'artifacts/test-reports/synthetic-chinese-pauses.ssml');
-  const psPath = path.join(repoRoot, 'artifacts/test-reports/synthetic-chinese-pauses.ps1');
-  const sentence = '大家好，今天我们一起讨论会议纪要和语音识别功能。';
+  const ssmlPath = path.join(repoRoot, `artifacts/test-reports/${sampleName}.ssml`);
+  const psPath = path.join(repoRoot, `artifacts/test-reports/${sampleName}.ps1`);
   const ssml =
     '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="zh-CN">' +
-    Array.from({ length: 6 }, () => sentence).join('<break time="1400ms"/>') +
+    Array.from({ length: repetitions }, () => sentence).join('<break time="1400ms"/>') +
     '</speak>';
   fs.writeFileSync(ssmlPath, ssml, 'utf8');
   const wavEsc = wavPath.replace(/\\/g, '\\\\');
@@ -283,7 +289,7 @@ async function ensureWavSample() {
 // Close the previous case's browser contexts and end its rooms before starting
 // the next case. Without this, a full-suite run keeps every earlier room's
 // synthetic audio streaming into the ASR provider, exhausting the concurrent
-// realtime-stream quota by the later cases (observed at TC-MI-014/016).
+// realtime-stream quota by the later cases (observed at TC-MI-014).
 async function cleanupPreviousCaseResources() {
   for (const c of Array.from(openContexts)) {
     await c.close().catch(() => {});
@@ -306,7 +312,7 @@ async function cleanupPreviousCaseResources() {
   }
 }
 
-async function createHostMeetingWithSpeech(browser, suffix, label) {
+async function createHostMeetingWithSpeech(browser, suffix, label, { withSpeech = true, configureContext, speechSegments } = {}) {
   await cleanupPreviousCaseResources();
   const { registerViaUi } = await import(pathToFileURL(path.join(repoRoot, 'scripts/smoke-portal.mjs')).href);
   const portalCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
@@ -314,24 +320,53 @@ async function createHostMeetingWithSpeech(browser, suffix, label) {
   const pp = await portalCtx.newPage();
   const uName = `miu_${label}_${suffix}`.replace(/[^a-z0-9_]/g, '').slice(0, 28);
   const uPwd = `MiTest!${suffix}aA1`;
+  const testUser = { id: 0, username: uName, password: uPwd };
+  testUsers.push(testUser);
   await registerViaUi(pp, uName, `${uName}@example.com`, uPwd);
-  const uid = Number(dbQuery(`SELECT id FROM pnm_product_users WHERE username='${uName}' LIMIT 1;`));
-  testUsers.push({ id: uid, username: uName, password: uPwd });
+  testUser.id = Number(dbQuery(`SELECT id FROM pnm_product_users WHERE username='${uName}' LIMIT 1;`));
   const portalToken = await pp.evaluate(() => localStorage.getItem('pnm_session') || sessionStorage.getItem('pnm_session'));
   const q = await nodePortalApi(portalToken, 'POST', '/api/v1/meetings/quick', { title: `MI测试_${label}_${suffix}` });
   if (!q.json?.room_id || !q.json?.token) throw new Error(`创建测试快速会议失败 HTTP ${q.status}`);
   const roomId = String(q.json.room_id);
   const meetingToken = q.json.token;
   trackedRoomIds.add(roomId);
+  createdRoomIds.add(roomId);
   await portalCtx.close().catch(() => {});
   openContexts.delete(portalCtx);
 
-  const wavBuf = await readFile(await ensureWavSample());
-  const speechUrl = 'https://synthetic.local/mi-speech.wav';
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', permissions: ['microphone', 'camera'] });
   openContexts.add(ctx);
-  await ctx.route(speechUrl, (route) => route.fulfill({ body: wavBuf, contentType: 'audio/wav' }));
-  await ctx.addInitScript(({ url }) => {
+  await configureContext?.(ctx);
+  if (withSpeech) await configureSyntheticSpeech(ctx, speechSegments);
+
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15000);
+  await page.goto(`${webBaseUrl}/?access_token=${encodeURIComponent(meetingToken)}`, { waitUntil: 'domcontentloaded' });
+  // Complete preflight landing
+  await page.waitForTimeout(1800);
+  if (!(await page.locator('#main-footer').isVisible().catch(() => false))) {
+    const enableBtn = page.getByRole('button', { name: /启用麦克风和摄像头/ }).first();
+    if (await enableBtn.isVisible().catch(() => false)) await enableBtn.click();
+    await page.waitForTimeout(1000);
+    const pickerClose = page.locator('div[role="dialog"]:not(#startupJoinModal) button[aria-label="Close"]').first();
+    if (await pickerClose.isVisible().catch(() => false)) await pickerClose.click().catch(() => {});
+    const joinBtn = page.getByRole('button', { name: /^(加入|Join)$/ }).first();
+    if (await joinBtn.waitFor({ state: 'visible', timeout: 12000 }).then(() => true).catch(() => false)) await joinBtn.click();
+  }
+  await page.locator('#main-footer').waitFor({ state: 'visible', timeout: 35000 });
+  await page.waitForTimeout(1500);
+  return { page, ctx, roomId, meetingToken, portalUsername: uName, portalPassword: uPwd };
+}
+
+async function configureSyntheticSpeech(ctx, speechSegments) {
+  const samples = speechSegments ?? [{ name: 'synthetic-chinese-pauses' }];
+  const urls = await Promise.all(samples.map(async ({ name, sentence }) => {
+    const url = `https://synthetic.local/${name}.wav`;
+    const wavBuf = await readFile(await ensureWavSample(name, sentence, sentence ? 2 : 6));
+    await ctx.route(url, (route) => route.fulfill({ body: wavBuf, contentType: 'audio/wav' }));
+    return url;
+  }));
+  await ctx.addInitScript(({ urls, staged }) => {
     window.__transcriptionWsEvents = [];
     const OrigWS = window.WebSocket;
     window.WebSocket = new Proxy(OrigWS, {
@@ -388,24 +423,39 @@ async function createHostMeetingWithSpeech(browser, suffix, label) {
     const ensureSyntheticStream = async () => {
       if (baseStream) return baseStream;
       audioContext = new AudioContext();
-      const response = await fetch(url);
-      const bytes = await response.arrayBuffer();
-      const buffer = await audioContext.decodeAudioData(bytes);
+       const buffers = await Promise.all(urls.map(async (url) => {
+         const response = await fetch(url);
+         return audioContext.decodeAudioData(await response.arrayBuffer());
+       }));
+       const buffer = buffers[0];
       const source = audioContext.createBufferSource();
       const combined = audioContext.createBuffer(1, buffer.length + audioContext.sampleRate, audioContext.sampleRate);
       combined.getChannelData(0).set(buffer.getChannelData(0));
       // 给静音段叠加极低幅值抖动（约 -63dBFS），避免合成音频的纯零静音触发 Opus DTX/不发送静音帧，
       // 从而使服务端 VAD 收不到连续静音帧而无法在自然停顿处切句（正常麦克风底噪即可满足）。
       const combinedCh = combined.getChannelData(0);
-      const dither = 24 / 32768;
-      for (let i = 0; i < combinedCh.length; i++) combinedCh[i] += i & 1 ? dither : -dither;
-      source.buffer = combined;
-      source.loop = true;
+       const dither = 24 / 32768;
+       for (let i = 0; i < combinedCh.length; i++) combinedCh[i] += i & 1 ? dither : -dither;
+       if (staged) {
+         const silence = audioContext.createBuffer(1, audioContext.sampleRate, audioContext.sampleRate);
+         silence.getChannelData(0).set(combinedCh.slice(-audioContext.sampleRate));
+         source.buffer = silence;
+       } else {
+         source.buffer = combined;
+       }
+       source.loop = true;
       const destination = audioContext.createMediaStreamDestination();
       const gainNode = audioContext.createGain();
       source.connect(gainNode);
       gainNode.connect(destination);
-      source.start(0);
+       source.start(0);
+       if (staged) window.__playSyntheticSpeechSegment = async (index) => {
+         await audioContext.resume();
+         const segment = audioContext.createBufferSource();
+         segment.buffer = buffers[index];
+         segment.connect(gainNode);
+         segment.start();
+       };
       baseStream = destination.stream;
       window.__syntheticAudioPaused = false;
       window.__setSyntheticAudioPaused = (paused) => {
@@ -451,25 +501,7 @@ async function createHostMeetingWithSpeech(browser, suffix, label) {
       }
       return originalGetUserMedia(constraints);
     };
-  }, { url: speechUrl });
-
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(15000);
-  await page.goto(`${webBaseUrl}/?access_token=${encodeURIComponent(meetingToken)}`, { waitUntil: 'domcontentloaded' });
-  // Complete preflight landing
-  await page.waitForTimeout(1800);
-  if (!(await page.locator('#main-footer').isVisible().catch(() => false))) {
-    const enableBtn = page.getByRole('button', { name: /启用麦克风和摄像头/ }).first();
-    if (await enableBtn.isVisible().catch(() => false)) await enableBtn.click();
-    await page.waitForTimeout(1000);
-    const pickerClose = page.locator('div[role="dialog"]:not(#startupJoinModal) button[aria-label="Close"]').first();
-    if (await pickerClose.isVisible().catch(() => false)) await pickerClose.click().catch(() => {});
-    const joinBtn = page.getByRole('button', { name: /^(加入|Join)$/ }).first();
-    if (await joinBtn.waitFor({ state: 'visible', timeout: 12000 }).then(() => true).catch(() => false)) await joinBtn.click();
-  }
-  await page.locator('#main-footer').waitFor({ state: 'visible', timeout: 35000 });
-  await page.waitForTimeout(1500);
-  return { page, ctx, roomId, meetingToken, portalUsername: uName, portalPassword: uPwd };
+  }, { urls, staged: Boolean(speechSegments) });
 }
 
 async function launchRoomCtxWithSpeech(browser, roomId, token) {
@@ -754,40 +786,6 @@ async function readSummaryCardStates(page) {
   });
 }
 
-async function readDocumentCard(page) {
-  return page.evaluate(() => {
-    const card = document.querySelector('[data-minutes-document-card]');
-    if (!card) return { found: false };
-    const rectOf = (el) => {
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height, width: r.width };
-    };
-    const contentArea = document.querySelector('[data-minutes-content="true"]');
-    const toggle = card.querySelector('button[aria-expanded]');
-    const dl = card.querySelector('[data-minutes-document-download]');
-    const body = card.querySelector('[data-minutes-document-content]');
-    const styles = getComputedStyle(card);
-    return {
-      found: true,
-      rect: rectOf(card),
-      contentRect: rectOf(contentArea),
-      contentScrollTop: contentArea ? contentArea.scrollTop : null,
-      contentScrollHeight: contentArea ? contentArea.scrollHeight : null,
-      toggleFound: !!toggle,
-      expanded: toggle ? toggle.getAttribute('aria-expanded') : null,
-      downloadFound: !!dl,
-      downloadAria: dl ? dl.getAttribute('aria-label') : null,
-      bodyFound: !!body,
-      bodyVisible: body ? body.getClientRects().length > 0 : false,
-      bodyText: body ? (body.innerText || body.textContent || '').replace(/\s+/g, ' ').trim() : '',
-      text: (card.innerText || card.textContent || '').replace(/\s+/g, ' ').trim(),
-      position: styles.position,
-      stickyTop: styles.top,
-    };
-  });
-}
-
 // ============================================================================
 async function main() {
   const { chromium } = createRequire(path.join(repoRoot, 'tools/e2e/package.json'))('playwright');
@@ -824,9 +822,9 @@ async function main() {
         const presentForbidden = forbidden.filter((w) => panelText.includes(w));
         if (presentForbidden.length) fails.push(`面板仍残留应精简掉的文案/假数据：${JSON.stringify(presentForbidden)}`);
 
-        const dlBtn = r.page.locator('[data-minutes-document-download], [data-minutes-panel="true"] button[aria-label="下载会议纪要"], .minutes-panel button[aria-label="下载会议纪要"]').first();
+        const dlBtn = root.locator('header button[aria-label="下载会议纪要"]').first();
         if (!(await dlBtn.count())) {
-          fails.push('缺少下载会议纪要按钮（新吸顶纪要卡标题 [data-minutes-document-download] 或现有 aria-label="下载会议纪要" 下载按钮）');
+          fails.push('会议纪要标题栏缺少 aria-label="下载会议纪要" 下载按钮');
         } else {
           const t = ((await dlBtn.innerText()) || '').trim();
           if (t !== '') fails.push(`下载按钮仍带可见文字「${t}」（应纯图标无文字）`);
@@ -850,7 +848,7 @@ async function main() {
         }
 
         const closeBtn = r.page.locator('[data-minutes-panel="true"] button[aria-label="关闭会议纪要"], .minutes-panel button[aria-label="关闭会议纪要"]').first();
-        if (!(await closeBtn.count())) fails.push('顶部缺少 aria-label="关闭会议纪要" 关闭图标按钮');
+        if (await closeBtn.isVisible()) fails.push('顶部不应显示额外的关闭会议纪要按钮');
 
         // Settings gear & text export button should be gone from panel header
         const gearBtn = r.page.locator('[data-minutes-panel="true"] button[aria-label*="AI"], [data-minutes-panel="true"] button[aria-label*="设置"], .minutes-panel button[aria-label*="AI"]').count();
@@ -866,6 +864,10 @@ async function main() {
         }
 
         // 卡片标题与 Markdown 渲染断言（会中总结 + 裸 ** 修复）
+        let rawCardText = '';
+        let rawHasBoldSyntax = false;
+        let rawHasMarkdownSyntax = false;
+        let domStructure = null;
         const startR = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'start_summary', interval_seconds: 15, seq: Date.now() });
         if (startR.status !== 200 || !startR.json?.status) {
           fails.push(`启动 15s 短周期总结失败（HTTP ${startR.status}），无法验证卡片标题与渲染`);
@@ -880,17 +882,46 @@ async function main() {
             fails.push('60s 内未出现任何总结卡片，无法验证标题与 Markdown 渲染');
           } else {
             const card0 = cardEls.nth(0);
+            const cardsApi = await minutesApi(r.page, r.meetingToken, 'GET', '/minutes/summary-cards?since_seq=0');
+            const rawCards = Array.isArray(cardsApi.json?.cards) ? cardsApi.json.cards : [];
+            rawCardText = rawCards.length ? String(rawCards[0].text || '') : '';
+            rawHasBoldSyntax = /\*\*[^*\n]+\*\*|__[^_\n]+__/.test(rawCardText);
+            rawHasMarkdownSyntax = /(\*\*|__|`|^#{1,6}\s|^\s*[-*+]\s|^\s*\d+[.)]\s)/m.test(rawCardText);
+            if (cardsApi.status !== 200) {
+              fails.push(`读取服务端小结原始文本失败（HTTP ${cardsApi.status}），无法判断 Markdown 渲染前提`);
+            } else if (!rawCardText) {
+              fails.push('服务端小结卡片原始文本为空，无法判断 Markdown 渲染前提');
+            }
             const cardText = ((await card0.innerText()) || '').replace(/\s+/g, ' ');
             if (!cardText.includes('小结')) fails.push(`总结卡片标题未显示「小结」（当前卡片文本开头=${JSON.stringify(cardText.slice(0, 30))}）`);
             if (cardText.includes('会中总结')) fails.push('总结卡片仍显示旧标题「会中总结」（应为「小结」）');
-            if (cardText.includes('**')) fails.push('总结卡片正文仍显示字面 ** 裸星号（Markdown 未渲染）');
-            const strongCount = await card0.locator('strong, b').count();
-            if (strongCount === 0) fails.push('总结卡片正文中没有 <strong>/<b> 渲染元素（Markdown 加粗未生效）');
+            if (cardText.includes('**') || cardText.includes('__')) fails.push('总结卡片正文仍显示字面 Markdown 标记（加粗未渲染）');
+            domStructure = await card0.evaluate((el) => {
+              const markdown = el.querySelector('.markdown-content');
+              return {
+                hasMarkdownContent: Boolean(markdown),
+                renderedBlocks: markdown
+                  ? markdown.querySelectorAll('p, ul, ol, li, h1, h2, h3, h4, h5, h6, strong, b, em, code, pre, blockquote, br').length
+                  : 0,
+                strong: el.querySelectorAll('strong, b').length,
+              };
+            });
+            if (rawHasBoldSyntax) {
+              if (domStructure.strong === 0) fails.push('原始总结含 Markdown 加粗语法但未渲染为 <strong>/<b>');
+            } else {
+              if (!domStructure.hasMarkdownContent || domStructure.renderedBlocks === 0) {
+                fails.push('总结卡片未通过 Markdown 渲染结构呈现正文（缺少 .markdown-content 或块级/行内渲染元素）');
+              }
+            }
           }
         }
         await r.page.screenshot({ path: path.join(outDir, 'TC-MI-001-panel-layout.png') }).catch(() => {});
 
-        record('TC-MI-001', fails.length === 0, fails.length ? fails.join('；') : '三段式精简布局、假数据清除、图标按钮精确、卡片标题「小结」与 Markdown 真实渲染（无裸 ** ）全部符合', { presentForbidden, markedCount, contentCount });
+        record('TC-MI-001', fails.length === 0, fails.length ? fails.join('；') : `三段式精简布局、假数据清除、图标按钮精确、卡片标题「小结」与 Markdown 真实渲染（无裸标记；原始总结${rawHasBoldSyntax ? '含' : '不含'}加粗语法，DOM strong=${domStructure?.strong ?? 0}、渲染块=${domStructure?.renderedBlocks ?? 0}）全部符合`, {
+          presentForbidden, markedCount, contentCount,
+          rawCardText: rawCardText.slice(0, 800), rawCardTextLength: rawCardText.length,
+          rawHasBoldSyntax, rawHasMarkdownSyntax, domStructure,
+        });
       } catch (e) {
         record('TC-MI-001', false, `执行异常：${redact(e.message)}`);
       }
@@ -948,8 +979,10 @@ async function main() {
           if (noSpeakerSegs.length) fails.push(`转写段落缺少「显示名(用户ID): 」说话人标注：${JSON.stringify(noSpeakerSegs.slice(0, 2))}`);
           const combinedBody = segInfo.filter((sg) => sg.speaker && sg.speakerId).map((sg) => sg.body).join('');
           const cjkInBody = (combinedBody.match(/[\u4e00-\u9fff]/g) || []).length;
-          if (cjkInBody >= 10 && !/[。！？]/.test(combinedBody)) {
-            fails.push(`转写正文未保留 ASR 句子标点（。！？被剥离），句子边界丢失会导致语义不连贯：${JSON.stringify(combinedBody.slice(0, 60))}`);
+          const rawFinals002 = await r.page.evaluate(() => (window.__transcriptionWsEvents || []).filter((e) => !e.isPartial).map((e) => e.text));
+          const rawHasSentencePunct002 = rawFinals002.some((t) => /[。！？]/.test(t));
+          if (rawHasSentencePunct002 && cjkInBody >= 10 && !/[。！？]/.test(combinedBody)) {
+            fails.push(`ASR 原始 final 含句末标点但转写正文未保留（文字或标点被剥离）：${JSON.stringify(combinedBody.slice(0, 60))}`);
           }
 
           // Auto-scroll pin-to-bottom check via forced-overflow probe (deterministic, independent of text volume)
@@ -985,8 +1018,8 @@ async function main() {
           const speakerSegs = segInfo.filter((sg) => sg.speaker && sg.speakerId).length;
           await r.page.screenshot({ path: path.join(outDir, 'TC-MI-002-transcript-stream.png') }).catch(() => {});
 
-          record('TC-MI-002', fails.length === 0, fails.length ? fails.join('；') : `开面板即启动语音转写+会中总结；真实 ASR 转写文字（中文 ${cjkCount} 字）无换行、中文无多余空格且保留句子标点、底部时自动吸底可见`,
-            { cjkCount, asrFinalCount, segCount: segInfo.length, speakerSegs, brCount, nlCount, cjkGapHits, combinedBodySample: combinedBody.slice(0, 120), scrollInfo, statusLast: st.last.json });
+          record('TC-MI-002', fails.length === 0, fails.length ? fails.join('；') : `开面板即启动语音转写+会中总结；真实 ASR 转写文字（中文 ${cjkCount} 字）无换行、中文无多余空格且${rawHasSentencePunct002 ? '保留 ASR 原始句子标点' : 'ASR 原始输出无句末标点（原样保留）'}、底部时自动吸底可见`,
+            { cjkCount, asrFinalCount, segCount: segInfo.length, speakerSegs, brCount, nlCount, cjkGapHits, rawHasSentencePunct002, rawFinals002: rawFinals002.slice(0, 6), combinedBodySample: combinedBody.slice(0, 120), scrollInfo, statusLast: st.last.json });
         }
       } catch (e) {
         record('TC-MI-002', false, `执行异常：${redact(e.message)}`);
@@ -1024,30 +1057,11 @@ async function main() {
           const stOffA = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === false && j.summarization_enabled === false, 30000);
           if (!stOffA.ok) fails.push(`路径 A 关面板 30s 后服务端转写/总结未全部停止（${JSON.stringify(stOffA.last.json).slice(0, 140)}）`);
 
-          // Path B: reopen via toolbar -> starts again; close via top close icon -> stops
+          // Reopening via the toolbar starts both services again.
           await openPanelViaToolbar(r.page);
           const stOn2 = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true && j.summarization_enabled === true, 40000);
           if (!stOn2.ok) fails.push('再次点工具栏开面板后转写/总结未恢复开启');
-          const closeIcon = r.page.locator('[data-minutes-panel="true"] button[aria-label="关闭会议纪要"], .minutes-panel button[aria-label="关闭会议纪要"]').first();
-          if (!(await closeIcon.count())) fails.push('找不到右上角 aria-label="关闭会议纪要" 关闭图标');
-          else {
-            await r.page.screenshot({ path: path.join(outDir, 'TC-MI-003-before-close-icon.png') }).catch(() => {});
-            const tB0 = Date.now();
-            let clickDiag = '';
-            try { await closeIcon.click({ timeout: 8000 }); } catch (ce) { clickDiag = String(ce && ce.message ? ce.message : ce).slice(0, 600); }
-            const clickBMs = Date.now() - tB0;
-            let closedB = !(await isMinutesOpen(r.page));
-            const postB0 = Date.now();
-            while (!closedB && Date.now() - postB0 < 500) {
-              await r.page.waitForTimeout(40);
-              if (!(await isMinutesOpen(r.page))) closedB = true;
-            }
-            if (!closedB || clickBMs > 2000) fails.push(`路径 B 点右上角关闭图标后面板未及时关闭（closed=${closedB}, clickMs=${clickBMs}）${clickDiag ? ' [click诊断:' + clickDiag.replace(/\s+/g, ' ') + ']' : ''}`);
-            const stOffB = await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === false && j.summarization_enabled === false, 30000);
-            if (!stOffB.ok) fails.push(`路径 B 关闭图标关面板 30s 后服务端未全部停止（${JSON.stringify(stOffB.last.json).slice(0, 140)}）`);
-          }
-
-          record('TC-MI-003', fails.length === 0, fails.length ? fails.join('；') : '工具栏再点关面板与右上角关闭图标关面板均立即关 UI 并在后台停止转写和会中总结', { closedFast });
+          record('TC-MI-003', fails.length === 0, fails.length ? fails.join('；') : '底部按钮立即关闭面板并停止转写和会中总结，重开后恢复', { closedFast });
         }
       } catch (e) {
         record('TC-MI-003', false, `执行异常：${redact(e.message)}`);
@@ -1209,60 +1223,6 @@ async function main() {
     }
 
     // ------------------------------------------------------------------
-    // TC-MI-006 顶部下载图标导出真实内容
-    // ------------------------------------------------------------------
-    if (shouldRun('TC-MI-006')) {
-      try {
-        const r = await createHostMeetingWithSpeech(browser, suffix, 'm6');
-        await openPanelViaToolbar(r.page);
-        const fails = [];
-        const dlBtn = r.page.locator('[data-minutes-document-download], [data-minutes-panel="true"] button[aria-label="下载会议纪要"], .minutes-panel button[aria-label="下载会议纪要"]').first();
-        if (!(await dlBtn.count())) {
-          fails.push('找不到下载会议纪要按钮（[data-minutes-document-download] 或 aria-label="下载会议纪要"）');
-          record('TC-MI-006', false, fails.join('；'), {});
-        } else {
-          // Wait for some real transcript text to exist in panel
-          let panelText = '';
-          const t0 = Date.now();
-          while (Date.now() - t0 < 60000) {
-            panelText = await readPanelTranscriptText(r.page);
-            if ((panelText.match(/[一-龥]/g) || []).length >= 4) break;
-            // Also accept summary card text if summary generated
-            const scText = (await r.page.locator('[data-minutes-summary-card]').allInnerTexts().catch(() => [])).join('');
-            if (scText.trim().length >= 8) break;
-            await r.page.waitForTimeout(2000);
-          }
-          const cardsText = (await r.page.locator('[data-minutes-summary-card]').allInnerTexts().catch(() => [])).join('\n');
-          const visibleCombined = (panelText + ' ' + cardsText).trim();
-
-          const dlPromise = r.page.waitForEvent('download', { timeout: 12000 }).catch(() => null);
-          await dlBtn.click({ timeout: 8000 }).catch(() => {});
-          const dl = await dlPromise;
-          if (!dl) fails.push('点击顶部下载图标未触发文件下载事件');
-          else {
-            const p = await dl.path();
-            const content = p && fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
-            if (content.trim().length < 4) fails.push('下载文件内容为空');
-            if (content.includes('项目拆分') || content.includes('VIP 权限与遗漏') || content.includes('确认项目拆分与负责人')) fails.push('下载文件仍包含旧的假数据占位内容');
-            // Check content reflects actual visible text (at least one 4-char substring of visible text)
-            const cleanVis = visibleCombined.replace(/\s+/g, '');
-            const cleanFile = content.replace(/\s+/g, '');
-            let matchFound = false;
-            for (let i = 0; i + 4 <= Math.min(cleanVis.length, 60); i += 2) {
-              if (cleanFile.includes(cleanVis.slice(i, i + 4))) { matchFound = true; break; }
-            }
-            if (cleanVis.length >= 4 && !matchFound) fails.push('下载文件内容未包含当前面板可见的转写/总结文字（导出内容名不副实）');
-            await r.page.screenshot({ path: path.join(outDir, 'TC-MI-006-downloaded.png') }).catch(() => {});
-            record('TC-MI-006', fails.length === 0, fails.length ? fails.join('；') : `下载图标真实导出当前纪要内容（文件 ${content.length} 字符），与面板可见内容一致且无假数据`,
-              { fileChars: content.length, hasTranscriptMatch: matchFound });
-          }
-        }
-      } catch (e) {
-        record('TC-MI-006', false, `执行异常：${redact(e.message)}`);
-      }
-    }
-
-    // ------------------------------------------------------------------
     // TC-MI-007 频繁点击异步不卡顿、最终状态与最后点击一致
     // ------------------------------------------------------------------
     if (shouldRun('TC-MI-007')) {
@@ -1380,14 +1340,18 @@ async function main() {
                 if (sg.speaker && sg.speakerId && /[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]/u.test(sg.body)) { fails.push(`转写段落中文片段间含多余空格：${sg.text.slice(0, 40)}`); break; }
               }
               const multiBody = segs.filter((sg) => sg.speaker && sg.speakerId).map((sg) => sg.body).join('');
-              if ((multiBody.match(/[\u4e00-\u9fff]/g) || []).length >= 10 && !/[。！？]/.test(multiBody)) fails.push('多人转写正文未保留 ASR 句子标点（语义边界丢失）');
+              const rawFinals008 = await r.page.evaluate(() => (window.__transcriptionWsEvents || []).filter((e) => !e.isPartial).map((e) => e.text));
+              const rawHasSentencePunct008 = rawFinals008.some((t) => /[。！？]/.test(t));
+              if (rawHasSentencePunct008 && (multiBody.match(/[\u4e00-\u9fff]/g) || []).length >= 10 && !/[。！？]/.test(multiBody)) {
+                fails.push('ASR 原始 final 含句末标点但多人转写正文未保留（语义边界丢失）');
+              }
               const perSpeakerCount = {};
               for (const sg of segs) { if (sg.speaker) perSpeakerCount[sg.speaker] = (perSpeakerCount[sg.speaker] || 0) + 1; }
               if (segs.length > 0 && Math.max(...Object.values(perSpeakerCount), 0) === segs.length) fails.push('所有转写都在同一说话人段落中，换人未产生新段落');
             }
             await r.page.screenshot({ path: path.join(outDir, 'TC-MI-008-multi-speaker.png') }).catch(() => {});
-            record('TC-MI-008', fails.length === 0, fails.length ? fails.join('；') : `多人轮流说话转写流带说话人标注且换人自动分段（检测到 ${speakers.size} 个说话人、${segs.length} 个段落），中文无多余空格且保留句末标点`,
-              { speakers: Array.from(speakers), segCount: segs.length, sample: segs.slice(0, 4).map((sg) => sg.text.slice(0, 50)) });
+            record('TC-MI-008', fails.length === 0, fails.length ? fails.join('；') : `多人轮流说话转写流带说话人标注且换人自动分段（检测到 ${speakers.size} 个说话人、${segs.length} 个段落），中文无多余空格且保留 ASR 原始文本/标点`,
+              { speakers: Array.from(speakers), segCount: segs.length, sample: segs.slice(0, 4).map((sg) => sg.text.slice(0, 50)), rawFinals008: (await r.page.evaluate(() => (window.__transcriptionWsEvents || []).filter((e) => !e.isPartial).map((e) => e.text)).catch(() => [])).slice(0, 6) });
           } finally {
             if (gLaunch && gLaunch.ctx) await gLaunch.ctx.close().catch(() => {});
           }
@@ -1725,21 +1689,27 @@ async function main() {
           if (gap) segGapHits.push({ seg: sg.text.slice(0, 60), gap: gap[0] });
         }
         if (segGapHits.length) fails.push(`会议纪要转写正文中文片段之间仍有空格：${JSON.stringify(segGapHits.slice(0, 2))}`);
-        if (cjkCount >= 8 && !/[。！？]/.test(cjkBody)) fails.push(`会议纪要转写正文未保留 ASR 句子标点（当前正文=${JSON.stringify(cjkBody.slice(0, 80))}）`);
         const normCjk = (s) => String(s).replace(/\s+/g, '');
         const subText = subInfo?.subTitleText || '';
-        const rawFinalWithPunct = finals.find((t) => /[。！？]/.test(t));
-        if (rawFinalWithPunct) {
-          const trimmed = rawFinalWithPunct.trim();
-          const foundIntact = segs.some((sg) => normCjk(sg.body).includes(normCjk(trimmed))) || normCjk(subText).includes(normCjk(trimmed));
-          if (!foundIntact) fails.push(`ASR 原始句子「${trimmed.slice(0, 40)}」在会议纪要/字幕中未完整保留（标点或文字被改写/剥离）`);
+        const rawHasSentencePunct011 = finals.some((t) => /[。！？]/.test(t));
+        if (rawHasSentencePunct011 && cjkCount >= 8 && !/[。！？]/.test(cjkBody)) {
+          fails.push(`ASR 原始 final 含句末标点但会议纪要正文未保留（当前正文=${JSON.stringify(cjkBody.slice(0, 80))}）`);
+        }
+        const rawFinals011 = finals.map((t) => String(t || '').trim()).filter((t) => t.length >= 2);
+        const rawPreservation = rawFinals011.map((t) => ({
+          final: t.slice(0, 60),
+          found: segs.some((sg) => normCjk(sg.body).includes(normCjk(t))) || normCjk(subText).includes(normCjk(t)),
+        }));
+        const missingRawFinal = rawPreservation.find((item) => !item.found);
+        if (missingRawFinal) {
+          fails.push(`ASR 原始 final 文本「${missingRawFinal.final}」在会议纪要/字幕中未完整保留（文字或标点被改写/剥离）`);
         }
         const subGap = subText.match(/[\u4e00-\u9fff。，、！？；：]\s+[\u4e00-\u9fff]/u);
         if (subGap) fails.push(`实时字幕 .sub-title 中文句子/片段之间出现多余空格：${JSON.stringify(subGap[0])}（当前字幕=${JSON.stringify(subText.slice(0, 80))}）`);
-        if (!/[。！？]/.test(subText)) fails.push(`实时字幕未保留 ASR 句子标点（当前字幕=${JSON.stringify(subText.slice(0, 80))}）`);
+        if (rawHasSentencePunct011 && !/[。！？]/.test(subText)) fails.push(`ASR 原始 final 含句末标点但实时字幕未保留（当前字幕=${JSON.stringify(subText.slice(0, 80))}）`);
         await r.page.screenshot({ path: path.join(outDir, 'TC-MI-011-transcript-format.png') }).catch(() => {});
-        record('TC-MI-011', fails.length === 0, fails.length ? fails.join('；') : `转写文本格式符合新口径：会议纪要（${cjkCount} 字）与实时字幕中文片段间无多余空格、完整保留 ASR 句子及句末标点（final ${finals.length} 条）`,
-          { finals: finals.slice(0, 6), segs: segs.map((s) => s.text.slice(0, 80)), subTitleText: subText.slice(0, 160), segGapHits, pauseCount });
+        record('TC-MI-011', fails.length === 0, fails.length ? fails.join('；') : `转写文本格式符合新口径：会议纪要（${cjkCount} 字）与实时字幕中文片段间无多余空格、原始 ASR final 文字完整保留，${rawHasSentencePunct011 ? '且保留 ASR 原始句末标点' : 'ASR 原始输出无句末标点（原样保留）'}（final ${finals.length} 条）`,
+          { finals: finals.slice(0, 6), segs: segs.map((s) => s.text.slice(0, 80)), subTitleText: subText.slice(0, 160), segGapHits, pauseCount, rawHasSentencePunct011, rawPreservation });
       } catch (e) {
         record('TC-MI-011', false, `执行异常：${redact(e.message)}`);
       }
@@ -1888,6 +1858,10 @@ async function main() {
             const headerBtn = cardLoc.locator('button[aria-expanded]').first();
             const before = cardStates.cards[targetIndex];
             const beforeScroll = { st: cardStates.contentScrollTop, sh: cardStates.contentScrollHeight, ch: cardStates.contentClientHeight };
+            const basePaddingBottom = await r.page.evaluate(() => {
+              const el = document.querySelector('[data-minutes-content="true"]');
+              return el ? getComputedStyle(el).paddingBottom : '';
+            });
             await headerBtn.click();
             await r.page.waitForTimeout(600);
             const afterStates = await readSummaryCardStates(r.page);
@@ -1898,8 +1872,60 @@ async function main() {
             if (Math.abs(dy) > 6) fails.push(`点击折叠后卡片标题行位置跳动 ${dy.toFixed(0)}px（top ${before.headerRect.top.toFixed(0)}→${after.headerRect.top.toFixed(0)}，点击目标位移；应原地向上收缩，位移 ≤6px）`);
             if (cardHeightDelta > -10) fails.push(`点击折叠后卡片高度未明显收缩（height ${before.cardRect.height.toFixed(0)}→${after.cardRect.height.toFixed(0)}）`);
             await r.page.screenshot({ path: path.join(outDir, 'TC-MI-013-collapse-anchor.png') }).catch(() => {});
-            record('TC-MI-013', fails.length === 0, fails.length ? fails.join('；') : `点击会中总结卡片折叠后标题行保持原位（top 位移 ${dy.toFixed(1)}px），卡片高度 ${before.cardRect.height.toFixed(0)}→${after.cardRect.height.toFixed(0)}px 向上收缩，点击目标不跳动`,
-              { targetIndex, cardCount, stable, before: { headerRect: before.headerRect, cardRect: before.cardRect, expanded: before.expanded }, after: { headerRect: after.headerRect, cardRect: after.cardRect, expanded: after.expanded }, dy, beforeScroll, afterScroll: { st: afterStates.contentScrollTop, sh: afterStates.contentScrollHeight, ch: afterStates.contentClientHeight } });
+            // Expand again: header must remain anchored, card grows downward, no overlap with siblings.
+            await headerBtn.click();
+            await r.page.waitForTimeout(600);
+            const expandedStates = await readSummaryCardStates(r.page);
+            const expanded = expandedStates.cards[targetIndex];
+            const dyExpand = expanded.headerRect.top - after.headerRect.top;
+            const expandHeightDelta = expanded.cardRect.height - after.cardRect.height;
+            const overlap = await r.page.evaluate((index) => {
+              const cards = document.querySelectorAll('[data-minutes-summary-card]');
+              const card = cards[index];
+              if (!card) return null;
+              const rect = card.getBoundingClientRect();
+              const parent = card.parentElement;
+              const siblings = parent ? Array.from(parent.children).filter((el) => el !== card) : [];
+              let overlapHits = 0;
+              for (const s of siblings) {
+                const sr = s.getBoundingClientRect();
+                const ix = Math.max(0, Math.min(rect.right, sr.right) - Math.max(rect.left, sr.left));
+                const iy = Math.max(0, Math.min(rect.bottom, sr.bottom) - Math.max(rect.top, sr.top));
+                if (ix > 1 && iy > 1) overlapHits += 1;
+              }
+              return { overlapHits, siblingCount: siblings.length };
+            }, targetIndex);
+            if (expanded.expanded !== 'true') fails.push(`再次点击总结卡片标题行后 aria-expanded=${expanded.expanded}（应为 true）`);
+            if (Math.abs(dyExpand) > 6) fails.push(`点击展开后卡片标题行位置跳动 ${dyExpand.toFixed(0)}px（top ${after.headerRect.top.toFixed(0)}→${expanded.headerRect.top.toFixed(0)}，位移应 ≤6px）`);
+            if (expandHeightDelta < 10) fails.push(`点击展开后卡片高度未明显展开（height ${after.cardRect.height.toFixed(0)}→${expanded.cardRect.height.toFixed(0)}）`);
+            if (!overlap || overlap.overlapHits > 0) fails.push(`点击展开后总结卡片与相邻内容/卡片发生覆盖（overlapHits=${overlap?.overlapHits ?? 'null'}，siblings=${overlap?.siblingCount ?? 'null'}）`);
+            await r.page.screenshot({ path: path.join(outDir, 'TC-MI-013-expand-anchor.png') }).catch(() => {});
+            // Wait past the 1500ms anchor window: temporary bottom spacer must be
+            // cleaned up and following mode must snap back to the bottom.
+            await r.page.waitForTimeout(1800);
+            const postAnchor = await r.page.evaluate(() => {
+              const el = document.querySelector('[data-minutes-content="true"]');
+              if (!el) return null;
+              return {
+                st: el.scrollTop, sh: el.scrollHeight, ch: el.clientHeight,
+                distance: el.scrollHeight - el.clientHeight - el.scrollTop,
+                paddingBottom: getComputedStyle(el).paddingBottom,
+              };
+            });
+            const paddingRestored = Boolean(postAnchor && Math.abs(parseFloat(postAnchor.paddingBottom) - parseFloat(basePaddingBottom)) <= 1);
+            if (!postAnchor || postAnchor.distance > 40) fails.push(`锚定窗口结束后未恢复吸底（距底部 ${postAnchor?.distance?.toFixed?.(0) ?? 'null'}px > 40）`);
+            if (!paddingRestored) fails.push(`锚定窗口结束后临时底部补偿未清理（paddingBottom ${basePaddingBottom}→${postAnchor?.paddingBottom ?? 'null'}）`);
+            record('TC-MI-013', fails.length === 0, fails.length ? fails.join('；') : `点击会中总结卡片折叠后标题行保持原位（折叠 top 位移 ${dy.toFixed(1)}px，高度 ${before.cardRect.height.toFixed(0)}→${after.cardRect.height.toFixed(0)}px；展开 top 位移 ${dyExpand.toFixed(1)}px，高度 ${after.cardRect.height.toFixed(0)}→${expanded.cardRect.height.toFixed(0)}px，无覆盖；锚定窗口后 padding 恢复且距底 ${postAnchor.distance.toFixed(1)}px）`,
+              {
+                targetIndex, cardCount, stable,
+                before: { headerRect: before.headerRect, cardRect: before.cardRect, expanded: before.expanded },
+                after: { headerRect: after.headerRect, cardRect: after.cardRect, expanded: after.expanded },
+                dy, beforeScroll,
+                afterScroll: { st: afterStates.contentScrollTop, sh: afterStates.contentScrollHeight, ch: afterStates.contentClientHeight },
+                expandedState: { headerRect: expanded.headerRect, cardRect: expanded.cardRect, expanded: expanded.expanded },
+                dyExpand, expandHeightDelta, overlap,
+                basePaddingBottom, postAnchor, paddingRestored,
+              });
           }
         }
       } catch (e) {
@@ -2031,161 +2057,6 @@ async function main() {
         );
       } catch (e) {
         record('TC-MI-014', false, `执行异常：${redact(e.message)}`);
-      }
-    }
-
-    // ------------------------------------------------------------------
-    // TC-MI-016 右侧纪要栏顶部吸顶可折叠「会议纪要」卡片
-    // ------------------------------------------------------------------
-    if (shouldRun('TC-MI-016')) {
-      try {
-        const r = await createHostMeetingWithSpeech(browser, suffix, 'm16');
-        const fails = [];
-        const norm = (x) => String(x || '').replace(/\s+/g, '');
-        await openPanelViaToolbar(r.page);
-        await waitForStatus(r.page, r.meetingToken, (j) => j.transcription_enabled === true, 45000);
-        const startRes = await minutesApi(r.page, r.meetingToken, 'POST', '/minutes/session', { action: 'start_summary', interval_seconds: 15, seq: Date.now() });
-        if (startRes.status !== 200 || !startRes.json?.status) fails.push(`启动 15s 短周期总结失败（HTTP ${startRes.status}）`);
-        let doc = { found: false };
-        let segs = [];
-        let cardCount = 0;
-        const tWait = Date.now();
-        while (Date.now() - tWait < 100000) {
-          doc = await readDocumentCard(r.page);
-          segs = await readTranscriptSegments(r.page);
-          cardCount = await r.page.locator('[data-minutes-summary-card]').count();
-          const cjk = segs.reduce((n, s) => n + (s.body.match(/[\u4e00-\u9fff]/g) || []).length, 0);
-          if (doc.found && cjk >= 8 && cardCount >= 1) break;
-          await r.page.waitForTimeout(2000);
-        }
-        const cjk = segs.reduce((n, s) => n + (s.body.match(/[\u4e00-\u9fff]/g) || []).length, 0);
-        if (!doc.found) {
-          fails.push('右侧会议纪要栏顶部缺少吸顶可折叠「会议纪要」卡片 [data-minutes-document-card]');
-        } else {
-          if (cjk < 8) fails.push(`100s 内会议纪要转写中文不足（${cjk} 字）`);
-          if (cardCount < 1) fails.push('100s 内未生成小结卡片，无法验证会议纪要卡片聚合内容');
-          if (!doc.text.includes('会议纪要')) fails.push(`顶部卡片未显示「会议纪要」标题（当前文本开头=${JSON.stringify(doc.text.slice(0, 40))}）`);
-          if (!doc.toggleFound) fails.push('会议纪要卡片缺少可折叠切换按钮 button[aria-expanded]');
-          if (!doc.downloadFound) fails.push('会议纪要卡片标题缺少下载按钮 [data-minutes-document-download]');
-          if (doc.expanded === 'false') {
-            await r.page.locator('[data-minutes-document-card] button[aria-expanded]').first().click().catch(() => {});
-            await r.page.waitForTimeout(400);
-          }
-          const expandedDoc = await readDocumentCard(r.page);
-          if (expandedDoc.bodyVisible && expandedDoc.rect && expandedDoc.rect.height > 200) {
-            fails.push(`会议纪要卡片展开高度过高（${expandedDoc.rect.height.toFixed(0)}px > 200px，应限制高度避免盖住语音转写内容）`);
-          }
-          const sampleBody = segs.map((s) => s.body).find((b) => (b.match(/[\u4e00-\u9fff]/g) || []).length >= 4) || '';
-          const summaryTexts = await r.page.locator('[data-minutes-summary-card]').allInnerTexts().catch(() => []);
-          const sumSample = String(summaryTexts[0] || '').replace(/\s+/g, ' ');
-          const sumHan = (sumSample.match(/[\u4e00-\u9fff]{4,}/g) || ['']).sort((a, b) => b.length - a.length)[0] || '';
-          const docNorm = norm(expandedDoc.bodyText);
-          if (sampleBody && !docNorm.includes(norm(sampleBody).slice(0, 6))) {
-            fails.push(`会议纪要卡片内容未包含当前转写文字片段「${norm(sampleBody).slice(0, 6)}」（内容开头=${JSON.stringify(expandedDoc.bodyText.slice(0, 100))}）`);
-          }
-          if (sumHan && !docNorm.includes(norm(sumHan).slice(0, 6))) {
-            fails.push(`会议纪要卡片内容未包含当前小结片段「${sumHan.slice(0, 8)}」（内容开头=${JSON.stringify(expandedDoc.bodyText.slice(0, 100))}）`);
-          }
-          const contentH = await r.page.evaluate(() => {
-            const el = document.querySelector('[data-minutes-content="true"]');
-            return el ? { top: el.getBoundingClientRect().top, height: el.getBoundingClientRect().height, scrollHeight: el.scrollHeight } : null;
-          });
-          if (contentH && expandedDoc.rect && contentH.scrollHeight < expandedDoc.rect.height + 40) {
-            fails.push(`面板内容区内容高度不足以验证「展开不遮挡转写」（contentScrollHeight=${contentH.scrollHeight}, cardHeight=${expandedDoc.rect.height.toFixed(0)}）`);
-          }
-          // 吸顶：固定内容区高度并滚动后，卡片仍固定在内容区顶部
-          await r.page.evaluate(() => {
-            const el = document.querySelector('[data-minutes-content="true"]');
-            if (el) { el.style.maxHeight = '360px'; el.style.height = '360px'; }
-          });
-          await r.page.waitForTimeout(400);
-          const beforeScroll = await readDocumentCard(r.page);
-          await r.page.evaluate(() => {
-            const el = document.querySelector('[data-minutes-content="true"]');
-            if (el) { el.scrollTop = Math.min(160, Math.max(0, el.scrollHeight - el.clientHeight)); el.dispatchEvent(new Event('scroll', { bubbles: true })); }
-          });
-          await r.page.waitForTimeout(500);
-          const afterScroll = await readDocumentCard(r.page);
-          if (afterScroll.contentScrollTop > 20) {
-            const topShift = beforeScroll.rect && afterScroll.rect ? Math.abs(afterScroll.rect.top - beforeScroll.rect.top) : 999;
-            const nearContentTop = afterScroll.contentRect && afterScroll.rect ? afterScroll.rect.top <= afterScroll.contentRect.top + 80 : false;
-            if (topShift > 12 || !nearContentTop) {
-              fails.push(`滚动内容区后会议纪要卡片未吸顶（滚动前 top=${beforeScroll.rect?.top?.toFixed(0)}，滚动后 top=${afterScroll.rect?.top?.toFixed(0)}，content.top=${afterScroll.contentRect?.top?.toFixed(0)}，scrollTop=${afterScroll.contentScrollTop}）`);
-            }
-          } else {
-            fails.push('强制内容区溢出后无法滚动（contentScrollTop 未增长），无法验证吸顶');
-          }
-          // 内容随会议持续更新
-          const bodyBefore = afterScroll.bodyText || '';
-          let updated = false;
-          let bodyAfter = bodyBefore;
-          const tUpd = Date.now();
-          while (Date.now() - tUpd < 30000) {
-            await r.page.waitForTimeout(2000);
-            const d = await readDocumentCard(r.page);
-            bodyAfter = d.bodyText || '';
-            if (bodyAfter !== bodyBefore && bodyAfter.length >= bodyBefore.length && bodyAfter.length > bodyBefore.length) {
-              updated = true;
-              break;
-            }
-          }
-          if (!updated) fails.push('会议纪要卡片内容未随会议继续更新（30s 内正文长度未增长）');
-          // 折叠/展开
-          const toggle = r.page.locator('[data-minutes-document-card] button[aria-expanded]').first();
-          if (await toggle.count()) {
-            await toggle.click().catch(() => {});
-            await r.page.waitForTimeout(400);
-            const collapsed = await readDocumentCard(r.page);
-            if (collapsed.expanded !== 'false') fails.push(`点击会议纪要卡片标题后 aria-expanded=${collapsed.expanded}（应为 false）`);
-            if (collapsed.bodyVisible && collapsed.rect && expandedDoc.rect && collapsed.rect.height >= expandedDoc.rect.height - 20) {
-              fails.push('点击折叠后会议纪要卡片正文未收起');
-            }
-            await toggle.click().catch(() => {});
-            await r.page.waitForTimeout(400);
-            if ((await readDocumentCard(r.page)).expanded !== 'true') fails.push('再次点击后会议纪要卡片未恢复展开');
-          }
-          // 点击标题下载
-          let downloadChars = 0;
-          const dlBtn = r.page.locator('[data-minutes-document-download]').first();
-          if (!(await dlBtn.count())) {
-            fails.push('会议纪要卡片标题缺少可点击的下载按钮 [data-minutes-document-download]');
-          } else {
-            const dlPromise = r.page.waitForEvent('download', { timeout: 12000 }).catch(() => null);
-            await dlBtn.click().catch(() => {});
-            const dl = await dlPromise;
-            if (!dl) fails.push('点击会议纪要卡片标题下载按钮未触发文件下载');
-            else {
-              const p = await dl.path();
-              const content = p && fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
-              downloadChars = content.length;
-              const contentNorm = norm(content);
-              if (!content.includes('会议纪要')) fails.push('下载的会议纪要文件缺少「会议纪要」标题');
-              if (content.trim().length < 20) fails.push(`下载的会议纪要文件内容过短（${content.length} 字符）`);
-              if (sampleBody && !contentNorm.includes(norm(sampleBody).slice(0, 6))) fails.push('下载的会议纪要文件未包含当前转写内容');
-              if (sumHan && !contentNorm.includes(norm(sumHan).slice(0, 6))) fails.push('下载的会议纪要文件未包含当前小结内容');
-            }
-          }
-          await r.page.screenshot({ path: path.join(outDir, 'TC-MI-016-document-card.png') }).catch(() => {});
-          record(
-            'TC-MI-016',
-            fails.length === 0,
-            fails.length
-              ? fails.join('；')
-              : `顶部吸顶可折叠「会议纪要」卡片符合要求：展开高度 ${expandedDoc.rect.height.toFixed(0)}px ≤200px 不遮转写、内容含转写与小结并随会议更新、滚动吸顶、点击标题下载完整纪要（${downloadChars} 字符）`,
-            {
-              expandedHeight: expandedDoc.rect?.height,
-              stickyDelta: afterScroll.contentRect && afterScroll.rect ? afterScroll.rect.top - afterScroll.contentRect.top : null,
-              downloadChars,
-              summarySample: sumHan.slice(0, 12),
-              bodySample: sampleBody.slice(0, 20),
-            },
-          );
-        }
-        if (fails.length && !results.some((x) => x.id === 'TC-MI-016')) {
-          record('TC-MI-016', false, fails.join('；'), {});
-        }
-      } catch (e) {
-        record('TC-MI-016', false, `执行异常：${redact(e.message)}`);
       }
     }
 
@@ -2400,7 +2271,9 @@ async function main() {
   process.exit(ran.length > 0 && ran.every((r) => r.pass) && cleanupReport && !cleanupReport.leftoverTestUsers && !cleanupReport.leftoverRunningTestRooms ? 0 : 1);
 }
 
-main().catch((err) => {
+export { webBaseUrl, dbQuery, postSigned, nodePortalApi, createHostMeetingWithSpeech, cleanupAll, minutesApi };
+
+if (isCli) main().catch((err) => {
   console.error(redact(`MI 脚本异常终止: ${err && err.stack ? err.stack : err}`));
   try { writeResults({ fatalError: String(err && err.message ? err.message : err) }); } catch {}
   process.exit(1);
