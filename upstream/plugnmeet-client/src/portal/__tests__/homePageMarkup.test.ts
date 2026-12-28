@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 const homePage = readFileSync(new URL('../pages/HomePage.tsx', import.meta.url), 'utf8');
 const portalRail = readFileSync(new URL('../components/PortalRail.tsx', import.meta.url), 'utf8');
 const tooltipUi = readFileSync(new URL('../../components/ui/tooltip.tsx', import.meta.url), 'utf8');
+const quickTitleDialog = readFileSync(
+  new URL('../components/QuickMeetingTitleDialog.tsx', import.meta.url),
+  'utf8',
+);
 
 describe('Portal home design contract (meeting-suite-20261219)', () => {
   it('renders a 72px icon-only rail with no middle nav group (UI-20261224-03)', () => {
@@ -13,7 +17,7 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(portalRail).not.toContain("label: '历史'");
     expect(portalRail).not.toContain("label: '纪要'");
     expect(portalRail).not.toContain('<TooltipContent side="right">{item.label}</TooltipContent>');
-    expect(tooltipUi).toContain('z-[99999]');
+    expect(tooltipUi).toContain('z-[100000]');
   });
 
   it('keeps an icon-only theme toggle and confirmed logout at the rail bottom', () => {
@@ -149,5 +153,34 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(scheduleSectionIdx).toBeGreaterThan(-1);
     expect(quickSectionIdx).toBeGreaterThan(-1);
     expect(scheduleSectionIdx).toBeLessThan(quickSectionIdx);
+  });
+
+  it('places the edit-meeting-title icon beside 快速会议 and edits only this pending title (UI-20261226-05)', () => {
+    expect(homePage).toContain('aria-label="编辑会议主题"');
+    expect(homePage).toContain('<TooltipContent side="bottom" collisionPadding={8}>');
+    expect(homePage).toContain('QuickMeetingTitleDialog');
+    expect(homePage).toContain("style={{ insetInlineStart: 'max(0px, calc(50% - 84px))' }}");
+    // Editing/confirming only updates this pending title; the quick POST uses it with the existing token flow.
+    expect(homePage).toContain('body: quickTitle ? { title: quickTitle } : {}');
+    expect(homePage).toContain('setQuickTitle(title)');
+    expect(homePage).toContain('setShowQuickTitleEdit(true)');
+    expect(homePage).toContain(
+      'window.location.href = `/?access_token=${encodeURIComponent(res.token)}`',
+    );
+    // History rows never get rename/edit entry points and no PATCH rename API is introduced.
+    expect(homePage).not.toContain('PATCH');
+    expect(homePage).not.toContain('/history/${h.room_id}/title');
+    expect(homePage).toContain('has_minutes === true');
+
+    expect(quickTitleDialog).toContain('编辑会议主题');
+    expect(quickTitleDialog).toContain(
+      '修改本次主题；取消或关闭保留原主题，确认后需点击「快速会议」才创建房间。',
+    );
+    expect(quickTitleDialog).toContain(
+      '仅用于本次待创建会议，最多 200 个字符；留空时提示请输入会议主题。',
+    );
+    expect(quickTitleDialog).toContain('maxLength={200}');
+    expect(quickTitleDialog).toContain("setError('请输入会议主题')");
+    expect(quickTitleDialog).toContain('onConfirm(title)');
   });
 });

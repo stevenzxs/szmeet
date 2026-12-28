@@ -10,6 +10,8 @@ import ExportHub from '../export-hub';
 import VolumeControl from './volumeControl';
 import DurationView from './durationView';
 import DarkThemeSwitcher from './darkThemeSwitcher';
+import RoomNumber from './roomNumber';
+import { TooltipProvider } from '../ui/tooltip';
 import HeaderLogo from './headerLogo';
 import ReactionsIcon from '../footer/icons/reactions';
 import RecordingIcon from '../footer/icons/recording';
@@ -26,7 +28,6 @@ const Header = () => {
   const roomTitle = useAppSelector((state) => state.session.currentRoom.metadata?.roomTitle);
   const roomId = useAppSelector((state) => state.session.currentRoom.roomId);
   const isRecorder = store.getState().session.currentUser?.isRecorder;
-  const formattedRoomId = roomId ? String(roomId).replace(/(\d{3})(?=\d)/g, '$1 ') : '';
 
   const { t } = useTranslation();
   const [title, setTitle] = useState<string>('');
@@ -66,10 +67,10 @@ const Header = () => {
             </h2>
           </div>
           <div className="right relative z-30 order-3 flex shrink-0 items-center justify-end gap-1">
-            {formattedRoomId && (
-              <span className="mr-1 hidden h-6 items-center rounded-xl bg-suite-primary-soft px-[9px] text-xs font-medium whitespace-nowrap text-suite-primary sm:inline-flex dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark">
-                {formattedRoomId}
-              </span>
+            {roomId && (
+              <TooltipProvider delayDuration={200}>
+                <RoomNumber roomId={roomId} />
+              </TooltipProvider>
             )}
             <DarkThemeSwitcher />
             <BackToMainBtn />

@@ -11,7 +11,10 @@ const panelClearance = {
 
 export default function MeetingToastContainer() {
   const { i18n } = useTranslation();
-  const panelOpen = useAppSelector((state) => state.bottomIconsActivity.activeSidePanel !== null);
+  const panelOpen = useAppSelector(
+    ({ bottomIconsActivity }) =>
+      bottomIconsActivity.minutesOpen || bottomIconsActivity.activeSidePanel !== null,
+  );
 
   return (
     <ToastContainer

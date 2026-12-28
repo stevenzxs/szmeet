@@ -23,6 +23,62 @@ describe('minutes API', () => {
     vi.unstubAllGlobals();
   });
 
+  it('requests a room summary with raw authorization and no body', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        status: true,
+        room_id: '123',
+        filename: 'meeting-summary-123.md',
+        content: '# Server summary',
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    await expect(api.requestMeetingSummary(new AbortController().signal)).resolves.toEqual({
+      roomId: '123',
+      filename: 'meeting-summary-123.md',
+      content: '# Server summary',
+    });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      'https://meet.example.test/api/insights/minutes/meeting-summary',
+      {
+        method: 'POST',
+        headers: { Authorization: 'room-token' },
+        signal: expect.any(AbortSignal),
+      },
+    );
+  });
+
+  it.each([401, 403, 409, 422, 429, 502, 503, 504])(
+    'exposes HTTP %i with the error code without retrying',
+    async (status) => {
+      const fetch = vi.fn(async () =>
+        Response.json({ status: false, msg: 'backend failure', code: 'summary_code' }, { status }),
+      );
+      vi.stubGlobal('fetch', fetch);
+      await expect(api.requestMeetingSummary(new AbortController().signal)).rejects.toMatchObject({
+        status,
+        code: 'summary_code',
+        message: 'backend failure',
+      });
+      expect(fetch).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('rejects an empty or malformed success payload instead of writing an empty file', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        status: true,
+        room_id: '123',
+        filename: 'meeting-summary-123.md',
+        content: '  ',
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    await expect(api.requestMeetingSummary(new AbortController().signal)).rejects.toThrow(
+      'Invalid meeting summary response',
+    );
+  });
+
   it('sends a raw room JWT with a sequenced JSON action and accepts an ignored write', async () => {
     const fetch = vi.fn(async () => Response.json(response));
     vi.stubGlobal('fetch', fetch);

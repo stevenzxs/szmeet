@@ -13,6 +13,7 @@ const initialState: IBottomIconsSlice = {
   isActiveInsightsAiTextChat: false,
 
   activeSidePanel: 'PARTICIPANTS',
+  minutesOpen: false,
   activeLeftPanel: null,
 
   isMicMuted: false,
@@ -43,7 +44,7 @@ const bottomIconsSlice = createSlice({
   name: 'bottomIconsActivity',
   initialState,
   reducers: {
-    setActiveSidePanel: (state, action: PayloadAction<SidePanelType>) => {
+    setActiveSidePanel: (state, action: PayloadAction<Exclude<SidePanelType, 'MINUTES'>>) => {
       if (action.payload === null) {
         state.activeSidePanel = null;
         state.activeLeftPanel = null;
@@ -66,8 +67,8 @@ const bottomIconsSlice = createSlice({
         state.activeSidePanel = action.payload;
       }
     },
-    closeActiveSidePanel: (state) => {
-      state.activeSidePanel = null;
+    toggleMinutesPanel: (state) => {
+      state.minutesOpen = !state.minutesOpen;
     },
     updateIsActiveMicrophone: (state, action: PayloadAction<boolean>) => {
       state.isActiveMicrophone = action.payload;
@@ -91,7 +92,7 @@ const bottomIconsSlice = createSlice({
       state.isActiveScreenshare = action.payload;
 
       if (state.isActiveScreenshare) {
-        // If screen sharing starts, we should close any open side panel.
+        // Make room for screen sharing without interrupting the minutes session.
         state.activeSidePanel = null;
         state.isActiveWhiteboard = false;
       }
@@ -165,7 +166,7 @@ const bottomIconsSlice = createSlice({
 
 export const {
   setActiveSidePanel,
-  closeActiveSidePanel,
+  toggleMinutesPanel,
   updateIsActiveMicrophone,
   updateIsMicMuted,
   updateIsActiveWebcam,

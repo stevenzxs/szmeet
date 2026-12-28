@@ -2,11 +2,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const adminLayout = readFileSync(new URL('../components/AdminLayout.tsx', import.meta.url), 'utf8');
+const portalRail = readFileSync(new URL('../components/PortalRail.tsx', import.meta.url), 'utf8');
 const portalUi = readFileSync(new URL('../ui.tsx', import.meta.url), 'utf8');
 const tableIconButton = readFileSync(
   new URL('../components/admin/TableIconButton.tsx', import.meta.url),
   'utf8',
 );
+const loginPage = readFileSync(new URL('../pages/LoginPage.tsx', import.meta.url), 'utf8');
+const registerPage = readFileSync(new URL('../pages/RegisterPage.tsx', import.meta.url), 'utf8');
 
 describe('AdminLayout responsive shell contract', () => {
   it('pins the 160px desktop sidebar and keeps responsive navigation controls', () => {
@@ -30,9 +33,7 @@ describe('AdminLayout responsive shell contract', () => {
   });
 
   it('persists theme changes from the admin sidebar toggles (UI-20261224-05)', () => {
-    expect(adminLayout.match(/<ThemeToggle[^>]*syncServerTheme/g)?.length).toBeGreaterThanOrEqual(
-      2,
-    );
+    expect(adminLayout.match(/<ThemeToggle iconOnly syncServerTheme/g)).toHaveLength(2);
   });
 
   it('pairs the shared horizontal theme label with its matching decorative Tabler icon', () => {
@@ -40,6 +41,13 @@ describe('AdminLayout responsive shell contract', () => {
     expect(portalUi).toContain('Sun');
     expect(portalUi).toContain("dark ? '浅色' : '深色'");
     expect(portalUi).toContain("dark ? '切换为浅色主题' : '切换为深色主题'");
+  });
+
+  it('renders every portal theme switch icon-only without visible 深色/浅色 text (UI-20261226-05)', () => {
+    expect(portalRail).toContain('<ThemeToggle iconOnly');
+    expect(adminLayout.match(/<ThemeToggle iconOnly syncServerTheme/g)).toHaveLength(2);
+    expect(loginPage).toContain('<ThemeToggle iconOnly />');
+    expect(registerPage).toContain('<ThemeToggle iconOnly />');
   });
 
   it('lets the admin shell persist theme to the backend without affecting the home rail', () => {

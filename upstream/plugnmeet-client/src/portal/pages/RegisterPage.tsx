@@ -105,7 +105,7 @@ const RegisterPage: React.FC = () => {
     <div className="flex min-h-dvh flex-col bg-suite-bg px-6 py-8 dark:bg-suite-bg-dark md:px-14 md:py-14">
       <header className="flex w-full items-center justify-between">
         <Brand />
-        <ThemeToggle />
+        <ThemeToggle iconOnly />
       </header>
 
       <main className="flex w-full flex-1 items-center justify-center py-8">

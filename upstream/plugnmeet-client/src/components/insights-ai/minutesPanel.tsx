@@ -1,13 +1,11 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useId, useLayoutEffect, useRef } from 'react';
 import { Switch } from '@headlessui/react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Download, PlayerPlay, PlayerStop, X } from '@ricons/tabler';
+import { ChevronDown, Download, PlayerPlay, PlayerStop } from '@ricons/tabler';
 
 import { useAppDispatch, useAppSelector } from '../../store';
-import { closeActiveSidePanel } from '../../store/slices/bottomIconsActivitySlice';
 import {
   formatTranscriptSpeakerPrefix,
-  formatTranscriptText,
   toggleMinutesCard,
 } from '../../store/slices/minutesPanelSlice';
 import { setShowLocalSubtitles } from '../../store/slices/speechServicesSlice';
@@ -21,6 +19,11 @@ interface MinutesPanelProps {
   blocked: boolean;
   canControl: boolean;
   onToggleSummary: () => void;
+  summaryDownload: {
+    download: () => Promise<void>;
+    pending: boolean;
+    error: string;
+  };
 }
 
 type AnchorSession = {
@@ -50,7 +53,13 @@ const findCardHeader = (content: HTMLElement, cardId: string): HTMLButtonElement
   return null;
 };
 
-const MinutesPanel = ({ open, blocked, canControl, onToggleSummary }: MinutesPanelProps) => {
+const MinutesPanel = ({
+  open,
+  blocked,
+  canControl,
+  onToggleSummary,
+  summaryDownload,
+}: MinutesPanelProps) => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const { items, actual, optimistic, error } = useAppSelector((state) => state.minutesPanel);
@@ -65,7 +74,11 @@ const MinutesPanel = ({ open, blocked, canControl, onToggleSummary }: MinutesPan
   const summaryRunning = flags.summarization_enabled;
   const summaryLabel = summaryRunning ? '停止会中总结' : '启动会中总结';
   const SummaryIcon = summaryRunning ? PlayerStop : PlayerPlay;
-  const [docExpanded, setDocExpanded] = useState(true);
+  const downloadStatusId = useId();
+  const downloadLabel = t('productRoom.minutes.downloadMeetingSummary', '下载会议纪要');
+  const downloadStatus = summaryDownload.pending
+    ? t('productRoom.minutes.downloadGenerating', '正在生成会议总结…')
+    : summaryDownload.error;
 
   const contentRef = useRef<HTMLDivElement>(null);
   const followingRef = useRef(true);
@@ -198,42 +211,44 @@ const MinutesPanel = ({ open, blocked, canControl, onToggleSummary }: MinutesPan
     dispatch(toggleMinutesCard(cardId));
   };
 
-  const download = () => {
-    const lines = items.map((item) =>
-      item.kind === 'transcript'
-        ? formatTranscriptText(item)
-        : `## ${summaryCardTitle} (${formatTime(item.start_time)}–${formatTime(item.end_time)})\n\n${item.text}`,
-    );
-    const blob = new Blob([['# 会议纪要', ...lines].join('\n\n')], {
-      type: 'text/markdown;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `meeting-minutes-${Date.now()}.md`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-  };
-
   return (
     <TooltipProvider delayDuration={200}>
       <div
         data-minutes-panel="true"
         className="flex h-full max-h-full min-h-0 flex-col overflow-hidden bg-suite-surface text-suite-text dark:bg-suite-surface-dark dark:text-suite-text-dark"
       >
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-suite-border px-4 py-2.5 dark:border-suite-border-dark">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-suite-border px-4 dark:border-suite-border-dark">
           <h3 className="text-sm font-semibold">会议纪要</h3>
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="关闭会议纪要"
-              onClick={() => dispatch(closeActiveSidePanel())}
-            >
-              <X width={17} height={17} aria-hidden="true" />
-            </Button>
-          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-11"
+                  data-minutes-header-download="true"
+                  aria-label={downloadLabel}
+                  aria-describedby={downloadStatus ? downloadStatusId : undefined}
+                  aria-busy={summaryDownload.pending}
+                  disabled={summaryDownload.pending}
+                  onClick={summaryDownload.download}
+                >
+                  <Download width={16} height={16} aria-hidden="true" />
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" collisionPadding={8}>
+              {downloadLabel}
+            </TooltipContent>
+          </Tooltip>
         </header>
+        <div
+          id={downloadStatusId}
+          role="status"
+          className={downloadStatus ? 'shrink-0 px-4 py-1 text-xs' : 'sr-only'}
+        >
+          {downloadStatus}
+        </div>
 
         <div
           ref={contentRef}
@@ -251,74 +266,7 @@ const MinutesPanel = ({ open, blocked, canControl, onToggleSummary }: MinutesPan
             </p>
           ) : (
             <>
-              <section
-                data-minutes-document-card="true"
-                className="sticky top-3 z-10 overflow-hidden rounded-[10px] border border-suite-border bg-suite-surface shadow-sm dark:border-suite-border-dark dark:bg-suite-surface-dark"
-              >
-                <div className="flex h-12 items-center justify-between gap-1 border-b border-suite-border px-3 dark:border-suite-border-dark">
-                  <h4 className="text-sm font-semibold text-suite-text dark:text-suite-text-dark">
-                    会议纪要
-                  </h4>
-                  <div className="flex items-center gap-1">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          data-minutes-document-download="true"
-                          aria-label="下载会议纪要"
-                          onClick={download}
-                        >
-                          <Download width={16} height={16} aria-hidden="true" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>下载会议纪要</TooltipContent>
-                    </Tooltip>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-expanded={docExpanded}
-                      aria-label="折叠会议纪要"
-                      onClick={() => setDocExpanded(!docExpanded)}
-                    >
-                      <ChevronDown
-                        width={15}
-                        height={15}
-                        aria-hidden="true"
-                        className={docExpanded ? 'rotate-180' : undefined}
-                      />
-                    </Button>
-                  </div>
-                </div>
-                {docExpanded && (
-                  <div
-                    data-minutes-document-content="true"
-                    className="h-[112px] overflow-y-auto px-3 py-2 text-xs leading-6 text-suite-text dark:text-suite-text-dark"
-                  >
-                    {!items.length ? (
-                      <p className="text-suite-muted dark:text-suite-muted-dark">暂无会议纪要。</p>
-                    ) : (
-                      items.map((item, index) =>
-                        item.kind === 'transcript' ? (
-                          <p key={`doc-transcript-${index}`} className="break-words">
-                            {formatTranscriptText(item)}
-                          </p>
-                        ) : (
-                          <div key={item.id} className="mt-2 first:mt-0">
-                            <p className="font-semibold">
-                              {summaryCardTitle} ({formatTime(item.start_time)}–
-                              {formatTime(item.end_time)})
-                            </p>
-                            <MarkdownContent text={item.text} className="text-xs leading-5" />
-                          </div>
-                        ),
-                      )
-                    )}
-                  </div>
-                )}
-              </section>
-
-              <div className="mt-4 space-y-4">
+              <div className="space-y-4">
                 {error && (
                   <p
                     role="status"

@@ -3,18 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { FileText } from '@ricons/tabler';
 
 import { useAppDispatch, useAppSelector } from '../../../store';
-import { setActiveSidePanel } from '../../../store/slices/bottomIconsActivitySlice';
+import { toggleMinutesPanel } from '../../../store/slices/bottomIconsActivitySlice';
 import ToolbarButton from '../toolbarButton';
 
 const MeetingMinutesButton = () => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
-  const isActive = useAppSelector(
-    (state) => state.bottomIconsActivity.activeSidePanel === 'MINUTES',
-  );
+  const isActive = useAppSelector((state) => state.bottomIconsActivity.minutesOpen);
 
   const toggle = useCallback(() => {
-    dispatch(setActiveSidePanel('MINUTES'));
+    dispatch(toggleMinutesPanel());
   }, [dispatch]);
 
   return (

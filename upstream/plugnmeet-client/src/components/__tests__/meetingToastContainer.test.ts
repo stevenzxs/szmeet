@@ -10,6 +10,7 @@ import { expect, it, vi } from 'vitest';
 import MeetingToastContainer from '../meetingToastContainer';
 import bottomIconsActivity, {
   setActiveSidePanel,
+  toggleMinutesPanel,
 } from '../../store/slices/bottomIconsActivitySlice';
 
 // Use React Redux with the test store, without loading the browser-only app store.
@@ -48,13 +49,16 @@ it.each([
     expect(defaultPlacement).toContain(`data-rtl="${rtl}"`);
     expect(defaultPlacement).not.toContain('meeting-toast-with-side-panel');
 
-    store.dispatch(setActiveSidePanel('MINUTES'));
+    store.dispatch(toggleMinutesPanel());
     expect(renderToast()).toContain('meeting-toast-with-side-panel');
 
     store.dispatch(setActiveSidePanel('POLLS'));
     expect(renderToast()).toContain('meeting-toast-with-side-panel');
 
     store.dispatch(setActiveSidePanel(null));
+    expect(renderToast()).toContain('meeting-toast-with-side-panel');
+
+    store.dispatch(toggleMinutesPanel());
     expect(renderToast()).toBe(defaultPlacement);
   },
 );
