@@ -36,6 +36,7 @@ type AnchorSession = {
 
 const FOLLOW_THRESHOLD_PX = 40;
 const ANCHOR_WINDOW_MS = 1500;
+const ANCHOR_PROBE_EXTRA_PX = 1000;
 
 const formatTime = (time: string) =>
   new Date(time).toLocaleTimeString([], {
@@ -51,6 +52,31 @@ const findCardHeader = (content: HTMLElement, cardId: string): HTMLButtonElement
     }
   }
   return null;
+};
+
+// Once the content fits the viewport, `scrollHeight` is clamped to `clientHeight`,
+// which makes the naive deficit (`scrollTop + clientHeight - scrollHeight`) far too
+// small and lets the browser clamp `scrollTop` back to 0 on collapse. Probe the
+// unclamped content height with a temporary bottom padding so the spacer is large
+// enough to keep the clicked header anchored even when the collapsed content no
+// longer overflows.
+const resolveAnchorExtraPadding = (
+  content: HTMLElement,
+  scrollTop: number,
+  baseInlinePadding: string,
+  baseComputedPadding: number,
+): number => {
+  const targetScrollHeight = scrollTop + content.clientHeight;
+  content.style.paddingBottom = baseInlinePadding;
+  const measuredScrollHeight = content.scrollHeight;
+  let unclampedScrollHeight = measuredScrollHeight;
+  if (measuredScrollHeight === content.clientHeight && measuredScrollHeight < targetScrollHeight) {
+    const probe = content.clientHeight + ANCHOR_PROBE_EXTRA_PX;
+    content.style.paddingBottom = `${baseComputedPadding + probe}px`;
+    unclampedScrollHeight = content.scrollHeight - probe;
+    content.style.paddingBottom = baseInlinePadding;
+  }
+  return Math.max(0, targetScrollHeight - unclampedScrollHeight);
 };
 
 const MinutesPanel = ({
@@ -149,10 +175,11 @@ const MinutesPanel = ({
         if (target) {
           // Temporarily pad the bottom if the collapsed card shrank scrollHeight so
           // far that the browser would clamp scrollTop and push the header down.
-          content.style.paddingBottom = baseInlinePaddingRef.current;
-          const needed = Math.max(
-            0,
-            anchor.scrollTop + content.clientHeight - content.scrollHeight,
+          const needed = resolveAnchorExtraPadding(
+            content,
+            anchor.scrollTop,
+            baseInlinePaddingRef.current,
+            baseComputedPaddingRef.current,
           );
           extraBottomPadRef.current = needed;
           if (needed > 0) {
