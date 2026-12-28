@@ -113,6 +113,7 @@ const MeetingTitleDialog: React.FC<MeetingTitleDialogProps> = ({
       <DialogContent
         className="max-w-[520px] gap-[18px] rounded-xl p-8"
         aria-describedby={undefined}
+        hideClose
       >
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold">编辑会议主题</DialogTitle>
@@ -137,7 +138,6 @@ const MeetingTitleDialog: React.FC<MeetingTitleDialogProps> = ({
               id="meeting-title-input"
               value={draft}
               maxLength={MAX_TITLE_LENGTH}
-              placeholder="请输入会议主题"
               onChange={(e) => {
                 setDraft(e.target.value.slice(0, MAX_TITLE_LENGTH));
                 if (error) setError('');

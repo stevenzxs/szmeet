@@ -90,9 +90,38 @@ describe('MeetingTitleDialog (UI-20261228-01)', () => {
     );
     expect(text).not.toContain('仅用于本次待创建会议，最多 200 个字符；留空时提示请输入会议主题。');
     expect(document.querySelector('[data-slot="dialog-description"]')).toBeNull();
+    const dialogButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[data-slot="dialog-content"] button'),
+    ).map((candidate) => candidate.textContent?.trim());
+    expect(dialogButtons).toEqual(['取消', '保存']);
+    expect(document.querySelector('[data-slot="dialog-content"] [aria-label="关闭"]')).toBeNull();
+    expect(
+      document.querySelector('[data-slot="dialog-content"] [data-slot="dialog-close"]'),
+    ).toBeNull();
     expect(input().value).toBe('产品周会 · 方案评审');
     expect(input().maxLength).toBe(200);
+    expect(input().hasAttribute('placeholder')).toBe(false);
     expect(document.querySelector('[data-meeting-title-error]')).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps a cleared input empty without a placeholder and shows the exact error on submit', () => {
+    renderDialog();
+    expect(input().getAttribute('placeholder')).toBeNull();
+    act(() => setInputValue(input(), ''));
+    expect(input().value).toBe('');
+    expect(input().getAttribute('placeholder')).toBeNull();
+    submit();
+    const error = document.querySelector('[data-meeting-title-error]');
+    expect(error?.textContent).toBe('请输入会议主题');
+    expect(error?.previousElementSibling).toBe(input());
+    expect(error?.className).toContain('text-xs');
+    expect(error?.className).toContain('text-[#B42318]');
+    expect(error?.className).toContain('dark:text-[#FCA5A5]');
+    expect(input().value).toBe('');
+    expect(input().getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(input());
     expect(onSave).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -148,6 +177,7 @@ describe('MeetingTitleDialog (UI-20261228-01)', () => {
 
   it('cancel, Escape and overlay close without saving', async () => {
     renderDialog();
+    expect(document.querySelector('[data-slot="dialog-content"] [aria-label="关闭"]')).toBeNull();
     act(() => setInputValue(input(), '未保存的主题'));
     act(() => button('取消')?.click());
     expect(onClose).toHaveBeenCalledTimes(1);
