@@ -64,6 +64,11 @@ const MinutesPanel = ({
   const dispatch = useAppDispatch();
   const { items, actual, optimistic, error } = useAppSelector((state) => state.minutesPanel);
   const showLocalSubtitles = useAppSelector((state) => state.speechServices.showLocalSubtitles);
+  // In this meeting stack both the host (房主) and room admins share the single
+  // PlugNmeet room-admin flag, which is also what the summary endpoint checks.
+  const canDownloadMinutes = useAppSelector(
+    (state) => state.session.currentUser?.metadata?.isAdmin === true,
+  );
   const summaryCardTitle = t('productRoom.minutes.summaryCardTitle', '小结');
   const summaryFooterLabel = t('productRoom.minutes.summaryFooterLabel', '会中总结');
   const summaryRunningText = t('productRoom.minutes.summaryRunning', '停止');
@@ -219,36 +224,40 @@ const MinutesPanel = ({
       >
         <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-suite-border px-4 dark:border-suite-border-dark">
           <h3 className="text-sm font-semibold">会议纪要</h3>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="inline-flex">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-11"
-                  data-minutes-header-download="true"
-                  aria-label={downloadLabel}
-                  aria-describedby={downloadStatus ? downloadStatusId : undefined}
-                  aria-busy={summaryDownload.pending}
-                  disabled={summaryDownload.pending}
-                  onClick={summaryDownload.download}
-                >
-                  <Download width={16} height={16} aria-hidden="true" />
-                </Button>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" collisionPadding={8}>
-              {downloadLabel}
-            </TooltipContent>
-          </Tooltip>
+          {canDownloadMinutes && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-11"
+                    data-minutes-header-download="true"
+                    aria-label={downloadLabel}
+                    aria-describedby={downloadStatus ? downloadStatusId : undefined}
+                    aria-busy={summaryDownload.pending}
+                    disabled={summaryDownload.pending}
+                    onClick={summaryDownload.download}
+                  >
+                    <Download width={16} height={16} aria-hidden="true" />
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" collisionPadding={8}>
+                {downloadLabel}
+              </TooltipContent>
+            </Tooltip>
+          )}
         </header>
-        <div
-          id={downloadStatusId}
-          role="status"
-          className={downloadStatus ? 'shrink-0 px-4 py-1 text-xs' : 'sr-only'}
-        >
-          {downloadStatus}
-        </div>
+        {canDownloadMinutes && (
+          <div
+            id={downloadStatusId}
+            role="status"
+            className={downloadStatus ? 'shrink-0 px-4 py-1 text-xs' : 'sr-only'}
+          >
+            {downloadStatus}
+          </div>
+        )}
 
         <div
           ref={contentRef}

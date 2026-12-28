@@ -17,6 +17,7 @@ import { setShowLocalSubtitles } from '../../../store/slices/speechServicesSlice
 import MinutesPanel from '../minutesPanel';
 
 type PanelState = ReturnType<typeof minutesReducer>;
+type MockCurrentUser = { metadata: { isAdmin?: boolean } };
 
 const { mockState, dispatch } = vi.hoisted(() => ({
   mockState: {
@@ -24,7 +25,7 @@ const { mockState, dispatch } = vi.hoisted(() => ({
     speechServices: { showLocalSubtitles: true },
     session: {
       currentRoom: { metadata: { roomFeatures: {} } },
-      currentUser: { metadata: { isAdmin: true } },
+      currentUser: { metadata: { isAdmin: true } } as MockCurrentUser | undefined,
     },
   },
   dispatch: vi.fn(),
@@ -61,6 +62,10 @@ const renderPanel = (canControl = true, overrides?: { blocked?: boolean; open?: 
       }),
     );
   });
+};
+
+const setAdmin = (isAdmin: boolean) => {
+  mockState.session.currentUser = { metadata: { isAdmin } };
 };
 
 const seedTimeline = (): PanelState => {
@@ -155,6 +160,7 @@ describe('minutes panel', () => {
   beforeEach(() => {
     mockState.minutesPanel = seedTimeline();
     mockState.speechServices.showLocalSubtitles = true;
+    setAdmin(true);
     onToggleSummary = vi.fn();
     summaryDownload = { download: vi.fn(async () => {}), pending: false, error: '' };
     container = document.createElement('div');
@@ -256,12 +262,65 @@ describe('minutes panel', () => {
     expect(container.textContent).toContain('正在生成会议总结…');
     summaryDownload.pending = false;
     summaryDownload.error = '会议总结生成失败，请重试';
-    renderPanel(false);
-    // Download is not client-gated by role; the server decides and the API response is shown.
+    renderPanel();
     expect(button.disabled).toBe(false);
     expect(container.querySelector('[role="status"]')?.textContent).toContain(
       '会议总结生成失败，请重试',
     );
+  });
+
+  it('renders the header download only for the host/room admin and omits it for regular attendees', () => {
+    setAdmin(false);
+    summaryDownload.pending = true;
+    summaryDownload.error = '会议总结生成失败，请重试';
+    renderPanel(false);
+
+    const panel = container.querySelector('[data-minutes-panel="true"]')!;
+    const header = panel.querySelector('header')!;
+    expect(header.querySelector('h3')?.textContent).toBe('会议纪要');
+    expect(header.children).toHaveLength(1);
+    expect(header.querySelectorAll('button, a, [tabindex]')).toHaveLength(0);
+    expect(panel.querySelector('[data-minutes-header-download]')).toBeNull();
+    expect(panel.querySelector('[aria-label="下载会议纪要"]')).toBeNull();
+    expect(header.innerHTML).not.toContain('下载会议纪要');
+    expect(panel.querySelector('[role="status"]')).toBeNull();
+    expect(panel.textContent).not.toContain('正在生成会议总结');
+    expect(panel.textContent).not.toContain('会议总结生成失败');
+    expect(panel.querySelectorAll('[data-minutes-transcript]')).toHaveLength(2);
+    expect(panel.querySelectorAll('[data-minutes-summary-card="true"]')).toHaveLength(1);
+    expect(
+      container.querySelector<HTMLButtonElement>('button[data-minutes-summary-toggle]')!.disabled,
+    ).toBe(true);
+    expect(summaryDownload.download).not.toHaveBeenCalled();
+  });
+
+  it('re-evaluates the header download visibility when the current role changes at runtime', () => {
+    setAdmin(false);
+    renderPanel(false);
+    expect(container.querySelector('[data-minutes-header-download]')).toBeNull();
+
+    setAdmin(true);
+    renderPanel(true);
+    const button = container.querySelector<HTMLButtonElement>(
+      'header button[data-minutes-header-download]',
+    )!;
+    expect(button).not.toBeNull();
+    expect(button.getAttribute('aria-label')).toBe('下载会议纪要');
+    expect(button.disabled).toBe(false);
+    act(() => button.click());
+    expect(summaryDownload.download).toHaveBeenCalledOnce();
+
+    setAdmin(false);
+    renderPanel(false);
+    expect(container.querySelector('[data-minutes-header-download]')).toBeNull();
+    expect(container.querySelectorAll('header button')).toHaveLength(0);
+  });
+
+  it('omits the header download when the room user is not loaded yet', () => {
+    mockState.session.currentUser = undefined;
+    renderPanel(false);
+    expect(container.querySelector('[data-minutes-header-download]')).toBeNull();
+    expect(container.querySelectorAll('header button')).toHaveLength(0);
   });
 
   it('keeps the footer summary control pure icon with summary-only callback', () => {

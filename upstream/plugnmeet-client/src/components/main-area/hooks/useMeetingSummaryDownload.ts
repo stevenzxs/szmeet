@@ -64,6 +64,10 @@ export function useMeetingSummaryDownload() {
   }, [roomSid]);
 
   const download = async () => {
+    // Only the meeting host / room admin can trigger the download. The summary
+    // endpoint enforces the same permission; this guard keeps other attendees
+    // from issuing any request or local no-transcript precheck.
+    if (store.getState().session.currentUser?.metadata?.isAdmin !== true) return;
     if (active.current || remoteLocked) return;
     // If the current minutes timeline proves there is no transcript/summary content
     // yet, do not issue the POST; the server 409 handling remains the race fallback.
