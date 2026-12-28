@@ -9,7 +9,7 @@
 
 ## 条目索引（最新在前）
 
-### UI-20261228-02 · 第八轮会议纪要下载（待实现，合入待授权）
+### UI-20261228-02 · 第八轮会议纪要下载（待实现）
 
 设计 [PR #76](https://github.com/stevenzxs/szmeet/pull/76)；设计稿 `docs/ui/meeting-suite-20261228-round8.fig`；设计 `docs/ui/meeting-suite-20261228-round8-design.md`；交互 `docs/ui/meeting-suite-20261228-round8-interactions.md`（v1.14）。第八轮交互优先于以往的历史查看、预览及下载格式说明。
 
