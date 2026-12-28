@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bolt,
   Check,
   Copy,
   Download,
   FileDownload,
-  FileText,
   Hash,
   Plus,
   Refresh,
@@ -23,13 +22,12 @@ import {
 } from '../../components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip';
 import { cn } from '../../lib/utils';
-import { apiRequest, PortalUser } from '../api';
+import { ApiError, apiRequest, PortalUser } from '../api';
 import JoinMeetingDialog from '../components/JoinMeetingDialog';
-import MinutesDetailDialog from '../components/MinutesDetailDialog';
 import PortalRail from '../components/PortalRail';
 import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleMeetingDialog';
 import AdminPagination from '../components/admin/AdminPagination';
-import { downloadMeetingMinutes } from '../minutesDownload';
+import { downloadHistoryMinutes } from '../minutesDownload';
 import { showToast } from '../toast';
 import {
   buildMeetingLink,
@@ -47,7 +45,6 @@ interface HistoryMeeting {
   end_time: string;
   status: string;
   has_recording: boolean;
-  has_summary: boolean;
   /** 后端逐条返回：该会议是否已持久化 AI 会议纪要（可下载）。 */
   has_minutes?: boolean;
   /** 当前请求用户是否为该会议创建者/房主（后端逐条返回）。 */
@@ -99,11 +96,12 @@ const HomePage: React.FC = () => {
   const [showSchedule, setShowSchedule] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState<ScheduledMeeting | null>(null);
-  const [minutesTarget, setMinutesTarget] = useState<HistoryMeeting | null>(null);
   const [error, setError] = useState('');
   const [loadingQuick, setLoadingQuick] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [downloadingRoom, setDownloadingRoom] = useState<string | null>(null);
+  const activeMinutesDownloads = useRef(new Set<string>());
+  const [downloadingMinutesRooms, setDownloadingMinutesRooms] = useState(new Set<string>());
 
   const isAdmin = user?.role === 'admin';
 
@@ -176,14 +174,8 @@ const HomePage: React.FC = () => {
   };
 
   useEffect(() => {
-    const onHash = () => {
-      setTab(getHomeTab(window.location.hash));
-      if (window.location.hash.includes('view=minutes')) {
-        showToast('在“会议历史”中选择已结束会议，点击“查看会议纪要”图标可查看概览与生成状态');
-      }
-    };
+    const onHash = () => setTab(getHomeTab(window.location.hash));
     window.addEventListener('hashchange', onHash);
-    if (window.location.hash.includes('view=minutes')) onHash();
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
@@ -242,11 +234,23 @@ const HomePage: React.FC = () => {
   };
 
   const downloadMinutes = async (targetRoomId: string) => {
+    const active = activeMinutesDownloads.current;
+    if (active.has(targetRoomId)) return;
+    active.add(targetRoomId);
+    setDownloadingMinutesRooms(new Set(active));
     setError('');
     try {
-      await downloadMeetingMinutes(targetRoomId);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '下载会议纪要失败');
+      await downloadHistoryMinutes(targetRoomId);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404 && error.code === 'minutes_not_found') {
+        await loadLists();
+        setError('暂无会议纪要');
+      } else {
+        setError('会议纪要下载失败，请重试');
+      }
+    } finally {
+      active.delete(targetRoomId);
+      setDownloadingMinutesRooms(new Set(active));
     }
   };
 
@@ -419,75 +423,87 @@ const HomePage: React.FC = () => {
               {history.length === 0 ? (
                 <EmptyState text="暂无会议历史" hint="结束后的会议会显示在这里" />
               ) : (
-                history.map((h) => (
-                  <div
-                    key={h.room_id}
-                    className="flex min-h-[92px] flex-wrap items-center justify-between gap-4 rounded-[10px] border border-suite-border bg-suite-surface px-5 py-4 dark:border-suite-border-dark dark:bg-suite-surface-dark"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h3 className="truncate text-sm text-suite-text dark:text-suite-text-dark">
-                          {h.title}
-                        </h3>
-                        {h.has_recording && <Badge variant="secondary">已录制</Badge>}
+                history.map((h) => {
+                  const downloadingMinutes = downloadingMinutesRooms.has(h.room_id);
+                  const downloadStatusId = `history-minutes-status-${h.room_id}`;
+                  return (
+                    <div
+                      key={h.room_id}
+                      className="flex min-h-[92px] flex-wrap items-center justify-between gap-4 rounded-[10px] border border-suite-border bg-suite-surface px-5 py-4 dark:border-suite-border-dark dark:bg-suite-surface-dark"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <h3 className="truncate text-sm text-suite-text dark:text-suite-text-dark">
+                            {h.title}
+                          </h3>
+                          {h.has_recording && <Badge variant="secondary">已录制</Badge>}
+                        </div>
+                        <p className="mt-2 text-xs text-suite-muted dark:text-suite-muted-dark">
+                          {formatFullDateTime(h.start_time)} - {formatFullDateTime(h.end_time)} ·
+                          会议号 {formatRoomId(h.room_id)}
+                        </p>
                       </div>
-                      <p className="mt-2 text-xs text-suite-muted dark:text-suite-muted-dark">
-                        {formatFullDateTime(h.start_time)} - {formatFullDateTime(h.end_time)} ·
-                        会议号 {formatRoomId(h.room_id)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="text-xs text-suite-muted dark:text-suite-muted-dark">
-                        {statusLabel[h.status] ?? h.status}
-                      </span>
-                      {canDownloadOwnRecording(h) && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="下载会议录像"
-                              disabled={downloadingRoom === h.room_id}
-                              onClick={() => void downloadRecording(h.room_id)}
+                      <div className="flex items-center gap-4">
+                        <span className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                          {statusLabel[h.status] ?? h.status}
+                        </span>
+                        {canDownloadOwnRecording(h) && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label="下载会议录像"
+                                disabled={downloadingRoom === h.room_id}
+                                onClick={() => void downloadRecording(h.room_id)}
+                              >
+                                <Download width={15} height={15} aria-hidden="true" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>下载会议录像</TooltipContent>
+                          </Tooltip>
+                        )}
+                        {h.has_minutes === true && (h.is_owner === true || isAdmin) && (
+                          <div className="flex flex-col items-end">
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="inline-flex">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="size-11"
+                                    data-history-minutes-download="true"
+                                    aria-label="下载会议纪要"
+                                    aria-busy={downloadingMinutes}
+                                    aria-describedby={
+                                      downloadingMinutes ? downloadStatusId : undefined
+                                    }
+                                    disabled={downloadingMinutes}
+                                    onClick={() => void downloadMinutes(h.room_id)}
+                                  >
+                                    <FileDownload width={18} height={18} aria-hidden="true" />
+                                  </Button>
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent>下载会议纪要</TooltipContent>
+                            </Tooltip>
+                            <span
+                              id={downloadStatusId}
+                              role="status"
+                              className={
+                                downloadingMinutes
+                                  ? 'text-xs text-suite-muted dark:text-suite-muted-dark'
+                                  : 'sr-only'
+                              }
                             >
-                              <Download width={15} height={15} aria-hidden="true" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>下载会议录像</TooltipContent>
-                        </Tooltip>
-                      )}
-                      {h.has_minutes === true && (h.is_owner === true || isAdmin) && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              data-history-minutes-download="true"
-                              aria-label="下载会议纪要"
-                              onClick={() => void downloadMinutes(h.room_id)}
-                            >
-                              <FileDownload width={15} height={15} aria-hidden="true" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>下载会议纪要</TooltipContent>
-                        </Tooltip>
-                      )}
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label="查看会议纪要"
-                            onClick={() => setMinutesTarget(h)}
-                          >
-                            <FileText width={15} height={15} aria-hidden="true" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>查看会议纪要</TooltipContent>
-                      </Tooltip>
+                              {downloadingMinutes ? '正在准备下载…' : ''}
+                            </span>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
               <AdminPagination
                 total={histTotal}
@@ -584,7 +600,6 @@ const HomePage: React.FC = () => {
         />
       )}
       {showJoin && <JoinMeetingDialog initialRoomId={roomId} onClose={() => setShowJoin(false)} />}
-      <MinutesDetailDialog meeting={minutesTarget} onClose={() => setMinutesTarget(null)} />
 
       <Dialog
         open={Boolean(confirmCancel)}

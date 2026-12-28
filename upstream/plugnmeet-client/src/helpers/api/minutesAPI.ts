@@ -100,7 +100,7 @@ export async function requestMeetingSummary(signal: AbortSignal) {
   }
   return {
     roomId,
-    filename: result.filename.trim(),
+    filename: result.filename as string,
     content: result.content as string,
   };
 }

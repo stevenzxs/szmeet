@@ -24,19 +24,21 @@ describe('minutes API', () => {
   });
 
   it('requests a room summary with raw authorization and no body', async () => {
+    const content =
+      '\n# 会议纪要\r\n\r\n## 参会\r\n合成参会人\r\n\r\n## 讨论要点\r\n合成议题\r\n\r\n## ✅ 决议\r\n合成决议。\r\n';
     const fetch = vi.fn(async () =>
       Response.json({
         status: true,
         room_id: '123',
-        filename: 'meeting-summary-123.md',
-        content: '# Server summary',
+        filename: ' 会议纪要.md ',
+        content,
       }),
     );
     vi.stubGlobal('fetch', fetch);
     await expect(api.requestMeetingSummary(new AbortController().signal)).resolves.toEqual({
       roomId: '123',
-      filename: 'meeting-summary-123.md',
-      content: '# Server summary',
+      filename: ' 会议纪要.md ',
+      content,
     });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
       'https://meet.example.test/api/insights/minutes/meeting-summary',

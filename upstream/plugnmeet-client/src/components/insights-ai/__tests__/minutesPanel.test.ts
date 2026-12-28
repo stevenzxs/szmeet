@@ -258,7 +258,7 @@ describe('minutes panel', () => {
     )!;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('aria-busy')).toBe('true');
-    expect(container.textContent).toContain('正在生成会议总结…');
+    expect(container.textContent).toContain('正在生成会议纪要…');
     summaryDownload.pending = false;
     summaryDownload.error = '会议总结生成失败，请重试';
     renderPanel();

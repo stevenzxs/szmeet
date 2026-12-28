@@ -108,7 +108,7 @@ const MinutesPanel = ({
   const downloadStatusId = useId();
   const downloadLabel = t('productRoom.minutes.downloadMeetingSummary', '下载会议纪要');
   const downloadStatus = summaryDownload.pending
-    ? t('productRoom.minutes.downloadGenerating', '正在生成会议总结…')
+    ? t('productRoom.minutes.downloadGenerating', '正在生成会议纪要…')
     : summaryDownload.error;
 
   const contentRef = useRef<HTMLDivElement>(null);

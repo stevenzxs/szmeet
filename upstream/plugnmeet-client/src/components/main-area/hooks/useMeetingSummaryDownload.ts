@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { store, useAppSelector } from '../../../store';
 import { MeetingSummaryError, requestMeetingSummary } from '../../../helpers/api/minutesAPI';
-import { hasTranscriptWord } from '../../../helpers/transcriptText';
 import { triggerMinutesDownload } from '../../../portal/minutesDownload';
 
 /**
@@ -16,8 +15,8 @@ export function getMeetingSummaryErrorMessage(
   status?: number,
   code?: string,
 ): string {
-  if (status === 409 || code === 'no_transcript') {
-    return t('productRoom.minutes.downloadNoTranscript', '暂无语音转写，无法生成会议总结');
+  if (status === 409 && code === 'no_transcript') {
+    return t('productRoom.minutes.downloadNoTranscript', '暂无可用转写，无法生成会议纪要');
   }
   if (status === 401 || status === 403) {
     return t('productRoom.minutes.downloadForbidden', '当前会话无法下载会议纪要，请检查连接和权限');
@@ -25,7 +24,7 @@ export function getMeetingSummaryErrorMessage(
   if (status === 422) {
     return t('productRoom.minutes.downloadTooLarge', '转写内容超出可生成会议总结的长度');
   }
-  return t('productRoom.minutes.downloadFailed', '会议总结生成失败，请重试');
+  return t('productRoom.minutes.downloadFailed', '会议纪要下载失败，请重试');
 }
 
 export function useMeetingSummaryDownload() {
@@ -66,22 +65,9 @@ export function useMeetingSummaryDownload() {
   const download = async () => {
     // Only the meeting host / room admin can trigger the download. The summary
     // endpoint enforces the same permission; this guard keeps other attendees
-    // from issuing any request or local no-transcript precheck.
+    // from issuing any request.
     if (store.getState().session.currentUser?.metadata?.isAdmin !== true) return;
     if (active.current || remoteLocked) return;
-    // If the current minutes timeline proves there is no transcript/summary content
-    // yet, do not issue the POST; the server 409 handling remains the race fallback.
-    const hasAvailableContent = store
-      .getState()
-      .minutesPanel.items.some((item) =>
-        item.kind === 'summary'
-          ? hasTranscriptWord(item.text)
-          : hasTranscriptWord(`${item.completedText}${item.partialText}`),
-      );
-    if (!hasAvailableContent) {
-      setError(t('productRoom.minutes.downloadNoTranscript', '暂无语音转写，无法生成会议总结'));
-      return;
-    }
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -106,7 +92,7 @@ export function useMeetingSummaryDownload() {
           setError(getMeetingSummaryErrorMessage(t, err.status, err.code));
         }
       } else {
-        setError(t('productRoom.minutes.downloadFailed', '会议总结生成失败，请重试'));
+        setError(t('productRoom.minutes.downloadFailed', '会议纪要下载失败，请重试'));
       }
     } finally {
       if (active.current === controller) {

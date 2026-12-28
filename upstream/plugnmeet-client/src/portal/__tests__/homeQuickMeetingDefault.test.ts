@@ -9,7 +9,6 @@ vi.mock('../api', async (importOriginal) => {
   return { ...actual, apiRequest: vi.fn() };
 });
 vi.mock('../toast', () => ({ showToast: vi.fn() }));
-vi.mock('../minutesDownload', () => ({ downloadMeetingMinutes: vi.fn() }));
 
 import { apiRequest } from '../api';
 import { TooltipProvider } from '../../components/ui/tooltip';
