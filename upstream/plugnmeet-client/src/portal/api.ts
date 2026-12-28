@@ -21,7 +21,11 @@ export interface BootstrapStatusResponse {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string, public readonly code?: string) {
+  constructor(
+    status: number,
+    message: string,
+    public readonly code?: string,
+  ) {
     super(message);
     this.status = status;
   }
@@ -67,9 +71,9 @@ function serverBase(): string {
 
 export async function apiRequest<T>(
   path: string,
-  options: { method?: string; body?: unknown; auth?: boolean } = {},
+  options: { method?: string; body?: unknown; auth?: boolean; signal?: AbortSignal } = {},
 ): Promise<T> {
-  const { method = 'GET', body, auth = false } = options;
+  const { method = 'GET', body, auth = false, signal } = options;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (auth) {
@@ -80,8 +84,13 @@ export async function apiRequest<T>(
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
   });
-  const data = (await res.json().catch(() => ({}))) as T & { msg?: string; error?: string };
+  const data = (await res.json().catch(() => ({}))) as T & {
+    msg?: string;
+    error?: string;
+    code?: string;
+  };
   if (res.status === 401 && auth) {
     clearSessionToken();
     if (!window.location.hash.startsWith('#/login')) {
@@ -89,7 +98,11 @@ export async function apiRequest<T>(
     }
   }
   if (!res.ok) {
-    throw new ApiError(res.status, data?.msg || `request failed (${res.status})`, data?.error);
+    throw new ApiError(
+      res.status,
+      data?.msg || `request failed (${res.status})`,
+      data?.code ?? data?.error,
+    );
   }
   return data;
 }

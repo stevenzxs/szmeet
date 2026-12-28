@@ -37,18 +37,11 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(homePage).toContain('点击快捷操作区“预定会议”创建一场会议');
   });
 
-  it('opens the minutes detail dialog from a 查看会议纪要 icon button on history cards (PM-frontend)', () => {
-    // 原「查看纪要」文字按钮已改为纯图标按钮：aria-label 与 tooltip 均为「查看会议纪要」。
-    expect(homePage).toContain('aria-label="查看会议纪要"');
-    expect(homePage).toContain('<TooltipContent>查看会议纪要</TooltipContent>');
+  it('keeps the recording download as an icon button on history cards', () => {
     expect(homePage).toContain('aria-label="下载会议录像"');
     expect(homePage).toContain('<TooltipContent>下载会议录像</TooltipContent>');
     expect(homePage).toContain('recording-download');
     expect(homePage).toContain('canDownloadOwnRecording');
-    expect(homePage).toContain('MinutesDetailDialog');
-    expect(homePage).toContain('setMinutesTarget(h)');
-    // 不再有可见文字「查看纪要」/「下载」类文字按钮。
-    expect(homePage).not.toContain('查看纪要</Button>');
     expect(homePage).not.toContain('下载会议录像</Button>');
   });
 
@@ -103,14 +96,11 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(homePage).toContain('has_minutes === true');
     expect(homePage).toContain('is_owner === true || isAdmin');
     expect(homePage).toContain('downloadMinutes');
-    expect(homePage).toContain('minutes-download');
-    // 操作区顺序：状态 → 下载会议录像 → 下载会议纪要 → 查看会议纪要。
+    // 操作区顺序：状态 → 下载会议录像 → 下载会议纪要。
     const recordingIdx = homePage.indexOf('aria-label="下载会议录像"');
     const minutesIdx = homePage.indexOf('data-history-minutes-download');
-    const viewIdx = homePage.indexOf('aria-label="查看会议纪要"');
     expect(recordingIdx).toBeGreaterThan(-1);
     expect(minutesIdx).toBeGreaterThan(recordingIdx);
-    expect(viewIdx).toBeGreaterThan(minutesIdx);
   });
 
   it('keeps list rows mounted while refreshing (no pre-clear, no flicker)', () => {
@@ -135,9 +125,6 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(homePage).toContain('showToast');
     expect(homePage).toContain('会议号 ${roomIdToCopy} 的邀请链接已复制');
     expect(homePage).toContain('会议“${m.title}”预定成功，会议号 ${m.room_id}');
-    expect(homePage).toContain(
-      '在“会议历史”中选择已结束会议，点击“查看会议纪要”图标可查看概览与生成状态',
-    );
   });
 
   it('keeps the 预定会议 tab before the quick action in document order (UI-20261224-06)', () => {

@@ -132,7 +132,7 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
     expect(hook().error).toBe('');
   });
 
-  it('does not precheck locally or POST for a non-admin, and re-enables after a role grant', async () => {
+  it('does not POST for a non-admin and re-enables after a role grant', async () => {
     mockState.session.currentUser = { metadata: { isAdmin: false } };
     await act(async () => {
       await hook().download();
@@ -142,7 +142,7 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
     expect(hook().pending).toBe(false);
     expect(hook().error).toBe('');
 
-    // An empty timeline must not surface the no-transcript precheck message either.
+    // An empty timeline must not let an unauthorized participant trigger the request either.
     mockState.minutesPanel.items = [];
     await act(async () => {
       await hook().download();
@@ -199,20 +199,21 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
     await act(async () => {
       await hook().download();
     });
-    expect(hook().error).toBe('暂无语音转写，无法生成会议总结');
+    expect(hook().error).toBe('暂无可用转写，无法生成会议纪要');
     expect(hook().pending).toBe(false);
     expect(trigger).not.toHaveBeenCalled();
   });
 
-  it('shows the no-transcript message without POST when the timeline has no content', async () => {
+  it('downloads the server response even if the local timeline is empty', async () => {
     mockState.minutesPanel.items = [];
+    request.mockResolvedValueOnce(summary);
     await act(async () => {
       await hook().download();
     });
-    expect(request).not.toHaveBeenCalled();
-    expect(hook().error).toBe('暂无语音转写，无法生成会议总结');
+    expect(request).toHaveBeenCalledOnce();
+    expect(hook().error).toBe('');
     expect(hook().pending).toBe(false);
-    expect(trigger).not.toHaveBeenCalled();
+    expect(trigger).toHaveBeenCalledExactlyOnceWith(summary.content, summary.filename);
   });
 
   it('still POSTs when only a stage summary is present, and when only transcript is present', async () => {
@@ -237,14 +238,14 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
     expect(trigger).toHaveBeenCalledTimes(2);
   });
 
-  it.each([502, 503, 504])(
+  it.each([409, 502, 503, 504])(
     'maps HTTP %i to the retryable failure message and lets a manual retry POST again',
     async (status) => {
       request.mockRejectedValueOnce(new MeetingSummaryError(status));
       await act(async () => {
         await hook().download();
       });
-      expect(hook().error).toBe('会议总结生成失败，请重试');
+      expect(hook().error).toBe('会议纪要下载失败，请重试');
       expect(hook().pending).toBe(false);
       expect(trigger).not.toHaveBeenCalled();
       expect(request).toHaveBeenCalledOnce();
@@ -263,7 +264,7 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
     await act(async () => {
       await hook().download();
     });
-    expect(hook().error).toBe('会议总结生成失败，请重试');
+    expect(hook().error).toBe('会议纪要下载失败，请重试');
     expect(hook().pending).toBe(false);
   });
 

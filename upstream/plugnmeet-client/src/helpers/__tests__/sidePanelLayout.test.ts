@@ -95,7 +95,7 @@ describe('meeting room drawer widths & control bar contract', () => {
     expect(minutesPanel).toContain(
       'className="flex h-12 shrink-0 items-center justify-between gap-2',
     );
-    expect(minutesPanel).toContain('正在生成会议总结…');
+    expect(minutesPanel).toContain('正在生成会议纪要…');
     expect(minutesPanel).toContain('disabled={summaryDownload.pending}');
   });
 });
