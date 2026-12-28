@@ -8,6 +8,9 @@ const { mockState } = vi.hoisted(() => ({
   mockState: {
     session: {
       currentRoom: { sid: 'room-sid' as string | null },
+      currentUser: { metadata: { isAdmin: true } } as
+        | { metadata: { isAdmin: boolean } }
+        | undefined,
     },
     minutesPanel: {
       items: [
@@ -97,6 +100,7 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     mockState.session.currentRoom.sid = 'room-sid';
+    mockState.session.currentUser = { metadata: { isAdmin: true } };
     mockState.minutesPanel.items = [
       { kind: 'transcript', completedText: '大家好。', partialText: '', text: '' },
     ];
@@ -126,6 +130,46 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
     expect(trigger).toHaveBeenCalledExactlyOnceWith(summary.content, summary.filename);
     expect(hook().pending).toBe(false);
     expect(hook().error).toBe('');
+  });
+
+  it('does not precheck locally or POST for a non-admin, and re-enables after a role grant', async () => {
+    mockState.session.currentUser = { metadata: { isAdmin: false } };
+    await act(async () => {
+      await hook().download();
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(trigger).not.toHaveBeenCalled();
+    expect(hook().pending).toBe(false);
+    expect(hook().error).toBe('');
+
+    // An empty timeline must not surface the no-transcript precheck message either.
+    mockState.minutesPanel.items = [];
+    await act(async () => {
+      await hook().download();
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(trigger).not.toHaveBeenCalled();
+    expect(hook().error).toBe('');
+
+    // A missing/not-yet-loaded room user is denied without throwing.
+    mockState.session.currentUser = undefined;
+    mockState.minutesPanel.items = [
+      { kind: 'transcript', completedText: '你好。', partialText: '', text: '' },
+    ];
+    await act(async () => {
+      await hook().download();
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(hook().error).toBe('');
+
+    // Granting the host/room-admin role takes effect immediately.
+    mockState.session.currentUser = { metadata: { isAdmin: true } };
+    request.mockResolvedValueOnce(summary);
+    await act(async () => {
+      await hook().download();
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(trigger).toHaveBeenCalledOnce();
   });
 
   it('shows progress and ignores repeated clicks while the request is in flight', async () => {

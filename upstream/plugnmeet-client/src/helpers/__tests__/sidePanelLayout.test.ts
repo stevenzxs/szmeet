@@ -27,6 +27,10 @@ const minutesPanel = readFileSync(
   new URL('../../components/insights-ai/minutesPanel.tsx', import.meta.url),
   'utf8',
 );
+const meetingSummaryDownload = readFileSync(
+  new URL('../../components/main-area/hooks/useMeetingSummaryDownload.ts', import.meta.url),
+  'utf8',
+);
 const meetingMinutesButton = readFileSync(
   new URL('../../components/footer/icons/meetingMinutes.tsx', import.meta.url),
   'utf8',
@@ -83,6 +87,11 @@ describe('meeting room drawer widths & control bar contract', () => {
     expect(minutesPanel).not.toContain('data-minutes-document-card');
     expect(minutesPanel).not.toContain('关闭会议纪要');
     expect(minutesPanel).toContain('data-minutes-header-download');
+    expect(minutesPanel).toContain('state.session.currentUser?.metadata?.isAdmin === true');
+    expect(minutesPanel).toContain('{canDownloadMinutes && (');
+    expect(meetingSummaryDownload).toContain(
+      'store.getState().session.currentUser?.metadata?.isAdmin !== true',
+    );
     expect(minutesPanel).toContain(
       'className="flex h-12 shrink-0 items-center justify-between gap-2',
     );
