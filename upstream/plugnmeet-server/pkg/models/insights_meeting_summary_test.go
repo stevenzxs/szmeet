@@ -103,7 +103,7 @@ func TestPrepareMeetingSummaryGeneratorManagementRequestAndMarkdown(t *testing.T
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"code":0,"message":"success","minutes":{"title":"发布会","summary":"- 发布新版本","decisions":"- 确定周五发布","risks":"- 回滚方案需演练"},"todos":[{"content":"完成回归","owner":"张三","due":"周五","priority":1}],"counts":{"todos":1}}`))
+		_, _ = w.Write([]byte(`{"code":0,"message":"success","minutes":{"title":"上游旧标题","summary":"- 发布新版本","decisions":"- 确定周五发布","risks":"- 回滚方案需演练"},"todos":[{"content":"完成回归","owner":"张三","due":"周五","priority":1}],"counts":{"todos":1}}`))
 	}))
 	defer srv.Close()
 
@@ -122,12 +122,13 @@ func TestPrepareMeetingSummaryGeneratorManagementRequestAndMarkdown(t *testing.T
 	require.Equal(t, "整场转写文本", gotBody["text"])
 	_, hasWindowIndex := gotBody["windowIndex"]
 	require.False(t, hasWindowIndex, "full-meeting minutes must not reuse a stage window index")
-	require.Contains(t, content, "# 发布会")
+	require.Equal(t, 1, countLevelOneHeadings(content))
+	require.True(t, strings.HasPrefix(content, "# 会议纪要\n"))
+	require.NotContains(t, content, "上游旧标题")
 	require.Contains(t, content, "发布新版本")
 	require.Contains(t, content, "确定周五发布")
 	require.Contains(t, content, "回滚方案需演练")
 	require.Contains(t, content, "完成回归")
-	require.True(t, strings.HasPrefix(content, "# "))
 }
 
 func TestPrepareMeetingSummaryGeneratorOptionalAPIKey(t *testing.T) {
@@ -205,13 +206,41 @@ func TestPrepareMeetingSummaryGeneratorTimeout(t *testing.T) {
 func TestRenderBailianMeetingSummaryMarkdown(t *testing.T) {
 	got, err := renderBailianMeetingSummary("  ## 要点\n\n- 发布新版本  ")
 	require.NoError(t, err)
-	require.Equal(t, "## 要点\n\n- 发布新版本", got)
+	require.Equal(t, "# 会议纪要\n\n## 要点\n\n- 发布新版本", got)
 
 	got, err = renderBailianMeetingSummary("发布新版本")
 	require.NoError(t, err)
-	require.Equal(t, "# 会议总结\n\n发布新版本", got)
+	require.Equal(t, "# 会议纪要\n\n发布新版本", got)
 
-	for _, text := range []string{"", " \n\t", "---\n##"} {
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{
+			name:  "provider default heading is replaced",
+			input: "# 会议总结\n\n- 发布新版本\n- 完成回归",
+			want:  "# 会议纪要\n\n- 发布新版本\n- 完成回归",
+		},
+		{
+			name:  "fixed heading is not duplicated",
+			input: "# 会议纪要\n\n## 会议总结\n\n- 发布新版本",
+			want:  "# 会议纪要\n\n## 会议总结\n\n- 发布新版本",
+		},
+		{
+			name:  "provider title is dropped and extra h1 headings are demoted",
+			input: "# 旧的会议总结标题\n\n## 要点\n\n- 前段话题\n\n# 后续补充\n- 后段话题",
+			want:  "# 会议纪要\n\n## 要点\n\n- 前段话题\n\n## 后续补充\n- 后段话题",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := renderBailianMeetingSummary(tc.input)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+			require.Equal(t, 1, countLevelOneHeadings(got))
+			require.True(t, strings.HasPrefix(got, "# 会议纪要"))
+		})
+	}
+
+	for _, text := range []string{"", " \n\t", "---\n##", "# 只有标题没有正文"} {
 		_, err := renderBailianMeetingSummary(text)
 		require.ErrorIs(t, err, ErrSummaryGeneration)
 	}
@@ -226,7 +255,47 @@ func TestRenderManagementMinutesMarkdownValidation(t *testing.T) {
 		Minutes: &management.MinutesResult{Title: "会议\n标题", Summary: "摘要"},
 	})
 	require.NoError(t, err)
-	require.True(t, strings.HasPrefix(got, "# 会议 标题\n"))
+	require.True(t, strings.HasPrefix(got, "# 会议纪要\n"))
+	require.NotContains(t, got, "会议 标题")
+	require.Equal(t, 1, countLevelOneHeadings(got))
+
+	_, err = renderManagementMinutesMarkdown(&management.MinutesResponse{
+		Minutes: &management.MinutesResult{Title: "  ", Summary: "摘要"},
+	})
+	require.ErrorIs(t, err, ErrSummaryGeneration)
+}
+
+func TestRenderManagementMinutesMarkdownFixedTitleKeepsAllSections(t *testing.T) {
+	got, err := renderManagementMinutesMarkdown(&management.MinutesResponse{
+		Minutes: &management.MinutesResult{
+			Title:     "会议转写内容整理",
+			Summary:   "- 会议总结：早期讨论降噪耳机与鸡腿擀面。\n- 后段讨论ISO27001审核、机房设备清单和投票助手。",
+			Decisions: "- 决定周五完成演练。",
+			Risks:     "- 平台修改限制需再次确认。",
+		},
+		Todos: json.RawMessage(`[{"content":"整理机房设备清单","owner":"徐哥","due":"周五","priority":1}]`),
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, countLevelOneHeadings(got))
+	require.True(t, strings.HasPrefix(got, "# 会议纪要\n"))
+	require.NotContains(t, got, "会议转写内容整理")
+	require.Contains(t, got, "## 会议总结\n\n- 会议总结：早期讨论降噪耳机与鸡腿擀面。")
+	require.Contains(t, got, "ISO27001审核、机房设备清单和投票助手")
+	require.Contains(t, got, "## 关键决定\n\n- 决定周五完成演练。")
+	require.Contains(t, got, "## 风险与待确认\n\n- 平台修改限制需再次确认。")
+	require.Contains(t, got, "## 待办事项\n\n- 整理机房设备清单（负责人：徐哥，截止：周五）")
+	require.True(t, strings.HasSuffix(got, "\n"))
+}
+
+func countLevelOneHeadings(markdown string) int {
+	count := 0
+	for _, line := range strings.Split(markdown, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "# ") || trimmed == "#" {
+			count++
+		}
+	}
+	return count
 }
 
 func TestMeetingSnapshotTranscriptUsesCutoffAndExcludesCardsAndOldInstances(t *testing.T) {
@@ -275,6 +344,133 @@ func TestMeetingSnapshotTranscriptRejectsUnboundedTranscript(t *testing.T) {
 	}).Error)
 	snapshot := meetingSnapshot{archive: minutesArchive{db: db, roomID: "room", tableID: 1, sid: "sid"}}
 	got, err := snapshot.transcript(context.Background(), 1)
+	require.ErrorIs(t, err, ErrSummaryTooLarge)
+	require.Empty(t, got)
+}
+
+func TestMeetingSnapshotTranscriptLongMultiWindowIncludesLateTopics(t *testing.T) {
+	db := newMeetingSummaryUnitDB(t)
+	const (
+		roomID  = "077688461"
+		sid     = "long-session"
+		tableID = uint64(637)
+	)
+	oldSID := "previous-session"
+	require.NoError(t, db.Create(&[]dbmodels.MeetingMinutes{
+		{RoomSID: sid, RoomID: roomID, RoomTableID: tableID},
+		{RoomSID: oldSID, RoomID: roomID, RoomTableID: tableID},
+	}).Error)
+
+	start := time.Now().UTC().Add(-30 * time.Minute)
+	var (
+		entries []dbmodels.MeetingMinutesEntry
+		want    []string
+		seq     = int64(1000)
+	)
+	earlyTopics := []string{
+		"会议开始讨论三十块钱质量问题",
+		"采购降噪耳机需要对比价格",
+		"鸡腿擀面团购预算要确认",
+		"徐哥中版文件需要尽快定稿",
+	}
+	middleTopics := []string{
+		"平台修改限制的验收范围要明确",
+		"相关人员要确认调整方案",
+		"继续核对视觉效果的细节",
+		"请负责同事跟进落地时间",
+	}
+	lateTopics := []string{
+		"最后核对ISO27001审核资料",
+		"机房设备清单要逐项核对",
+		"投票助手的使用流程要确认",
+		"数据看板按角色分板块展示",
+	}
+	appendFinal := func(at time.Time, text string) {
+		t.Helper()
+		value := seq
+		seq++
+		entries = append(entries, dbmodels.MeetingMinutesEntry{
+			RoomSID: sid, EntryKey: uuid.NewString(), At: at, AcceptedSeq: &value, Text: text,
+		})
+		want = append(want, text)
+	}
+	for i := 0; i < 340; i++ {
+		at := start.Add(time.Duration(i) * 4 * time.Second)
+		var text string
+		switch {
+		case i == 0:
+			text = earlyTopics[0]
+		case i < 40:
+			text = earlyTopics[i%len(earlyTopics)]
+		case i >= 310:
+			text = lateTopics[i%len(lateTopics)]
+		default:
+			text = middleTopics[i%len(middleTopics)]
+		}
+		appendFinal(at, text)
+	}
+	want[len(want)-1] = "最后核对ISO27001审核资料、机房设备清单与智能投票助手"
+	entries[len(entries)-1].Text = want[len(want)-1]
+
+	// Legacy finals (accepted_seq IS NULL) are still part of the snapshot.
+	entries = append(entries, dbmodels.MeetingMinutesEntry{
+		RoomSID: sid, EntryKey: uuid.NewString(), At: start.Add(340*4*time.Second + time.Second),
+		AcceptedSeq: nil, Text: "旧版已归档的尾部话题",
+	})
+	want = append(want, "旧版已归档的尾部话题")
+	require.NoError(t, db.CreateInBatches(entries, 100).Error)
+
+	cardEnd := start.Add(5 * time.Minute)
+	require.NoError(t, db.Create(&[]dbmodels.MeetingMinutesEntry{
+		{RoomSID: sid, EntryKey: uuid.NewString(), At: start.Add(5 * time.Minute), End: &cardEnd, Text: "阶段小结卡片不应进入整场总结"},
+		{RoomSID: sid, EntryKey: uuid.NewString(), At: start.Add(15 * time.Minute), End: &cardEnd, Text: "第二张阶段小结卡片"},
+	}).Error)
+
+	postCutoffSeq := int64(5000)
+	require.NoError(t, db.Create(&[]dbmodels.MeetingMinutesEntry{
+		{RoomSID: sid, EntryKey: uuid.NewString(), At: start.Add(20 * time.Minute), AcceptedSeq: &postCutoffSeq, Text: "请求后才定稿不应纳入"},
+		{RoomSID: sid, EntryKey: uuid.NewString(), At: start.Add(21 * time.Minute), AcceptedSeq: &postCutoffSeq, Text: "请求后第二句也不应纳入"},
+		{RoomSID: oldSID, EntryKey: uuid.NewString(), At: start, AcceptedSeq: &seq, Text: "旧房间实例不应纳入"},
+	}).Error)
+
+	snapshot := meetingSnapshot{archive: minutesArchive{db: db, roomID: roomID, tableID: tableID, sid: sid}}
+	got, err := snapshot.transcript(context.Background(), 4000)
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(got), meetingSummaryMaxBytes)
+	require.Equal(t, strings.Join(want, "\n"), got)
+	require.Contains(t, got, earlyTopics[0])
+	require.Contains(t, got, "采购降噪耳机需要对比价格")
+	require.Contains(t, got, "ISO27001审核资料")
+	require.Contains(t, got, "机房设备清单")
+	require.Contains(t, got, "智能投票助手")
+	require.NotContains(t, got, "请求后才定稿")
+	require.NotContains(t, got, "旧房间实例")
+	require.NotContains(t, got, "阶段小结卡片")
+	require.Less(t, strings.Index(got, earlyTopics[0]), strings.Index(got, "ISO27001审核资料"))
+	require.Less(t, strings.Index(got, "采购降噪耳机需要对比价格"), strings.Index(got, "机房设备清单"))
+}
+
+func TestMeetingSnapshotTranscriptBoundaryIsNotSilentlyTruncated(t *testing.T) {
+	db := newMeetingSummaryUnitDB(t)
+	require.NoError(t, db.Create(&dbmodels.MeetingMinutes{RoomSID: "sid", RoomID: "room", RoomTableID: 1}).Error)
+	snapshot := meetingSnapshot{archive: minutesArchive{db: db, roomID: "room", tableID: 1, sid: "sid"}}
+	seq := int64(1)
+
+	first := strings.Repeat("a", 20000)
+	second := strings.Repeat("b", meetingSummaryMaxBytes-20000-1)
+	require.NoError(t, db.Create(&[]dbmodels.MeetingMinutesEntry{
+		{RoomSID: "sid", EntryKey: uuid.NewString(), At: time.Now().UTC(), AcceptedSeq: &seq, Text: first},
+		{RoomSID: "sid", EntryKey: uuid.NewString(), At: time.Now().UTC().Add(time.Second), AcceptedSeq: &seq, Text: second},
+	}).Error)
+	got, err := snapshot.transcript(context.Background(), 1)
+	require.NoError(t, err)
+	require.Equal(t, first+"\n"+second, got)
+	require.Len(t, got, meetingSummaryMaxBytes)
+
+	require.NoError(t, db.Create(&dbmodels.MeetingMinutesEntry{
+		RoomSID: "sid", EntryKey: uuid.NewString(), At: time.Now().UTC().Add(2 * time.Second), AcceptedSeq: &seq, Text: "c",
+	}).Error)
+	got, err = snapshot.transcript(context.Background(), 1)
 	require.ErrorIs(t, err, ErrSummaryTooLarge)
 	require.Empty(t, got)
 }

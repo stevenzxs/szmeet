@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -267,7 +268,9 @@ func TestGenerateMeetingSummarySnapshotCutoffAndInstanceBoundary(t *testing.T) {
 	select {
 	case got := <-results:
 		require.NoError(t, got.err)
-		require.Contains(t, got.content, "# 发布会")
+		require.True(t, strings.HasPrefix(got.content, "# 会议纪要\n"))
+		require.Equal(t, 1, countLevelOneHeadings(got.content))
+		require.NotContains(t, got.content, "发布会")
 	case <-time.After(5 * time.Second):
 		t.Fatal("meeting summary request did not finish")
 	}
@@ -292,8 +295,187 @@ func TestGenerateMeetingSummarySnapshotCutoffAndInstanceBoundary(t *testing.T) {
 	f.setMetadata(meta)
 	content, err := f.model.GenerateMeetingSummary(f.ctx, f.roomID, f.sid, f.tableID)
 	require.NoError(t, err)
-	require.Contains(t, content, "# 发布会")
+	require.True(t, strings.HasPrefix(content, "# 会议纪要\n"))
+	require.NotContains(t, content, "发布会")
 	require.Equal(t, "会前末尾已定稿。\n请求前已接纳但仍在途。\n请求后定稿不应进入。", <-captured)
+}
+
+func TestGenerateMeetingSummaryLongTranscriptTailPendingAndRetryRecovery(t *testing.T) {
+	var (
+		calls    atomic.Int32
+		captured = make(chan string, 4)
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			MeetingID int64  `json:"meetingId"`
+			Text      string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if calls.Add(1) == 1 {
+			http.Error(w, "upstream failure", http.StatusInternalServerError)
+			return
+		}
+		captured <- body.Text
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"message":"success","minutes":{"title":"上游旧标题","summary":"- 覆盖ISO27001审核、机房设备清单与智能投票助手后段话题","decisions":"- 决定周五完成演练","risks":"- 尾部待入库内容需确认"},"todos":[{"content":"整理机房设备清单","owner":"徐哥","due":"周五","priority":1}]}`))
+	}))
+	defer srv.Close()
+
+	f := newMeetingSummaryFixture(t, srv.URL+"/v1/ai/minutes", nil)
+	start := time.Now().UTC().Add(-24 * time.Minute)
+	require.NoError(t, f.db.Create(&dbmodels.MeetingMinutes{RoomSID: f.sid, RoomID: f.roomID, RoomTableID: f.tableID}).Error)
+
+	earlyTopics := []string{
+		"会议开始讨论三十块钱质量问题",
+		"采购降噪耳机需要对比价格",
+		"鸡腿擀面团购预算要确认",
+		"徐哥中版文件需要尽快定稿",
+	}
+	lateTopics := []string{
+		"最后核对ISO27001审核资料",
+		"机房设备清单要逐项核对",
+		"投票助手的使用流程要确认",
+		"数据看板按角色分板块展示",
+	}
+	var entries []dbmodels.MeetingMinutesEntry
+	var wantParts []string
+	seq := int64(1000)
+	for i := 0; i < 340; i++ {
+		at := start.Add(time.Duration(i) * 4 * time.Second)
+		var text string
+		switch {
+		case i == 0:
+			text = earlyTopics[0]
+		case i < 40:
+			text = earlyTopics[i%len(earlyTopics)]
+		case i >= 310:
+			text = lateTopics[i%len(lateTopics)]
+		default:
+			text = fmt.Sprintf("中段会议讨论第%03d条", i)
+		}
+		value := seq
+		seq++
+		entries = append(entries, dbmodels.MeetingMinutesEntry{
+			RoomSID: f.sid, EntryKey: uuid.NewString(), At: at, AcceptedSeq: &value, Text: text,
+		})
+		wantParts = append(wantParts, text)
+	}
+	require.NoError(t, f.db.CreateInBatches(entries, 100).Error)
+	cardEnd := start.Add(5 * time.Minute)
+	require.NoError(t, f.db.Create(&dbmodels.MeetingMinutesEntry{
+		RoomSID: f.sid, EntryKey: uuid.NewString(), At: start.Add(5 * time.Minute), End: &cardEnd, Text: "阶段小结卡片不应进入整场总结",
+	}).Error)
+
+	// First attempt fails upstream; the busy lock must be released and a retry
+	// must take a fresh snapshot instead of reusing the failed one.
+	_, err := f.model.GenerateMeetingSummary(f.ctx, f.roomID, f.sid, f.tableID)
+	require.ErrorIs(t, err, ErrSummaryGeneration)
+	require.EqualValues(t, 1, calls.Load())
+
+	f.addFencedFinal("补充：第四段新增投票助手细节。", start.Add(23*time.Minute))
+	wantParts = append(wantParts, "补充：第四段新增投票助手细节。")
+
+	// Accepted before the retry request but still pending while the request
+	// waits for the tail to commit.
+	tailEntry, _ := f.rawFencedFinal("尾部尚未入库的机房设备清单确认", start.Add(23*time.Minute+30*time.Second))
+	wantParts = append(wantParts, "尾部尚未入库的机房设备清单确认")
+	clockBefore, err := f.rds.Get(f.ctx, f.snapshot().key("clock")).Int64()
+	require.NoError(t, err)
+
+	type result struct {
+		content string
+		err     error
+	}
+	results := make(chan result, 1)
+	requestCtx, cancel := context.WithTimeout(f.ctx, 15*time.Second)
+	defer cancel()
+	go func() {
+		content, err := f.model.GenerateMeetingSummary(requestCtx, f.roomID, f.sid, f.tableID)
+		results <- result{content, err}
+	}()
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		value, err := f.rds.Get(f.ctx, f.snapshot().key("clock")).Int64()
+		if err == nil && value > clockBefore {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("retry request did not establish a snapshot cutoff")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	postEntry, _ := f.rawFencedFinal("请求后定稿不应纳入", start.Add(24*time.Minute))
+	f.commitRawFinal(postEntry)
+	f.commitRawFinal(tailEntry)
+
+	select {
+	case got := <-results:
+		require.NoError(t, got.err)
+		require.True(t, strings.HasPrefix(got.content, "# 会议纪要\n"))
+		require.Equal(t, 1, countLevelOneHeadings(got.content))
+		require.NotContains(t, got.content, "上游旧标题")
+		require.Contains(t, got.content, "ISO27001审核、机房设备清单与智能投票助手")
+		require.Contains(t, got.content, "## 会议总结")
+		require.Contains(t, got.content, "## 关键决定")
+		require.Contains(t, got.content, "## 风险与待确认")
+		require.Contains(t, got.content, "## 待办事项")
+	case <-time.After(10 * time.Second):
+		t.Fatal("retry meeting summary request did not finish")
+	}
+	sent := <-captured
+	require.Equal(t, strings.Join(wantParts, "\n"), sent)
+	require.Contains(t, sent, earlyTopics[0])
+	require.Contains(t, sent, "ISO27001审核资料")
+	require.Contains(t, sent, "机房设备清单")
+	require.Contains(t, sent, "新增投票助手细节")
+	require.Contains(t, sent, "尾部尚未入库的机房设备清单确认")
+	require.NotContains(t, sent, "请求后定稿")
+	require.NotContains(t, sent, "阶段小结卡片")
+}
+
+func TestGenerateMeetingSummaryDrainsManyPendingFinals(t *testing.T) {
+	captured := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		captured <- body.Text
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"minutes":{"title":"发布会","summary":"摘要"}}`))
+	}))
+	defer srv.Close()
+	f := newMeetingSummaryFixture(t, srv.URL+"/v1/ai/minutes", nil)
+	require.NoError(t, f.db.Create(&dbmodels.MeetingMinutes{RoomSID: f.sid, RoomID: f.roomID, RoomTableID: f.tableID}).Error)
+
+	start := time.Now().UTC().Add(-5 * time.Minute)
+	const total = 120
+	var entries []dbmodels.MeetingMinutesEntry
+	var want []string
+	for i := 0; i < total; i++ {
+		text := fmt.Sprintf("并发分段话题-%03d", i)
+		entry, _ := f.rawFencedFinal(text, start.Add(time.Duration(i)*time.Second))
+		entries = append(entries, *entry)
+		want = append(want, text)
+	}
+	// All 120 pending markers point at rows already committed in DB; the wait
+	// loop must drain them across the ZRANGEBYSCORE 100-item batch boundary.
+	require.NoError(t, f.db.CreateInBatches(entries, 100).Error)
+
+	content, err := f.model.GenerateMeetingSummary(f.ctx, f.roomID, f.sid, f.tableID)
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(content, "# 会议纪要\n"))
+	require.Equal(t, strings.Join(want, "\n"), <-captured)
+	pending, err := f.rds.ZCard(f.ctx, f.snapshot().key("pending")).Result()
+	require.NoError(t, err)
+	require.Zero(t, pending)
 }
 
 func TestGenerateMeetingSummaryNoTranscriptLimitsAndInstanceChecks(t *testing.T) {
