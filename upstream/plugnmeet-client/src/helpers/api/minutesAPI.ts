@@ -27,7 +27,7 @@ type StatusResponse = MinutesFlags & { status: true };
 type SessionResponse = StatusResponse & { seq: number; ignored?: boolean };
 type CardsResponse = StatusResponse & { cards: MinutesSummaryCard[] };
 
-async function request<T extends StatusResponse>(path: string, init: RequestInit = {}): Promise<T> {
+function fetchMinutes(path: string, init: RequestInit, timeoutMs = 8000) {
   const baseURL = getConfigValue<string>(
     'serverUrl',
     'http://localhost:8080',
@@ -36,12 +36,16 @@ async function request<T extends StatusResponse>(path: string, init: RequestInit
   const token = store.getState().session.token || getAccessToken();
   if (!token) throw new Error('Missing room token');
 
-  const timeout = AbortSignal.timeout(8000);
-  const response = await fetch(`${baseURL.replace(/\/+$/, '')}/api/insights/minutes/${path}`, {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return fetch(`${baseURL.replace(/\/+$/, '')}/api/insights/minutes/${path}`, {
     ...init,
     headers: { ...init.headers, Authorization: token },
     signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
   });
+}
+
+async function request<T extends StatusResponse>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetchMinutes(path, init);
   if (response.status !== 200) throw new Error('Minutes request failed');
 
   const result: T = await response.json();
@@ -54,6 +58,51 @@ async function request<T extends StatusResponse>(path: string, init: RequestInit
     throw new Error('Invalid minutes response');
   }
   return result;
+}
+
+export class MeetingSummaryError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code?: string,
+    serverMessage?: string,
+  ) {
+    super(serverMessage || `Meeting summary request failed (${status})`);
+  }
+}
+
+export async function requestMeetingSummary(signal: AbortSignal) {
+  const response = await fetchMinutes('meeting-summary', { method: 'POST', signal }, 90_000);
+  if (response.status !== 200) {
+    let payload: { code?: unknown; msg?: unknown } | null = null;
+    try {
+      payload = await response.json();
+    } catch {
+      // Error status with an empty/non-JSON body still maps by HTTP status.
+    }
+    throw new MeetingSummaryError(
+      response.status,
+      typeof payload?.code === 'string' ? payload.code : undefined,
+      typeof payload?.msg === 'string' ? payload.msg : undefined,
+    );
+  }
+  const result = await response.json();
+  const roomId =
+    result?.room_id === undefined || result?.room_id === null ? '' : String(result.room_id);
+  if (
+    result?.status !== true ||
+    !roomId ||
+    typeof result.filename !== 'string' ||
+    !result.filename.trim() ||
+    typeof result.content !== 'string' ||
+    !result.content.trim()
+  ) {
+    throw new Error('Invalid meeting summary response');
+  }
+  return {
+    roomId,
+    filename: result.filename.trim(),
+    content: result.content as string,
+  };
 }
 
 export function writeMinutesSession(action: MinutesSessionAction, seq: number) {

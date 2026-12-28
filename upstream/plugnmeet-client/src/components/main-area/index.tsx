@@ -13,6 +13,7 @@ import { useMainAreaCustomCSS } from './hooks/useMainAreaCustomCSS';
 import { APP_LAYOUT_CLASSES, MAIN_AREA_DIMENSIONS } from '../../helpers/dimensions';
 import { useSidePanelResize } from './hooks/useSidePanelResize';
 import { useMinutesSessionSync } from './hooks/useMinutesSessionSync';
+import { useMeetingSummaryDownload } from './hooks/useMeetingSummaryDownload';
 import { triggerRefreshWhiteboard } from '../../store/slices/whiteboard';
 import { updateIsSidePanelOpened } from '../../store/slices/roomSettingsSlice';
 import { getMediaServerConn } from '../../helpers/livekit/utils';
@@ -36,6 +37,8 @@ const MainArea = () => {
   const dispatch = useAppDispatch();
   const mediaServerConn = getMediaServerConn();
   const minutesSession = useMinutesSessionSync();
+  const summaryDownload = useMeetingSummaryDownload();
+  const minutesOpen = useAppSelector((state) => state.bottomIconsActivity.minutesOpen);
 
   const { isRecorder, roomFeatures } = useMemo(() => {
     const session = store.getState().session;
@@ -131,9 +134,12 @@ const MainArea = () => {
   const handleSidePanelToggled = useCallback(() => {
     // This logic can be simplified now.
     // We just need to know if *any* panel is open.
-    const { activeSidePanel: rightPanel, activeLeftPanel: leftPanel } =
-      store.getState().bottomIconsActivity;
-    const anyPanelIsOpen = rightPanel !== null || leftPanel !== null;
+    const {
+      activeSidePanel: rightPanel,
+      activeLeftPanel: leftPanel,
+      minutesOpen,
+    } = store.getState().bottomIconsActivity;
+    const anyPanelIsOpen = minutesOpen || rightPanel !== null || leftPanel !== null;
     dispatch(updateIsSidePanelOpened(anyPanelIsOpen));
 
     if (isActiveWhiteboard) {
@@ -163,15 +169,6 @@ const MainArea = () => {
     wasAnyPanelOpen.current = anyPanelIsOpen;
   }, [dispatch, debouncedRefresh, isActiveWhiteboard, isRecorder]);
 
-  const rightDefaultWidth =
-    activeSidePanel === 'MINUTES'
-      ? APP_LAYOUT_CLASSES.sidePanel.minutesWidth
-      : APP_LAYOUT_CLASSES.sidePanel.defaultWidth;
-  const rightStorageKey =
-    activeSidePanel === 'MINUTES'
-      ? 'pnm-sidePanel-width:right:minutes'
-      : 'pnm-sidePanel-width:right';
-
   const {
     panelWidth: rightPanelWidth,
     isResizing: isRightResizing,
@@ -181,9 +178,23 @@ const MainArea = () => {
   } = useSidePanelResize({
     isRecorder,
     side: 'right',
-    defaultWidth: rightDefaultWidth,
-    cssVar: '--right-panel-width',
-    storageKey: rightStorageKey,
+    defaultWidth: APP_LAYOUT_CLASSES.sidePanel.defaultWidth,
+    cssVar: '--utility-panel-width',
+    storageKey: 'pnm-sidePanel-width:right',
+    onResizeEnd: isActiveWhiteboard ? () => debouncedRefresh() : undefined,
+  });
+  const {
+    panelWidth: minutesWidth,
+    isResizing: isMinutesResizing,
+    dragHandleProps: minutesDragHandleProps,
+    nudgeWidth: nudgeMinutesWidth,
+    resetWidth: resetMinutesWidth,
+  } = useSidePanelResize({
+    isRecorder,
+    side: 'right',
+    defaultWidth: APP_LAYOUT_CLASSES.sidePanel.minutesWidth,
+    cssVar: '--minutes-panel-width',
+    storageKey: 'pnm-sidePanel-width:right:minutes',
     onResizeEnd: isActiveWhiteboard ? () => debouncedRefresh() : undefined,
   });
   const {
@@ -196,7 +207,7 @@ const MainArea = () => {
     isRecorder,
     side: 'left',
     defaultWidth: APP_LAYOUT_CLASSES.sidePanel.defaultWidth,
-    cssVar: '--left-panel-width',
+    cssVar: '--chat-panel-width',
     storageKey: 'pnm-sidePanel-width:left',
     onResizeEnd: isActiveWhiteboard ? () => debouncedRefresh() : undefined,
   });
@@ -226,18 +237,55 @@ const MainArea = () => {
       })
     : t('productRoom.stage.inProgress', '会议进行中');
 
-  const isResizing = isRightResizing || isLeftResizing;
+  const isResizing = isRightResizing || isLeftResizing || isMinutesResizing;
   const anyRightPanelActive = activeSidePanel !== null;
   const anyLeftPanelActive = activeLeftPanel !== null;
+  const bothRightPanelsOpen = minutesOpen && anyRightPanelActive;
+  const chatAndMinutesOpen = minutesOpen && anyLeftPanelActive;
+  const allDocksOpen = bothRightPanelsOpen && anyLeftPanelActive;
+  const rightDockSize = bothRightPanelsOpen
+    ? '[--right-panel-width:min(var(--minutes-panel-width,450px),50vw)] xl:[--right-panel-width:calc(var(--minutes-dock-width)_+_var(--utility-dock-width))] [--minutes-dock-width:min(var(--minutes-panel-width,450px),32vw)] [--utility-dock-width:min(var(--utility-panel-width,330px),25vw)]'
+    : minutesOpen
+      ? '[--right-panel-width:min(var(--minutes-panel-width,450px),60vw)]'
+      : '[--right-panel-width:var(--utility-panel-width,330px)]';
+  // Stacked at narrow widths, adjacent on wide screens. Neither dock covers the other.
+  const mobileDockSize = allDocksOpen
+    ? '[--mobile-dock-height:min(200px,100%/3)]'
+    : '[--mobile-dock-height:min(240px,50%)]';
+  const utilityDock = bothRightPanelsOpen
+    ? 'end-0 bottom-[var(--mobile-dock-height)] h-[var(--mobile-dock-height)] md:bottom-1/2 md:h-1/2 md:w-[var(--right-panel-width)] xl:end-[var(--minutes-dock-width)] xl:bottom-0 xl:h-full xl:w-[var(--utility-dock-width)]'
+    : undefined;
+  const minutesDock = bothRightPanelsOpen
+    ? 'end-0 bottom-0 h-[var(--mobile-dock-height)] md:h-1/2 md:w-[var(--right-panel-width)] xl:h-full xl:w-[var(--minutes-dock-width)]'
+    : chatAndMinutesOpen
+      ? 'end-0 bottom-0 h-[var(--mobile-dock-height)] md:h-full md:w-[var(--right-panel-width)]'
+      : undefined;
+  const chatBottom = allDocksOpen
+    ? 'bottom-[calc(2*var(--mobile-dock-height))]'
+    : 'bottom-[var(--mobile-dock-height)]';
+  const chatDock = chatAndMinutesOpen
+    ? `start-0 ${chatBottom} h-[var(--mobile-dock-height)] md:bottom-0 md:h-full ${APP_LAYOUT_CLASSES.sidePanel.leftWidth}`
+    : undefined;
+  const chatDockSize = chatAndMinutesOpen
+    ? '[--left-panel-width:min(var(--chat-panel-width,330px),40vw)] xl:[--left-panel-width:var(--chat-panel-width,330px)]'
+    : '[--left-panel-width:var(--chat-panel-width,330px)]';
+  const mobileDockPadding = allDocksOpen
+    ? 'max-md:pb-[calc(3*var(--mobile-dock-height))]!'
+    : bothRightPanelsOpen || chatAndMinutesOpen
+      ? 'max-md:pb-[calc(2*var(--mobile-dock-height))]!'
+      : '';
   const mainAreaClasses = `plugNmeet-app-main-area overflow-hidden relative flex flex-1 w-full bg-suite-stage dark:bg-suite-stage-dark ${customCSS} column-camera-width-${columnCameraWidth} column-camera-position-${columnCameraPosition} ${isResizing ? 'side-panel-resizing' : ''}`;
   const middleAreaClasses = `middle-area relative flex h-full w-full flex-col gap-3 p-3 transition-all duration-300 md:gap-4 md:p-6 ${
-    activeSidePanel ? APP_LAYOUT_CLASSES.middleAreaOpen : ''
+    anyRightPanelActive || minutesOpen ? APP_LAYOUT_CLASSES.middleAreaOpen : ''
   } ${activeLeftPanel ? APP_LAYOUT_CLASSES.middleAreaLeftOpen : ''} ${
     isResizing ? 'transition-none!' : ''
-  }`;
+  } ${mobileDockPadding}`;
 
   return (
-    <div id="main-area" className={mainAreaClasses}>
+    <div
+      id="main-area"
+      className={`${mainAreaClasses} ${rightDockSize} ${chatDockSize} ${mobileDockSize}`}
+    >
       <div className="inner flex min-h-0 flex-1 justify-between">
         <div className={middleAreaClasses}>
           {isNatsServerConnected && (
@@ -258,7 +306,7 @@ const MainArea = () => {
               <div className="relative min-h-0 w-full flex-1">
                 <div className="pointer-events-none absolute top-2 start-1/2 z-[9999] w-full -translate-x-1/2 [will-change:transform] [backface-visibility:hidden] rtl:translate-x-1/2">
                   <ActiveSpeakers
-                    activeSidePanel={activeSidePanel}
+                    activeSidePanel={minutesOpen ? 'MINUTES' : activeSidePanel}
                     activeLeftPanel={activeLeftPanel}
                   />
                 </div>
@@ -297,6 +345,7 @@ const MainArea = () => {
           <SidePanel
             side="left"
             isActive={activeLeftPanel === 'CHAT'}
+            dockClassName={chatDock}
             panelClass="chat-panel"
             ariaLabel="Chat panel"
             onToggle={handleSidePanelToggled}
@@ -312,6 +361,7 @@ const MainArea = () => {
         <SidePanel
           side="right"
           isActive={activeSidePanel === 'PARTICIPANTS'}
+          dockClassName={utilityDock}
           panelClass="participants-panel"
           ariaLabel={t('left-panel.participants', { total: '' }).toString().replace(' ()', '')}
           onToggle={handleSidePanelToggled}
@@ -319,28 +369,30 @@ const MainArea = () => {
           panelWidthForA11y={rightPanelWidth}
           onNudgeWidth={nudgeRightWidth}
           onResetWidth={resetRightWidth}
-          anyPanelActive={anyRightPanelActive}
+          anyPanelActive={anyRightPanelActive || minutesOpen}
         >
           <ParticipantsComponent />
         </SidePanel>
         <SidePanel
           side="right"
-          isActive={activeSidePanel === 'MINUTES'}
+          isActive={minutesOpen}
+          dockClassName={minutesDock}
           panelClass="minutes-panel"
           ariaLabel={t('productRoom.minutes.title')}
           onToggle={handleSidePanelToggled}
-          dragHandleProps={rightDragHandleProps}
-          panelWidthForA11y={rightPanelWidth}
-          onNudgeWidth={nudgeRightWidth}
-          onResetWidth={resetRightWidth}
+          dragHandleProps={minutesDragHandleProps}
+          panelWidthForA11y={minutesWidth}
+          onNudgeWidth={nudgeMinutesWidth}
+          onResetWidth={resetMinutesWidth}
           anyPanelActive={anyRightPanelActive}
         >
-          <MinutesPanel open={activeSidePanel === 'MINUTES'} {...minutesSession} />
+          <MinutesPanel open={minutesOpen} {...minutesSession} summaryDownload={summaryDownload} />
         </SidePanel>
         {roomFeatures?.pollsFeatures?.isAllow && (
           <SidePanel
             side="right"
             isActive={activeSidePanel === 'POLLS'}
+            dockClassName={utilityDock}
             panelClass="polls-panel"
             ariaLabel="Polls panel"
             onToggle={handleSidePanelToggled}
@@ -348,7 +400,7 @@ const MainArea = () => {
             panelWidthForA11y={rightPanelWidth}
             onNudgeWidth={nudgeRightWidth}
             onResetWidth={resetRightWidth}
-            anyPanelActive={anyRightPanelActive}
+            anyPanelActive={anyRightPanelActive || minutesOpen}
           >
             <PollsComponent />
           </SidePanel>
@@ -357,6 +409,7 @@ const MainArea = () => {
           <SidePanel
             side="right"
             isActive={activeSidePanel === 'BREAKOUT_ROOMS'}
+            dockClassName={utilityDock}
             panelClass="breakout-rooms-panel"
             ariaLabel={t('breakout-room.rooms-panel-title').toString()}
             onToggle={handleSidePanelToggled}
@@ -364,7 +417,7 @@ const MainArea = () => {
             panelWidthForA11y={rightPanelWidth}
             onNudgeWidth={nudgeRightWidth}
             onResetWidth={resetRightWidth}
-            anyPanelActive={anyRightPanelActive}
+            anyPanelActive={anyRightPanelActive || minutesOpen}
           >
             <RoomsPanel />
           </SidePanel>

@@ -7,6 +7,7 @@ import {
   FileDownload,
   FileText,
   Hash,
+  Pencil,
   Plus,
   Refresh,
   Trash,
@@ -27,6 +28,7 @@ import { apiRequest, PortalUser } from '../api';
 import JoinMeetingDialog from '../components/JoinMeetingDialog';
 import MinutesDetailDialog from '../components/MinutesDetailDialog';
 import PortalRail from '../components/PortalRail';
+import QuickMeetingTitleDialog from '../components/QuickMeetingTitleDialog';
 import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleMeetingDialog';
 import AdminPagination from '../components/admin/AdminPagination';
 import { downloadMeetingMinutes } from '../minutesDownload';
@@ -102,6 +104,8 @@ const HomePage: React.FC = () => {
   const [minutesTarget, setMinutesTarget] = useState<HistoryMeeting | null>(null);
   const [error, setError] = useState('');
   const [loadingQuick, setLoadingQuick] = useState(false);
+  const [quickTitle, setQuickTitle] = useState<string | null>(null);
+  const [showQuickTitleEdit, setShowQuickTitleEdit] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [downloadingRoom, setDownloadingRoom] = useState<string | null>(null);
 
@@ -194,7 +198,7 @@ const HomePage: React.FC = () => {
       const res = await apiRequest<{ token: string }>('/api/v1/meetings/quick', {
         method: 'POST',
         auth: true,
-        body: {},
+        body: quickTitle ? { title: quickTitle } : {},
       });
       window.location.href = `/?access_token=${encodeURIComponent(res.token)}`;
     } catch (err) {
@@ -267,10 +271,12 @@ const HomePage: React.FC = () => {
 
   const now = new Date();
   const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  const defaultQuickTitle = user?.username ? `${user.username} 的快速会议` : 'admin 的快速会议';
+  const pendingQuickTitle = quickTitle ?? defaultQuickTitle;
   const quickActions = [
     { label: '加入会议', icon: Plus, onClick: () => setShowJoin(true) },
     { label: '预定会议', icon: Check, onClick: () => setShowSchedule(true) },
-    { label: '快速会议', icon: Bolt, onClick: startQuick, loading: loadingQuick },
+    { label: '快速会议', icon: Bolt, onClick: startQuick, loading: loadingQuick, editable: true },
     {
       label: '会议号',
       icon: Hash,
@@ -512,13 +518,15 @@ const HomePage: React.FC = () => {
           <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-6">
             {quickActions.map((a) => {
               const Icon = a.icon;
-              return (
+              const actionButton = (
                 <button
-                  key={a.label}
                   type="button"
                   onClick={a.onClick}
                   disabled={a.loading}
-                  className="group flex w-full cursor-pointer flex-col items-center gap-2.5 disabled:opacity-60"
+                  className={cn(
+                    'group flex cursor-pointer flex-col items-center gap-2.5 disabled:opacity-60',
+                    a.editable ? 'w-[96px]' : 'w-full',
+                  )}
                 >
                   <span
                     aria-hidden="true"
@@ -530,6 +538,34 @@ const HomePage: React.FC = () => {
                     {a.label}
                   </span>
                 </button>
+              );
+              if (!a.editable) {
+                return (
+                  <div key={a.label} className="flex w-full justify-center">
+                    {actionButton}
+                  </div>
+                );
+              }
+              return (
+                <div key={a.label} className="relative flex w-full justify-center">
+                  {actionButton}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="编辑会议主题"
+                        onClick={() => setShowQuickTitleEdit(true)}
+                        style={{ insetInlineStart: 'max(0px, calc(50% - 84px))' }}
+                        className="absolute top-8 inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-suite-muted transition-colors hover:bg-suite-subtle hover:text-suite-text focus-visible:ring-2 focus-visible:ring-suite-primary/40 focus-visible:outline-none dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark"
+                      >
+                        <Pencil width={15} height={15} aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" collisionPadding={8}>
+                      编辑会议主题
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
               );
             })}
           </div>
@@ -584,6 +620,15 @@ const HomePage: React.FC = () => {
         />
       )}
       {showJoin && <JoinMeetingDialog initialRoomId={roomId} onClose={() => setShowJoin(false)} />}
+      <QuickMeetingTitleDialog
+        open={showQuickTitleEdit}
+        initialTitle={pendingQuickTitle}
+        onClose={() => setShowQuickTitleEdit(false)}
+        onConfirm={(title) => {
+          setQuickTitle(title);
+          setShowQuickTitleEdit(false);
+        }}
+      />
       <MinutesDetailDialog meeting={minutesTarget} onClose={() => setMinutesTarget(null)} />
 
       <Dialog

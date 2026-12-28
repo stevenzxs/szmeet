@@ -47,12 +47,14 @@ vi.mock('react-i18next', () => ({
 let container: HTMLDivElement;
 let root: Root;
 let onToggleSummary: Mock<() => void>;
+let summaryDownload: { download: Mock<() => Promise<void>>; pending: boolean; error: string };
 
 const renderPanel = (canControl = true, overrides?: { blocked?: boolean; open?: boolean }) => {
   act(() => {
     root.render(
       React.createElement(MinutesPanel, {
         onToggleSummary,
+        summaryDownload,
         canControl,
         blocked: overrides?.blocked ?? false,
         open: overrides?.open ?? true,
@@ -154,6 +156,7 @@ describe('minutes panel', () => {
     mockState.minutesPanel = seedTimeline();
     mockState.speechServices.showLocalSubtitles = true;
     onToggleSummary = vi.fn();
+    summaryDownload = { download: vi.fn(async () => {}), pending: false, error: '' };
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -172,7 +175,8 @@ describe('minutes panel', () => {
     const panel = container.querySelector('[data-minutes-panel="true"]')!;
     expect(panel).not.toBeNull();
     expect(panel.querySelector('h3')?.textContent).toBe('会议纪要');
-    for (const label of ['下载会议纪要', '关闭会议纪要', '停止会中总结']) {
+    expect(panel.querySelectorAll('header button')).toHaveLength(1);
+    for (const label of ['下载会议纪要', '停止会中总结']) {
       const btn = panel.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
       expect(btn).not.toBeNull();
       expect(btn.querySelector('svg')).not.toBeNull();
@@ -225,87 +229,39 @@ describe('minutes panel', () => {
     }
   });
 
-  it('exports downloaded Markdown with ## 小结 (...), speaker prefixes, punctuation and clean Chinese spacing', async () => {
-    let exported: Blob | undefined;
-    vi.spyOn(URL, 'createObjectURL').mockImplementation((obj) => {
-      exported = obj as Blob;
-      return 'blob:minutes-test';
-    });
-    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-
+  it('downloads from the header even without any stage summaries and removes the sticky document', () => {
+    mockState.minutesPanel = {
+      ...mockState.minutesPanel,
+      items: mockState.minutesPanel.items.filter((item) => item.kind === 'transcript'),
+    };
     renderPanel();
-    container.querySelector<HTMLButtonElement>('button[aria-label="下载会议纪要"]')!.click();
-
-    expect(clickSpy).toHaveBeenCalledOnce();
-    expect(exported).toBeDefined();
-    const text = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsText(exported!);
-    });
-    expect(text).toContain('# 会议纪要');
-    expect(text).toMatch(/## 小结 \([^\n]+\)/);
-    expect(text).not.toContain('阶段总结');
-    expect(text).toContain('管理员(u-15-aaa): 大家好！今天我们讨论，');
-    expect(text).toContain('张三(u-15-bbb): 好的没问题。');
-    const transcriptLines = text.split('\n\n').filter((line) => line.includes('): '));
-    expect(transcriptLines.length).toBeGreaterThanOrEqual(2);
-    for (const line of transcriptLines) {
-      expect(line).not.toMatch(/[一-龥。，、！？；：]\s+[一-龥]/);
-      expect(line).not.toContain('\n');
-    }
-  });
-
-  it('renders a sticky collapsible 会议纪要 document card that mirrors the download content', () => {
-    renderPanel();
-    const card = container.querySelector<HTMLElement>('[data-minutes-document-card="true"]')!;
-    expect(card).not.toBeNull();
-    expect(card.textContent).toContain('会议纪要');
-
-    const toggle = card.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
-    expect(toggle).not.toBeNull();
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-
-    const downloadBtn = card.querySelector<HTMLButtonElement>(
-      'button[data-minutes-document-download]',
+    const button = container.querySelector<HTMLButtonElement>(
+      'header button[data-minutes-header-download]',
     )!;
-    expect(downloadBtn).not.toBeNull();
-    expect(downloadBtn.getAttribute('aria-label')).toBe('下载会议纪要');
-    expect(downloadBtn.textContent).toBe('');
-
-    // The document body mirrors the transcript + summary content without re-using the
-    // interactive data-minutes-transcript / data-minutes-summary-card attributes.
-    const content = card.querySelector<HTMLElement>('[data-minutes-document-content="true"]')!;
-    expect(content).not.toBeNull();
-    expect(content.textContent).toContain('管理员(u-15-aaa): 大家好！今天我们讨论，');
-    expect(content.textContent).toContain('张三(u-15-bbb): 好的没问题。');
-    expect(content.textContent).toContain('小结');
-    expect(content.querySelector('[data-minutes-transcript]')).toBeNull();
-    expect(content.querySelector('[data-minutes-summary-card]')).toBeNull();
-
-    // Collapsing hides the body (aria-expanded=false), expanding restores it.
-    act(() => {
-      toggle.click();
-    });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(card.querySelector('[data-minutes-document-content="true"]')).toBeNull();
-    act(() => {
-      toggle.click();
-    });
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(card.querySelector('[data-minutes-document-content="true"]')).not.toBeNull();
+    expect(button.disabled).toBe(false);
+    expect(container.querySelector('[data-minutes-document-card]')).toBeNull();
+    expect(container.querySelectorAll('[data-minutes-transcript]')).toHaveLength(2);
+    act(() => button.click());
+    expect(summaryDownload.download).toHaveBeenCalledOnce();
   });
 
-  it('renders the sticky document card before the transcript stream inside the content area', () => {
+  it('announces generation while pending and exposes failure feedback with the action restored', () => {
+    summaryDownload.pending = true;
     renderPanel();
-    const content = container.querySelector<HTMLElement>('[data-minutes-content="true"]')!;
-    const card = content.querySelector<HTMLElement>('[data-minutes-document-card="true"]')!;
-    const firstTranscript = content.querySelector<HTMLElement>('[data-minutes-transcript="true"]')!;
-    expect(
-      card.compareDocumentPosition(firstTranscript) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const button = container.querySelector<HTMLButtonElement>(
+      'header button[data-minutes-header-download]',
+    )!;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(container.textContent).toContain('正在生成会议总结…');
+    summaryDownload.pending = false;
+    summaryDownload.error = '会议总结生成失败，请重试';
+    renderPanel(false);
+    // Download is not client-gated by role; the server decides and the API response is shown.
+    expect(button.disabled).toBe(false);
+    expect(container.querySelector('[role="status"]')?.textContent).toContain(
+      '会议总结生成失败，请重试',
+    );
   });
 
   it('keeps the footer summary control pure icon with summary-only callback', () => {

@@ -23,6 +23,14 @@ const webcamIcon = readFileSync(
   new URL('../../components/footer/icons/webcam.tsx', import.meta.url),
   'utf8',
 );
+const minutesPanel = readFileSync(
+  new URL('../../components/insights-ai/minutesPanel.tsx', import.meta.url),
+  'utf8',
+);
+const meetingMinutesButton = readFileSync(
+  new URL('../../components/footer/icons/meetingMinutes.tsx', import.meta.url),
+  'utf8',
+);
 
 describe('meeting room drawer widths & control bar contract', () => {
   it('uses 330px default drawers and a 450px minutes drawer within 280-480px resize bounds', () => {
@@ -43,10 +51,12 @@ describe('meeting room drawer widths & control bar contract', () => {
   });
 
   it('wires independent CSS vars and storage keys per docked panel in MainArea', () => {
-    expect(mainArea).toContain("activeSidePanel === 'MINUTES'");
+    expect(mainArea).toContain('isActive={minutesOpen}');
+    expect(mainArea).toContain("isActive={activeSidePanel === 'POLLS'}");
     expect(mainArea).toContain('APP_LAYOUT_CLASSES.sidePanel.minutesWidth');
-    expect(mainArea).toContain("cssVar: '--right-panel-width'");
-    expect(mainArea).toContain("cssVar: '--left-panel-width'");
+    expect(mainArea).toContain("cssVar: '--minutes-panel-width'");
+    expect(mainArea).toContain("cssVar: '--utility-panel-width'");
+    expect(mainArea).toContain("cssVar: '--chat-panel-width'");
     expect(mainArea).toContain("'pnm-sidePanel-width:right:minutes'");
     expect(mainArea).toContain("'pnm-sidePanel-width:left'");
     expect(resizeHook).toContain('el.style.setProperty(cssVar');
@@ -60,5 +70,23 @@ describe('meeting room drawer widths & control bar contract', () => {
     expect(micIcon).toContain('{currentRoom && (');
     expect(webcamIcon).toContain('{currentRoom && (');
     expect(footer).toContain('<MeetingMinutesButton key={key} />');
+  });
+
+  it('keeps the minutes drawer open alongside other tools and removes its sticky card and close X', () => {
+    expect(mainArea).not.toContain("activeSidePanel === 'MINUTES'");
+    expect(mainArea).toContain('const bothRightPanelsOpen = minutesOpen && anyRightPanelActive');
+    expect(mainArea).toContain('const allDocksOpen = bothRightPanelsOpen && anyLeftPanelActive');
+    expect(mainArea).toContain('max-md:pb-[calc(2*var(--mobile-dock-height))]!');
+    expect(mainArea).toContain('max-md:pb-[calc(3*var(--mobile-dock-height))]!');
+    expect(meetingMinutesButton).toContain('minutesOpen');
+    expect(meetingMinutesButton).toContain('toggleMinutesPanel');
+    expect(minutesPanel).not.toContain('data-minutes-document-card');
+    expect(minutesPanel).not.toContain('关闭会议纪要');
+    expect(minutesPanel).toContain('data-minutes-header-download');
+    expect(minutesPanel).toContain(
+      'className="flex h-12 shrink-0 items-center justify-between gap-2',
+    );
+    expect(minutesPanel).toContain('正在生成会议总结…');
+    expect(minutesPanel).toContain('disabled={summaryDownload.pending}');
   });
 });

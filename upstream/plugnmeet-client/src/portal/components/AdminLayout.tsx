@@ -78,7 +78,7 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
           <div className="mb-4 flex items-center justify-between md:mb-6 md:block">
             <Brand />
             <div className="flex items-center gap-1 md:hidden">
-              <ThemeToggle syncServerTheme />
+              <ThemeToggle iconOnly syncServerTheme />
               <button
                 type="button"
                 aria-label="退出登录"
@@ -119,7 +119,7 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
           </nav>
 
           <div className="mt-auto hidden flex-col items-start gap-1 md:flex">
-            <ThemeToggle className="px-2" syncServerTheme />
+            <ThemeToggle iconOnly syncServerTheme />
             <button
               type="button"
               aria-label="退出登录"

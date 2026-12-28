@@ -13,7 +13,7 @@ export const ThemeToggle: React.FC<{
   iconOnly?: boolean;
   /** 仅管理后台外壳传 true：本地即时切换的同时持久化到后端主题接口。 */
   syncServerTheme?: boolean;
-}> = ({ className, iconOnly = false, syncServerTheme = false }) => {
+}> = ({ className, iconOnly = true, syncServerTheme = false }) => {
   const [theme, setTheme] = usePortalTheme();
   const dark = theme === 'dark';
   return (

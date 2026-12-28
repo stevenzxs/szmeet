@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { SpeechIconSVG } from '../../../assets/Icons/SpeechIconSVG';
 import { store, useAppDispatch, useAppSelector } from '../../../store';
 import { updateDisplaySpeechSettingOptionsModal } from '../../../store/slices/bottomIconsActivitySlice';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../ui/tooltip';
 
 const Translation = () => {
   const dispatch = useAppDispatch();
@@ -51,13 +52,12 @@ const Translation = () => {
   const innerDivClasses = clsx(
     'footer-icon-bg h-full w-full flex items-center justify-center rounded-[12px] 3xl:rounded-[15px] border border-Gray-300 dark:border-Gray-700 shadow-sm transition-all duration-300 hover:bg-gray-100 dark:hover:bg-Gray-700 text-Gray-950 dark:text-white bg-white dark:bg-Gray-800',
     {
-      'has-tooltip': showTooltip,
       'bg-gray-100 dark:bg-Gray-700': isActiveDisplaySpeechSettingOptionsModal,
       'bg-white dark:bg-Gray-800': !isActiveDisplaySpeechSettingOptionsModal,
     },
   );
 
-  return (
+  const button = (
     <button
       type="button"
       className={wrapperClasses}
@@ -65,10 +65,20 @@ const Translation = () => {
       aria-label={tooltipText.toString()}
     >
       <div className={innerDivClasses}>
-        <span className="tooltip">{tooltipText}</span>
         <SpeechIconSVG classes="h-5 w-auto" />
       </div>
     </button>
+  );
+
+  return showTooltip ? (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipContent collisionPadding={8}>{tooltipText}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  ) : (
+    button
   );
 };
 

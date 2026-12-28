@@ -52,7 +52,7 @@ export function useMinutesSessionSync() {
         !features?.endToEndEncryptionFeatures?.enabledSelfInsertEncryptionKey;
       controller.sync({
         generation: minutesPanel.generation,
-        open: bottomIconsActivity.activeSidePanel === 'MINUTES',
+        open: bottomIconsActivity.minutesOpen,
         canRead,
         canControl: canRead && session.currentUser?.metadata?.isAdmin === true,
       });

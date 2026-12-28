@@ -16,6 +16,7 @@ interface SidePanelProps {
   onToggle: (isOpen: boolean) => void;
   ariaLabel: string;
   side?: 'left' | 'right';
+  dockClassName?: string;
   dragHandleProps?: ISidePanelDragHandleProps | null;
   panelWidthForA11y?: number | null;
   onNudgeWidth?: (delta: number) => void;
@@ -30,6 +31,7 @@ const SidePanel = ({
   onToggle,
   ariaLabel,
   side = 'right',
+  dockClassName,
   dragHandleProps = null,
   panelWidthForA11y = null,
   onNudgeWidth,
@@ -63,11 +65,16 @@ const SidePanel = ({
       <div
         className={clsx(
           panelClass,
-          'group/sidepanel bottom-0 absolute z-20 w-full',
-          isLeft ? APP_LAYOUT_CLASSES.sidePanel.leftWidth : APP_LAYOUT_CLASSES.sidePanel.rightWidth,
-          APP_LAYOUT_CLASSES.sidePanel.mobileHeight,
-          'md:h-full',
-          isLeft ? 'start-0' : 'end-0',
+          'group/sidepanel absolute z-20 w-full',
+          dockClassName ??
+            clsx(
+              'bottom-0 md:h-full',
+              isLeft
+                ? APP_LAYOUT_CLASSES.sidePanel.leftWidth
+                : APP_LAYOUT_CLASSES.sidePanel.rightWidth,
+              APP_LAYOUT_CLASSES.sidePanel.mobileHeight,
+              isLeft ? 'start-0' : 'end-0',
+            ),
         )}
         role="complementary"
         aria-label={ariaLabel}

@@ -1,12 +1,6 @@
 export type DeviceOrientation = 'landscape' | 'portrait';
 
-export type SidePanelType =
-  | 'CHAT'
-  | 'PARTICIPANTS'
-  | 'POLLS'
-  | 'BREAKOUT_ROOMS'
-  | 'MINUTES'
-  | null;
+export type SidePanelType = 'CHAT' | 'PARTICIPANTS' | 'POLLS' | 'BREAKOUT_ROOMS' | 'MINUTES' | null;
 
 export interface IBottomIconsSlice {
   isActiveMicrophone: boolean;
@@ -18,8 +12,9 @@ export interface IBottomIconsSlice {
   isActiveWhiteboard: boolean;
   isActiveInsightsAiTextChat: boolean;
 
-  /** Right-docked panel (participants, polls, breakout rooms, minutes). */
-  activeSidePanel: SidePanelType;
+  /** Right-docked panel (participants, polls, breakout rooms). */
+  activeSidePanel: Exclude<SidePanelType, 'MINUTES' | 'CHAT'>;
+  minutesOpen: boolean;
   /** Left-docked panel (chat). */
   activeLeftPanel: SidePanelType;
 
