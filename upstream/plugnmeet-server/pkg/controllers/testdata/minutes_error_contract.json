@@ -1,0 +1,57 @@
+{
+  "in_meeting_empty_transcript": {
+    "http_status": 409,
+    "body": {
+      "status": false,
+      "code": "no_transcript",
+      "msg": "no finalized transcript is available"
+    }
+  },
+  "history_empty_states": {
+    "http_status": 404,
+    "scenarios": [
+      "non_owner",
+      "nonexistent",
+      "no_minutes",
+      "cards_only"
+    ],
+    "body": {
+      "status": false,
+      "code": "minutes_not_found",
+      "error": "minutes_not_found",
+      "msg": "暂无会议纪要"
+    }
+  },
+  "history_errors": {
+    "404": {
+      "code": "minutes_not_found",
+      "error": "minutes_not_found",
+      "msg": "暂无会议纪要"
+    },
+    "409": {
+      "code": "minutes_generating",
+      "error": "minutes_generating",
+      "msg": "会议纪要正在生成中，请稍后重试"
+    },
+    "422": {
+      "code": "transcript_too_large",
+      "error": "transcript_too_large",
+      "msg": "转写内容超出可生成会议纪要的长度"
+    },
+    "502": {
+      "code": "summary_generation_failed",
+      "error": "summary_generation_failed",
+      "msg": "会议纪要生成失败，请重试"
+    },
+    "503": {
+      "code": "minutes_unavailable",
+      "error": "minutes_unavailable",
+      "msg": "会议纪要暂不可用，请稍后重试"
+    },
+    "504": {
+      "code": "summary_timeout",
+      "error": "summary_timeout",
+      "msg": "会议纪要生成超时，请稍后重试"
+    }
+  }
+}

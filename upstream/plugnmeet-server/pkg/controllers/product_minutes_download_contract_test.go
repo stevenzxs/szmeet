@@ -1,8 +1,12 @@
 package controllers
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,7 +18,34 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights"
 )
 
+type minutesErrorContractFixture struct {
+	InMeetingEmptyTranscript struct {
+		HTTPStatus int            `json:"http_status"`
+		Body       map[string]any `json:"body"`
+	} `json:"in_meeting_empty_transcript"`
+	HistoryEmptyStates struct {
+		HTTPStatus int            `json:"http_status"`
+		Scenarios  []string       `json:"scenarios"`
+		Body       map[string]any `json:"body"`
+	} `json:"history_empty_states"`
+	HistoryErrors map[string]map[string]any `json:"history_errors"`
+}
+
+func loadMinutesErrorContractFixture(t *testing.T) minutesErrorContractFixture {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "minutes_error_contract.json"))
+	if err != nil {
+		t.Fatalf("read minutes error contract fixture: %v", err)
+	}
+	var fixture minutesErrorContractFixture
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatalf("decode minutes error contract fixture: %v", err)
+	}
+	return fixture
+}
+
 func TestHistoryMinutesDownloadContractStatesAndLegacyConversion(t *testing.T) {
+	fixture := loadMinutesErrorContractFixture(t)
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -133,6 +164,8 @@ func TestHistoryMinutesDownloadContractStatesAndLegacyConversion(t *testing.T) {
 		{rooms[2], owner, 503},
 		{rooms[3], owner, 404},
 		{rooms[4], owner, 422},
+		{"missing-room", owner, 404},
+		{"missing-room", admin, 404},
 	} {
 		resp, body := doJSON(env.app, http.MethodGet, "/api/v1/meetings/"+tc.roomID+"/minutes-download", tc.token, nil)
 		if resp.StatusCode != tc.status {
@@ -150,11 +183,38 @@ func TestHistoryMinutesDownloadContractStatesAndLegacyConversion(t *testing.T) {
 			422: "transcript_too_large",
 			503: "minutes_unavailable",
 		}[tc.status]
-		if body["status"] != false || body["code"] != code || body["error"] != code || body["msg"] == nil {
-			t.Fatalf("%s: unexpected portal error shape: %+v", tc.roomID, body)
+		contractBody := fixture.HistoryErrors[strconv.Itoa(tc.status)]
+		if body["status"] != false || body["code"] != code || body["error"] != code || body["msg"] == nil ||
+			body["code"] != contractBody["code"] || body["error"] != contractBody["error"] || body["msg"] != contractBody["msg"] {
+			t.Fatalf("%s: unexpected portal error shape: %+v (fixture=%+v)", tc.roomID, body, contractBody)
 		}
 		if tc.status == 409 && resp.Header.Get("Retry-After") != "5" {
 			t.Fatalf("expected Retry-After header, got %v", resp.Header)
+		}
+	}
+	// Non-owner, nonexistent room and no-minutes (including cards-only) all
+	// return the exact same portal-readable 404 body. Portal ApiError reads
+	// data.error; code is kept in sync for clients reading data.code.
+	expected404 := fixture.HistoryEmptyStates.Body
+	for _, tc := range []struct {
+		name, roomID, token string
+	}{
+		{"non-owner", rooms[0], other},
+		{"nonexistent owned", "missing-room", owner},
+		{"nonexistent admin", "missing-room", admin},
+		{"no-minutes cards-only", rooms[3], owner},
+	} {
+		resp, body := doJSON(env.app, http.MethodGet, "/api/v1/meetings/"+tc.roomID+"/minutes-download", tc.token, nil)
+		if resp.StatusCode != fixture.HistoryEmptyStates.HTTPStatus || len(body) != len(expected404) {
+			t.Fatalf("%s: expected unified 404 contract, got %d %+v", tc.name, resp.StatusCode, body)
+		}
+		for k, want := range expected404 {
+			if body[k] != want {
+				t.Fatalf("%s: 404 contract field %q = %v, want %v (body=%+v)", tc.name, k, body[k], want, body)
+			}
+		}
+		if body["content"] != nil || !strings.Contains(resp.Header.Get("Cache-Control"), "no-store") {
+			t.Fatalf("%s: 404 must be body-free/no-store: %d %+v %v", tc.name, resp.StatusCode, body, resp.Header)
 		}
 	}
 

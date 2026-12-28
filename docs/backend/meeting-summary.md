@@ -57,6 +57,19 @@
 - `minutes_status`：`none` | `generating` | `ready` | `unavailable`
 - `has_minutes === (minutes_status === "ready")`；`ready` 表示可下载（已冻结缓存或可转换旧归档）。下载资格与之一致：`ready` 正常 200（首次旧归档转换可能受并发/超限/临时上游失败影响并返回上表错误）；`generating` 返回 409；`unavailable` 按原因返回 422（`transcript_too_large`）或 503；`none` 返回 404。
 
+## 空态业务码与门户解析契约
+
+- **会中空态**：前端不再依赖时间线本地空判；已鉴权且空闲的房间管理员直接 `POST /api/insights/minutes/meeting-summary`，以后端截点结果为准。当前房间实例无可用 final 转写时统一 HTTP 409：`{"status":false,"code":"no_transcript","msg":"no finalized transcript is available"}`（no-store），不调用上游；会中 `minutesAPI` 读取响应 `code` 字段。422/429/502/503/504 等既有错误码保持不变。
+- **历史空态**：历史入口的 `minutes_status`/`has_minutes` 可能已过期，点击下载仍允许发起请求；后端对**非属主、会议不存在、无纪要（含旧卡片-only 不可转换归档）**统一返回完全一致的 HTTP 404 响应，不泄漏存在性差异：
+
+```json
+{"status": false, "code": "minutes_not_found", "error": "minutes_not_found", "msg": "暂无会议纪要"}
+```
+
+  门户 `apiRequest` 现有解析读取 `data.error` 映射为 `ApiError.code`，因此历史所有错误响应同时保留 `code` 与 `error` 且两者永远同值（`code` 供直接读取业务码的客户端）；前端收到 404 后提示「暂无会议纪要」并刷新列表/可用性。
+- **契约 fixture**：后端契约测试 fixture 位于 `upstream/plugnmeet-server/pkg/controllers/testdata/minutes_error_contract.json`，固定会中 409 `no_transcript` 与历史 404 统一空态响应体（含 `code`/`error` 同值与中文 `msg`）以及历史 409/422/502/503/504 错误体；测试 `TestMeetingSummaryHTTPEndToEnd` 与 `TestHistoryMinutesDownloadContractStatesAndLegacyConversion` 直接读取该 fixture 校验实际响应。
+- 历史其他错误响应固定 `{status:false, code, error, msg}`（`code === error`）；400/401/500 沿用 portal 既有错误形状。
+
 ## 统一 Markdown 格式
 
 会中与历史使用同一后端渲染器：
