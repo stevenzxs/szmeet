@@ -213,15 +213,16 @@ func (mc *ProductMeetingController) HandleHistory(c fiber.Ctx) error {
 	out := make([]fiber.Map, 0, len(list))
 	for _, item := range list {
 		out = append(out, fiber.Map{
-			"room_id":       item.RoomID,
-			"title":         item.Title,
-			"start_time":    item.StartTime.Format(time.RFC3339),
-			"end_time":      item.EndTime.Format(time.RFC3339),
-			"status":        item.Status,
-			"has_recording": item.HasRecording,
-			"has_summary":   item.HasSummary,
-			"has_minutes":   item.HasMinutes,
-			"is_owner":      item.HostUserID == user.ID,
+			"room_id":        item.RoomID,
+			"title":          item.Title,
+			"start_time":     item.StartTime.Format(time.RFC3339),
+			"end_time":       item.EndTime.Format(time.RFC3339),
+			"status":         item.Status,
+			"has_recording":  item.HasRecording,
+			"has_summary":    item.HasSummary,
+			"has_minutes":    item.HasMinutes,
+			"minutes_status": item.MinutesStatus,
+			"is_owner":       item.HostUserID == user.ID,
 		})
 	}
 	resp := fiber.Map{"status": true, "meetings": out}

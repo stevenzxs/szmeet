@@ -104,42 +104,62 @@ func (m meetingSnapshot) waitForFinals(ctx context.Context, cutoff int64) error 
 // rejected with transcript_too_large instead of being silently truncated.
 const meetingSummaryMaxBytes = 32 * 1024
 
+type snapshotTranscriptEntry struct {
+	At          time.Time
+	SpeakerID   string
+	SpeakerName string
+	Text        string
+}
+
 func (m meetingSnapshot) transcript(ctx context.Context, cutoff int64) (string, error) {
+	text, _, err := m.transcriptSnapshot(ctx, cutoff)
+	return text, err
+}
+
+func (m meetingSnapshot) transcriptSnapshot(ctx context.Context, cutoff int64) (string, []snapshotTranscriptEntry, error) {
 	var text strings.Builder
+	var entries []snapshotTranscriptEntry
 	query := m.archive.db.Session(&gorm.Session{Context: ctx, Logger: logger.Discard}).
 		Table((&dbmodels.MeetingMinutesEntry{}).TableName()+" AS e").
 		Joins("JOIN "+(&dbmodels.MeetingMinutes{}).TableName()+" AS m ON m.room_sid = e.room_sid").
 		Where("m.room_sid = ? AND m.room_id = ? AND m.room_table_id = ? AND e.window_end IS NULL", m.archive.sid, m.archive.roomID, m.archive.tableID).
 		Where("e.accepted_seq IS NULL OR e.accepted_seq <= ?", cutoff).
-		Order("e.event_at, e.id").Select("e.accepted_seq, e.body")
+		Order("e.event_at, e.id").Select("e.accepted_seq, e.event_at, e.speaker_id, e.speaker_name, e.body")
 	rows, err := query.Rows()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var acceptedSeq *int64
-		var body string
-		if err := rows.Scan(&acceptedSeq, &body); err != nil {
-			return "", err
+		var eventAt time.Time
+		var speakerID, speakerName, body string
+		if err := rows.Scan(&acceptedSeq, &eventAt, &speakerID, &speakerName, &body); err != nil {
+			return "", nil, err
 		}
 		if acceptedSeq != nil && *acceptedSeq < 0 {
-			return "", errors.New("unordered transcript entry")
+			return "", nil, errors.New("unordered transcript entry")
 		}
 		body = strings.TrimSpace(body)
 		if strings.IndexFunc(body, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) < 0 {
 			continue
 		}
 		if text.Len()+len(body) > meetingSummaryMaxBytes {
-			return "", ErrSummaryTooLarge
+			return "", nil, ErrSummaryTooLarge
 		}
 		if text.Len() != 0 {
 			text.WriteByte('\n')
 		}
 		if text.Len()+len(body) > meetingSummaryMaxBytes {
-			return "", ErrSummaryTooLarge
+			return "", nil, ErrSummaryTooLarge
 		}
 		text.WriteString(body)
+		entries = append(entries, snapshotTranscriptEntry{
+			At: eventAt.UTC(), SpeakerID: speakerID, SpeakerName: speakerName, Text: body,
+		})
 	}
-	return text.String(), rows.Err()
+	if err := rows.Err(); err != nil {
+		return "", nil, err
+	}
+	return text.String(), entries, nil
 }

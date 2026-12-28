@@ -40,9 +40,10 @@ func TestProductMinutesHistoryAndDownload(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const markdown = "# 会议纪要\n\n## 小结 (10:00:00–10:00:10)\n\n已确认验收范围。\n\n## 完整转写（UTC）\n\n[10:00:05] 小王(u-7): 大家好！\n"
+	const oldMarkdown = "# 会议纪要\n\n## 小结 (10:00:00–10:00:10)\n\n已确认验收范围。\n\n## 完整转写（UTC）\n\n[10:00:05] 小王(u-7): 大家好！\n"
+	const markdown = "# 会议纪要\n主题：纪要验收-00\n时间：2026-12-28 10:00–10:10（UTC）\n参会：小王\n\n## 讨论要点：\n- 已确认验收范围\n\n## ✅ 决议：\n未记录\n\n## 📌 待办：\n未记录\n\n## ⚠️ 待跟进疑问：\n未记录\n\n## 📅 下次会议：\n时间：未记录\n议题：未记录\n"
 	if err := env.db.Create(&[]dbmodels.MeetingMinutes{
-		{RoomID: rooms[0], RoomSID: "expected-session", RoomTableID: 1, Finished: true, Content: markdown},
+		{RoomID: rooms[0], RoomSID: "expected-session", RoomTableID: 1, Finished: true, Content: oldMarkdown, MinutesStatus: dbmodels.MinutesStatusReady, MinutesContent: markdown, MinutesFormat: 2},
 		{RoomID: rooms[1], RoomSID: "old-session", RoomTableID: 2, Finished: true, Content: "another owner's transcript"},
 		{RoomID: rooms[1], RoomSID: "new-session", RoomTableID: 2, Finished: true},
 	}).Error; err != nil {
@@ -57,6 +58,9 @@ func TestProductMinutesHistoryAndDownload(t *testing.T) {
 			item := raw.(map[string]any)
 			if item["has_minutes"] != (item["room_id"] == rooms[0]) || item["has_summary"] != false {
 				t.Fatalf("%s: unexpected availability %+v", path, item)
+			}
+			if item["minutes_status"] != map[bool]string{true: dbmodels.MinutesStatusReady, false: "none"}[item["room_id"] == rooms[0]] {
+				t.Fatalf("%s: unexpected minutes_status %+v", path, item)
 			}
 		}
 	}

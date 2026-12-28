@@ -26,10 +26,15 @@ type productRoomEnder interface {
 	EndRoom(ctx context.Context, r *plugnmeet.RoomEndReq) (bool, string, plugnmeet.StatusCode)
 }
 
+type productMinutesResolver interface {
+	ResolveHistoryMeetingMinutes(ctx context.Context, record models.HistoryMeetingMinutesRecord) (string, error)
+}
+
 type ProductAdminMeetingController struct {
 	db          *gorm.DB
 	schedule    *models.ProductScheduleModel
 	history     *models.ProductHistoryModel
+	minutes     productMinutesResolver
 	recordings  productRecordingTokenIssuer
 	roomEnder   productRoomEnder
 	joinBaseURL string
@@ -42,6 +47,7 @@ type ProductAdminMeetingControllerArgs struct {
 	App        *config.AppConfig
 	Schedule   *models.ProductScheduleModel
 	History    *models.ProductHistoryModel
+	Insights   *models.InsightsModel
 	Recordings *models.RecordingModel
 	Rooms      *models.RoomModel
 	Logger     *logrus.Logger
@@ -54,6 +60,7 @@ func NewProductAdminMeetingController(args ProductAdminMeetingControllerArgs) *P
 	}
 	return &ProductAdminMeetingController{
 		db: args.DB, schedule: args.Schedule, history: args.History,
+		minutes:    args.Insights,
 		recordings: args.Recordings, roomEnder: args.Rooms,
 		joinBaseURL: base, logger: args.Logger.WithField("controller", "product_admin_meeting"),
 	}
@@ -65,12 +72,17 @@ func newProductAdminMeetingController(
 	history *models.ProductHistoryModel,
 	recordings productRecordingTokenIssuer,
 	ender productRoomEnder,
+	minutes ...productMinutesResolver,
 ) *ProductAdminMeetingController {
-	return &ProductAdminMeetingController{
+	ctrl := &ProductAdminMeetingController{
 		db: db, schedule: schedule, history: history,
 		recordings: recordings, roomEnder: ender,
 		joinBaseURL: "http://localhost:8080", logger: logrus.NewEntry(logrus.New()),
 	}
+	if len(minutes) > 0 {
+		ctrl.minutes = minutes[0]
+	}
+	return ctrl
 }
 
 func (ac *ProductAdminMeetingController) HandleListScheduled(c fiber.Ctx) error {
@@ -157,15 +169,16 @@ func (ac *ProductAdminMeetingController) HandleHistory(c fiber.Ctx) error {
 	out := make([]fiber.Map, 0, len(list))
 	for _, item := range list {
 		out = append(out, fiber.Map{
-			"room_id":       item.RoomID,
-			"title":         item.Title,
-			"start_time":    item.StartTime.UTC().Format(time.RFC3339),
-			"end_time":      item.EndTime.UTC().Format(time.RFC3339),
-			"status":        item.Status,
-			"has_recording": item.HasRecording,
-			"has_summary":   item.HasSummary,
-			"has_minutes":   item.HasMinutes,
-			"is_owner":      item.HostUserID == admin.ID,
+			"room_id":        item.RoomID,
+			"title":          item.Title,
+			"start_time":     item.StartTime.UTC().Format(time.RFC3339),
+			"end_time":       item.EndTime.UTC().Format(time.RFC3339),
+			"status":         item.Status,
+			"has_recording":  item.HasRecording,
+			"has_summary":    item.HasSummary,
+			"has_minutes":    item.HasMinutes,
+			"minutes_status": item.MinutesStatus,
+			"is_owner":       item.HostUserID == admin.ID,
 		})
 	}
 	resp := fiber.Map{"status": true, "meetings": out}

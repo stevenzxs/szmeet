@@ -1,11 +1,8 @@
 package models
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -34,7 +31,6 @@ var (
 const (
 	meetingSummaryTimeout = minutesSummaryTimeout
 	meetingSummaryBusyTTL = meetingSummaryTimeout + 10*time.Second
-	meetingSummaryTitle   = "# 会议纪要"
 )
 
 var meetingSummaryUnlockScript = redis.NewScript(`
@@ -152,7 +148,7 @@ func (s *InsightsModel) GenerateMeetingSummary(ctx context.Context, roomID, sid 
 		return "", ErrSummaryUnavailable
 	}
 
-	transcript, err := snapshot.transcript(requestCtx, cutoff)
+	transcript, entries, err := snapshot.transcriptSnapshot(requestCtx, cutoff)
 	if err != nil {
 		if errors.Is(err, ErrSummaryTooLarge) {
 			return "", ErrSummaryTooLarge
@@ -169,7 +165,7 @@ func (s *InsightsModel) GenerateMeetingSummary(ctx context.Context, roomID, sid 
 		return "", ErrSummaryNoTranscript
 	}
 
-	generator, err := s.prepareMeetingSummaryGenerator(requestCtx, tableID)
+	metadata, err := buildInMeetingMinutesMetadata(requestCtx, s.db, meta, info, entries, s.natsService)
 	if err != nil {
 		if errors.Is(requestCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 			return "", ErrSummaryTimeout
@@ -179,7 +175,28 @@ func (s *InsightsModel) GenerateMeetingSummary(ctx context.Context, roomID, sid 
 		}
 		return "", ErrSummaryUnavailable
 	}
-	content, err := generator(requestCtx, transcript)
+
+	extractor, err := s.prepareMeetingMinutesExtractor(requestCtx, tableID)
+	if err != nil {
+		if errors.Is(requestCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+			return "", ErrSummaryTimeout
+		}
+		if errors.Is(requestCtx.Err(), context.Canceled) {
+			return "", context.Canceled
+		}
+		return "", ErrSummaryUnavailable
+	}
+	extraction, err := extractor(requestCtx, transcript)
+	if err != nil {
+		return "", classifyMeetingSummaryError(requestCtx, err)
+	}
+	content, err := renderMeetingMinutesDocument(meetingMinutesRenderInput{
+		Topic:        metadata.Topic,
+		StartAt:      metadata.StartAt,
+		EndAt:        metadata.EndAt,
+		Participants: metadata.Participants,
+		Extraction:   extraction,
+	})
 	if err != nil {
 		return "", classifyMeetingSummaryError(requestCtx, err)
 	}
@@ -213,7 +230,9 @@ func isMeetingSummaryTimeout(err error) bool {
 	return errors.As(err, &timeout) && timeout.Timeout()
 }
 
-func (s *InsightsModel) prepareMeetingSummaryGenerator(ctx context.Context, meetingID uint64) (minutesSummarizer, error) {
+type meetingMinutesExtractor func(context.Context, string) (*insights.MeetingMinutesExtraction, error)
+
+func (s *InsightsModel) prepareMeetingMinutesExtractor(ctx context.Context, meetingID uint64) (meetingMinutesExtractor, error) {
 	account, service, err := s.appConfig.Insights.GetProviderAccountForService(insights.ServiceTypeMeetingSummarizing)
 	if err != nil || service == nil {
 		return nil, ErrSummaryUnavailable
@@ -233,12 +252,12 @@ func (s *InsightsModel) prepareMeetingSummaryGenerator(ctx context.Context, meet
 			return nil, ErrSummaryUnavailable
 		}
 		apiKey := account.Credentials.APIKey
-		return func(ctx context.Context, text string) (string, error) {
+		return func(ctx context.Context, text string) (*insights.MeetingMinutesExtraction, error) {
 			result, err := management.GenerateMinutes(ctx, minutesURL, apiKey, int64(meetingID), text)
 			if err != nil {
-				return "", classifyMeetingSummaryError(ctx, err)
+				return nil, err
 			}
-			return renderManagementMinutesMarkdown(result)
+			return normalizeManagementMinutesResponse(result)
 		}, nil
 
 	default:
@@ -252,174 +271,50 @@ func (s *InsightsModel) prepareMeetingSummaryGenerator(ctx context.Context, meet
 		if err != nil {
 			return nil, ErrSummaryUnavailable
 		}
-		return func(ctx context.Context, text string) (string, error) {
-			summary, err := bailian.SummarizeMeetingMarkdown(ctx, provider, model, text)
+		return func(ctx context.Context, text string) (*insights.MeetingMinutesExtraction, error) {
+			extraction, err := bailian.ExtractMeetingMinutes(ctx, provider, model, text)
 			if err != nil {
-				return "", classifyMeetingSummaryError(ctx, err)
+				return nil, err
 			}
-			return renderBailianMeetingSummary(summary)
+			return normalizeMeetingMinutesExtraction(extraction)
 		}, nil
 	}
 }
 
+// prepareMeetingSummaryGenerator is kept as a thin compatibility wrapper for
+// callers that only need the rendered Markdown without room metadata.
+func (s *InsightsModel) prepareMeetingSummaryGenerator(ctx context.Context, meetingID uint64) (minutesSummarizer, error) {
+	extractor, err := s.prepareMeetingMinutesExtractor(ctx, meetingID)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, text string) (string, error) {
+		extraction, err := extractor(ctx, text)
+		if err != nil {
+			return "", classifyMeetingSummaryError(ctx, err)
+		}
+		return renderMeetingMinutesDocument(meetingMinutesRenderInput{Extraction: extraction})
+	}, nil
+}
+
 func renderBailianMeetingSummary(text string) (string, error) {
-	text = strings.TrimSpace(normalizeMeetingSummaryText(text))
-	if !meetingSummaryHasContent(text) {
+	extraction, err := insights.ParseMeetingMinutesExtraction(text)
+	if err != nil {
 		return "", ErrSummaryGeneration
 	}
-	body := strings.TrimSpace(demoteLevelOneHeadings(stripLeadingLevelOneHeading(text)))
-	if !meetingSummaryHasContent(body) {
+	normalized, err := normalizeMeetingMinutesExtraction(extraction)
+	if err != nil {
 		return "", ErrSummaryGeneration
 	}
-	return meetingSummaryTitle + "\n\n" + body, nil
+	return renderMeetingMinutesDocument(meetingMinutesRenderInput{Extraction: normalized})
 }
 
 func renderManagementMinutesMarkdown(result *management.MinutesResponse) (string, error) {
-	if result == nil || result.Minutes == nil {
+	extraction, err := normalizeManagementMinutesResponse(result)
+	if err != nil {
 		return "", ErrSummaryGeneration
 	}
-	minutes := result.Minutes
-	title := normalizeMeetingSummaryTitle(minutes.Title)
-	summary := normalizeMeetingSummaryBody(minutes.Summary)
-	decisions := normalizeMeetingSummaryBody(minutes.Decisions)
-	risks := normalizeMeetingSummaryBody(minutes.Risks)
-	todos := normalizeMeetingSummaryBody(formatMeetingMinutesTodos(result.Todos))
-	if !meetingSummaryHasContent(title) {
-		return "", ErrSummaryGeneration
-	}
-	if !meetingSummaryHasContent(summary + " " + decisions + " " + risks + " " + todos) {
-		return "", ErrSummaryGeneration
-	}
-
-	var out strings.Builder
-	fmt.Fprintf(&out, "%s\n", meetingSummaryTitle)
-	writeMeetingSummarySection(&out, "会议总结", summary)
-	writeMeetingSummarySection(&out, "关键决定", decisions)
-	writeMeetingSummarySection(&out, "风险与待确认", risks)
-	if todos != "" {
-		fmt.Fprintf(&out, "\n## 待办事项\n\n%s\n", todos)
-	}
-	return strings.TrimSpace(out.String()) + "\n", nil
-}
-
-func normalizeMeetingSummaryTitle(title string) string {
-	return strings.Join(strings.Fields(strings.TrimSpace(title)), " ")
-}
-
-// The in-meeting summary download always keeps one fixed top-level heading.
-// Provider output is normalized so another H1 cannot appear in the document.
-func normalizeMeetingSummaryText(text string) string {
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	return strings.ReplaceAll(text, "\r", "\n")
-}
-
-func levelOneHeadingContent(line string) (string, bool) {
-	trimmed := strings.TrimSpace(line)
-	if !strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "##") {
-		return "", false
-	}
-	if len(trimmed) == 1 || (trimmed[1] != ' ' && trimmed[1] != '\t') {
-		return "", false
-	}
-	return strings.TrimSpace(trimmed[2:]), true
-}
-
-func stripLeadingLevelOneHeading(text string) string {
-	lines := strings.Split(text, "\n")
-	first := 0
-	for first < len(lines) && strings.TrimSpace(lines[first]) == "" {
-		first++
-	}
-	if first >= len(lines) {
-		return ""
-	}
-	if _, ok := levelOneHeadingContent(lines[first]); !ok {
-		return text
-	}
-	rest := lines[first+1:]
-	for len(rest) > 0 && strings.TrimSpace(rest[0]) == "" {
-		rest = rest[1:]
-	}
-	return strings.Join(rest, "\n")
-}
-
-func demoteLevelOneHeadings(text string) string {
-	text = normalizeMeetingSummaryText(text)
-	lines := strings.Split(text, "\n")
-	inFence := false
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
-			inFence = !inFence
-			continue
-		}
-		if inFence {
-			continue
-		}
-		if content, ok := levelOneHeadingContent(line); ok {
-			if content == "" {
-				lines[i] = "##"
-			} else {
-				lines[i] = "## " + content
-			}
-		}
-	}
-	return strings.Join(lines, "\n")
-}
-
-func normalizeMeetingSummaryBody(text string) string {
-	text = strings.TrimSpace(normalizeMeetingSummaryText(text))
-	if text == "" {
-		return ""
-	}
-	return strings.TrimSpace(demoteLevelOneHeadings(text))
-}
-
-func writeMeetingSummarySection(out *strings.Builder, heading, content string) {
-	if !meetingSummaryHasContent(content) {
-		return
-	}
-	fmt.Fprintf(out, "\n## %s\n\n%s\n", heading, strings.TrimSpace(content))
-}
-
-func formatMeetingMinutesTodos(raw json.RawMessage) string {
-	raw = bytes.TrimSpace(raw)
-	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
-		return ""
-	}
-	var items []json.RawMessage
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return ""
-	}
-	lines := make([]string, 0, len(items))
-	for _, item := range items {
-		var todo struct {
-			Content  string `json:"content"`
-			Owner    string `json:"owner"`
-			Due      string `json:"due"`
-			Priority int    `json:"priority"`
-		}
-		if err := json.Unmarshal(item, &todo); err != nil {
-			continue
-		}
-		content := strings.TrimSpace(todo.Content)
-		if content == "" {
-			continue
-		}
-		meta := make([]string, 0, 2)
-		if owner := strings.TrimSpace(todo.Owner); owner != "" {
-			meta = append(meta, "负责人："+owner)
-		}
-		if due := strings.TrimSpace(todo.Due); due != "" {
-			meta = append(meta, "截止："+due)
-		}
-		line := "- " + content
-		if len(meta) > 0 {
-			line += "（" + strings.Join(meta, "，") + "）"
-		}
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, "\n")
+	return renderMeetingMinutesDocument(meetingMinutesRenderInput{Extraction: extraction})
 }
 
 func meetingSummaryHasContent(text string) bool {
