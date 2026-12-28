@@ -21,12 +21,6 @@ let root: Root;
 
 const quickRequests = () => api.mock.calls.filter(([path]) => path === '/api/v1/meetings/quick');
 
-const setInputValue = (input: HTMLInputElement, value: string) => {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-  setter?.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-};
-
 const flush = async () => {
   await act(async () => {
     await Promise.resolve();
@@ -34,40 +28,7 @@ const flush = async () => {
   });
 };
 
-const renderHome = async () => {
-  await act(async () => {
-    root.render(
-      React.createElement(
-        TooltipProvider,
-        { delayDuration: 0 } as React.ComponentProps<typeof TooltipProvider>,
-        React.createElement(HomePage),
-      ),
-    );
-  });
-  await flush();
-};
-
-const dialogInput = () => document.getElementById('quick-meeting-title') as HTMLInputElement;
-const dialogForm = () => dialogInput().closest('form')!;
-
-const openEditor = async () => {
-  const edit = document.querySelector<HTMLButtonElement>('button[aria-label="编辑会议主题"]')!;
-  expect(edit).not.toBeNull();
-  await act(async () => {
-    edit.click();
-  });
-};
-
-const submitTitle = async (title: string) => {
-  await act(async () => {
-    setInputValue(dialogInput(), title);
-  });
-  await act(async () => {
-    dialogForm().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  });
-};
-
-describe('HomePage quick meeting title editing (UI-20261226-05)', () => {
+describe('HomePage default quick meeting creation (UI-20261228-01)', () => {
   beforeEach(async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     api.mockReset();
@@ -90,7 +51,16 @@ describe('HomePage quick meeting title editing (UI-20261226-05)', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await renderHome();
+    await act(async () => {
+      root.render(
+        React.createElement(
+          TooltipProvider,
+          { delayDuration: 0 } as React.ComponentProps<typeof TooltipProvider>,
+          React.createElement(HomePage),
+        ),
+      );
+    });
+    await flush();
   });
 
   afterEach(() => {
@@ -100,44 +70,27 @@ describe('HomePage quick meeting title editing (UI-20261226-05)', () => {
     vi.restoreAllMocks();
   });
 
-  it('edits only the pending title, preserves it on cancel and sends it only when 快速会议 is clicked', async () => {
-    await openEditor();
-    expect(dialogInput().value).toBe('admin 的快速会议');
-    expect(quickRequests()).toHaveLength(0);
-
-    await submitTitle('  项目复盘  ');
-    expect(quickRequests()).toHaveLength(0);
+  it('renders 快速会议 as a plain icon card with no pre-create edit entry or dialog', () => {
+    expect(document.querySelector('button[aria-label="编辑会议主题"]')).toBeNull();
     expect(document.getElementById('quick-meeting-title')).toBeNull();
-
-    // Reopen, type another title and cancel: the confirmed pending title stays.
-    await openEditor();
-    expect(dialogInput().value).toBe('项目复盘');
-    await act(async () => {
-      setInputValue(dialogInput(), '被取消的标题');
-    });
-    const cancel = Array.from(document.querySelectorAll('button')).find(
-      (button) => button.textContent === '取消',
-    )!;
-    await act(async () => {
-      cancel.click();
-    });
-    expect(quickRequests()).toHaveLength(0);
+    expect(document.getElementById('meeting-title-input')).toBeNull();
+    expect(document.body.textContent).not.toContain('修改本次主题；取消或关闭保留原主题');
+    expect(document.body.textContent).not.toContain('仅用于本次待创建会议');
 
     const quick = Array.from(container.querySelectorAll('button')).find(
       (button) => button.textContent?.trim() === '快速会议',
     )!;
-    await act(async () => {
-      quick.click();
-    });
-    await flush();
-    expect(quickRequests()).toHaveLength(1);
-    expect(quickRequests()[0]).toEqual([
-      '/api/v1/meetings/quick',
-      { method: 'POST', auth: true, body: { title: '项目复盘' } },
-    ]);
+    expect(quick).toBeDefined();
+    expect(quick.className).toContain('w-full');
+    expect(quick.className).not.toContain('w-[96px]');
+    expect(quick.querySelector('span[aria-hidden="true"]')?.className).toContain('h-24 w-24');
+    // 入口父节点与其它快捷入口一致：只有卡片按钮，没有额外编辑按钮/定位容器。
+    const grid = quick.parentElement!;
+    expect(grid.className).toContain('grid');
+    expect(Array.from(grid.children).every((child) => child.tagName === 'BUTTON')).toBe(true);
   });
 
-  it('omits title before any edit so the backend default applies', async () => {
+  it('creates the quick meeting with the backend default title, without a custom title field', async () => {
     const quick = Array.from(container.querySelectorAll('button')).find(
       (button) => button.textContent?.trim() === '快速会议',
     )!;
