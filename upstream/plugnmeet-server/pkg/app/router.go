@@ -232,6 +232,7 @@ func (r *Router) registerAPIRoutes() {
 	sharedNotepad.Post("/changeStatus", r.ctrl.RoomController.HandleChangeSharedNotepadStatus)
 
 	api.Post("/updateLockSettings", r.ctrl.UserController.HandleUpdateUserLockSetting)
+	api.Post(controllers.UpdateRoomTitlePath, r.ctrl.RoomController.HandleUpdateRoomTitle)
 	api.Post("/muteUnmuteTrack", r.ctrl.UserController.HandleMuteUnMuteTrack)
 	api.Post("/removeParticipant", r.ctrl.UserController.HandleRemoveParticipant)
 	api.Post("/switchPresenter", r.ctrl.UserController.HandleSwitchPresenter)
