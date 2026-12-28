@@ -86,6 +86,47 @@ describe('minutes download helper (TC-MI-014)', () => {
     expect(anchor!.download).toBe('meeting-minutes-456.md');
   });
 
+  it('downloads the exact backend Markdown and filename without rewriting content', async () => {
+    const content =
+      '# 会议纪要\n\n## 小结 (10:00:00–10:00:10)\n\n已确认验收范围。\n\n## 完整转写（UTC）\n\n[10:00:05] 小王: 大家好！\n';
+    const api = vi.mocked(apiRequest);
+    api.mockResolvedValue({
+      status: true,
+      room_id: '123',
+      title: '产品周会',
+      filename: '产品周会-会议纪要.md',
+      content,
+    });
+    let exported: Blob | undefined;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((obj) => {
+      exported = obj as Blob;
+      return 'blob:x';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const origCreate = document.createElement.bind(document);
+    let anchor: HTMLAnchorElement | null = null;
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string, ...rest) => {
+      const el = origCreate(tag, ...rest);
+      if (tag === 'a') anchor = el as HTMLAnchorElement;
+      return el;
+    });
+
+    await downloadMeetingMinutes('123');
+
+    expect(clickSpy).toHaveBeenCalledOnce();
+    expect(anchor!.download).toBe('产品周会-会议纪要.md');
+    const text = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(exported!);
+    });
+    expect(text).toBe(content);
+    expect(text.startsWith('# 会议纪要\n')).toBe(true);
+    expect(text).not.toContain('# 会议转写内容整理');
+  });
+
   it('rejects when the backend returns no content', async () => {
     const api = vi.mocked(apiRequest);
     api.mockResolvedValue({ status: true, content: '' });

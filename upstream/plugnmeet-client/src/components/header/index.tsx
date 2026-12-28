@@ -11,6 +11,7 @@ import VolumeControl from './volumeControl';
 import DurationView from './durationView';
 import DarkThemeSwitcher from './darkThemeSwitcher';
 import RoomNumber from './roomNumber';
+import MeetingTitleEditor from './meetingTitleEditor';
 import { TooltipProvider } from '../ui/tooltip';
 import HeaderLogo from './headerLogo';
 import ReactionsIcon from '../footer/icons/reactions';
@@ -62,9 +63,12 @@ const Header = () => {
         >
           <div className="left relative z-20 flex min-w-0 shrink items-center justify-start gap-2 md:gap-3">
             <HeaderLogo />
-            <h2 className="header-title min-w-0 truncate text-sm leading-tight font-normal text-suite-text dark:text-suite-text-dark">
-              {title}
-            </h2>
+            <div className="flex min-w-0 items-center gap-2">
+              <MeetingTitleEditor />
+              <h2 className="header-title min-w-0 truncate text-sm leading-tight font-normal text-suite-text dark:text-suite-text-dark">
+                {title}
+              </h2>
+            </div>
           </div>
           <div className="right relative z-30 order-3 flex shrink-0 items-center justify-end gap-1">
             {roomId && (

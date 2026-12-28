@@ -4,10 +4,6 @@ import { describe, expect, it } from 'vitest';
 const homePage = readFileSync(new URL('../pages/HomePage.tsx', import.meta.url), 'utf8');
 const portalRail = readFileSync(new URL('../components/PortalRail.tsx', import.meta.url), 'utf8');
 const tooltipUi = readFileSync(new URL('../../components/ui/tooltip.tsx', import.meta.url), 'utf8');
-const quickTitleDialog = readFileSync(
-  new URL('../components/QuickMeetingTitleDialog.tsx', import.meta.url),
-  'utf8',
-);
 
 describe('Portal home design contract (meeting-suite-20261219)', () => {
   it('renders a 72px icon-only rail with no middle nav group (UI-20261224-03)', () => {
@@ -155,32 +151,29 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(scheduleSectionIdx).toBeLessThan(quickSectionIdx);
   });
 
-  it('places the edit-meeting-title icon beside 快速会议 and edits only this pending title (UI-20261226-05)', () => {
-    expect(homePage).toContain('aria-label="编辑会议主题"');
-    expect(homePage).toContain('<TooltipContent side="bottom" collisionPadding={8}>');
-    expect(homePage).toContain('QuickMeetingTitleDialog');
-    expect(homePage).toContain("style={{ insetInlineStart: 'max(0px, calc(50% - 84px))' }}");
-    // Editing/confirming only updates this pending title; the quick POST uses it with the existing token flow.
-    expect(homePage).toContain('body: quickTitle ? { title: quickTitle } : {}');
-    expect(homePage).toContain('setQuickTitle(title)');
-    expect(homePage).toContain('setShowQuickTitleEdit(true)');
+  it('removes pre-create quick title editing and keeps default quick meeting creation (UI-20261228-01)', () => {
+    expect(homePage).not.toContain('QuickMeetingTitleDialog');
+    expect(homePage).not.toContain('aria-label="编辑会议主题"');
+    expect(homePage).not.toContain('setQuickTitle');
+    expect(homePage).not.toContain('setShowQuickTitleEdit');
+    expect(homePage).not.toContain('quickTitle');
+    expect(homePage).not.toContain('Pencil');
+    expect(homePage).not.toContain('editable');
+    expect(homePage).toContain("'/api/v1/meetings/quick'");
+    expect(homePage).toContain('body: {}');
     expect(homePage).toContain(
       'window.location.href = `/?access_token=${encodeURIComponent(res.token)}`',
+    );
+    // 快捷入口结构恢复原样：纯图标卡片、无额外相对定位容器。
+    expect(homePage).toContain(
+      "label: '快速会议', icon: Bolt, onClick: startQuick, loading: loadingQuick",
+    );
+    expect(homePage).toContain(
+      'className="group flex w-full cursor-pointer flex-col items-center gap-2.5 disabled:opacity-60"',
     );
     // History rows never get rename/edit entry points and no PATCH rename API is introduced.
     expect(homePage).not.toContain('PATCH');
     expect(homePage).not.toContain('/history/${h.room_id}/title');
     expect(homePage).toContain('has_minutes === true');
-
-    expect(quickTitleDialog).toContain('编辑会议主题');
-    expect(quickTitleDialog).toContain(
-      '修改本次主题；取消或关闭保留原主题，确认后需点击「快速会议」才创建房间。',
-    );
-    expect(quickTitleDialog).toContain(
-      '仅用于本次待创建会议，最多 200 个字符；留空时提示请输入会议主题。',
-    );
-    expect(quickTitleDialog).toContain('maxLength={200}');
-    expect(quickTitleDialog).toContain("setError('请输入会议主题')");
-    expect(quickTitleDialog).toContain('onConfirm(title)');
   });
 });
