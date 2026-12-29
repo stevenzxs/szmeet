@@ -25,6 +25,7 @@ const managementFields = [
   ['platformUrl', 'ASR WebSocket URL', 'url', 'wss://...'],
   ['summaryUrl', '会议总结 URL', 'url', 'https://...'],
   ['minutesUrl', '会议纪要 URL', 'url', 'https://...'],
+  ['apiKey', 'API Key', 'password', ''],
 ] as const;
 
 type SaveStatus = 'saved' | 'saving' | 'error';
@@ -125,13 +126,17 @@ export default function MeetingNotesSettings({
   // 值来自服务端持久化配置；未配置时为空，由用户输入后自动保存
   const bailian = {
     asrApiKeyConfigured: notes.configs.bailian?.asrApiKeyConfigured ?? false,
+    asrApiKeyNeedsReentry: notes.configs.bailian?.asrApiKeyNeedsReentry ?? false,
     workspaceId: notes.configs.bailian?.workspaceId ?? '',
     asrAppKey: notes.configs.bailian?.asrAppKey ?? '',
     llmApiKeyConfigured: notes.configs.bailian?.llmApiKeyConfigured ?? false,
+    llmApiKeyNeedsReentry: notes.configs.bailian?.llmApiKeyNeedsReentry ?? false,
     summaryEndpoint: notes.configs.bailian?.summaryEndpoint ?? '',
     llmModelId: notes.configs.bailian?.llmModelId ?? '',
   };
   const management = {
+    apiKeyConfigured: notes.configs['management-platform']?.apiKeyConfigured ?? false,
+    apiKeyNeedsReentry: notes.configs['management-platform']?.apiKeyNeedsReentry ?? false,
     platformUrl: notes.configs['management-platform']?.platformUrl ?? '',
     summaryUrl: notes.configs['management-platform']?.summaryUrl ?? '',
     minutesUrl: notes.configs['management-platform']?.minutesUrl ?? '',
@@ -211,6 +216,13 @@ export default function MeetingNotesSettings({
                               ? bailian.llmApiKeyConfigured
                               : undefined
                         }
+                        needsReentry={
+                          key === 'asrApiKey'
+                            ? bailian.asrApiKeyNeedsReentry
+                            : key === 'llmApiKey'
+                              ? bailian.llmApiKeyNeedsReentry
+                              : undefined
+                        }
                         placeholder={placeholder}
                         registerFlush={registerFlush}
                         save={(value) =>
@@ -232,7 +244,9 @@ export default function MeetingNotesSettings({
                         type={type}
                         compact
                         autoSave
-                        value={management[key]}
+                        value={key === 'apiKey' ? '' : management[key]}
+                        configured={key === 'apiKey' ? management.apiKeyConfigured : undefined}
+                        needsReentry={key === 'apiKey' ? management.apiKeyNeedsReentry : undefined}
                         placeholder={placeholder}
                         registerFlush={registerFlush}
                         save={(value) =>

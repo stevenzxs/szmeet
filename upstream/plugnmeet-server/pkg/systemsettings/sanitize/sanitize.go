@@ -8,9 +8,13 @@ import (
 
 // Snapshot contains the persisted fields needed to build a sanitized settings response.
 type Snapshot struct {
-	Theme            string
-	SmtpConfigJSON   string
-	MeetingNotesJSON string
+	Theme                                string
+	SmtpConfigJSON                       string
+	MeetingNotesJSON                     string
+	SmtpPasswordNeedsReentry             bool
+	BailianAsrApiKeyNeedsReentry         bool
+	BailianLlmApiKeyNeedsReentry         bool
+	ManagementPlatformApiKeyNeedsReentry bool
 }
 
 // SettingsResponse builds the admin-facing sanitized response.
@@ -24,13 +28,14 @@ func SettingsResponse(snapshot Snapshot) map[string]interface{} {
 		var smtpCfg types.SmtpConfig
 		if err := json.Unmarshal([]byte(snapshot.SmtpConfigJSON), &smtpCfg); err == nil {
 			result["smtp"] = map[string]interface{}{
-				"server":             smtpCfg.Server,
-				"port":               smtpCfg.Port,
-				"encryption":         smtpCfg.Encryption,
-				"username":           smtpCfg.Username,
-				"fromAddress":        smtpCfg.FromAddress,
-				"fromName":           smtpCfg.FromName,
-				"passwordConfigured": smtpCfg.Password != "",
+				"server":               smtpCfg.Server,
+				"port":                 smtpCfg.Port,
+				"encryption":           smtpCfg.Encryption,
+				"username":             smtpCfg.Username,
+				"fromAddress":          smtpCfg.FromAddress,
+				"fromName":             smtpCfg.FromName,
+				"passwordConfigured":   smtpCfg.Password != "",
+				"passwordNeedsReentry": snapshot.SmtpPasswordNeedsReentry,
 			}
 		}
 	}
@@ -42,21 +47,24 @@ func SettingsResponse(snapshot Snapshot) map[string]interface{} {
 
 			if notesCfg.Configs.Bailian != nil {
 				configs["bailian"] = map[string]interface{}{
-					"asrApiKeyConfigured": notesCfg.Configs.Bailian.AsrApiKey != "",
-					"asrAppKey":           notesCfg.Configs.Bailian.AsrAppKey,
-					"summaryEndpoint":     notesCfg.Configs.Bailian.SummaryEndpoint,
-					"workspaceId":         notesCfg.Configs.Bailian.WorkspaceId,
-					"llmApiKeyConfigured": notesCfg.Configs.Bailian.LlmApiKey != "",
-					"llmModelId":          notesCfg.Configs.Bailian.LlmModelId,
+					"asrApiKeyConfigured":   notesCfg.Configs.Bailian.AsrApiKey != "",
+					"asrApiKeyNeedsReentry": snapshot.BailianAsrApiKeyNeedsReentry,
+					"asrAppKey":             notesCfg.Configs.Bailian.AsrAppKey,
+					"summaryEndpoint":       notesCfg.Configs.Bailian.SummaryEndpoint,
+					"workspaceId":           notesCfg.Configs.Bailian.WorkspaceId,
+					"llmApiKeyConfigured":   notesCfg.Configs.Bailian.LlmApiKey != "",
+					"llmApiKeyNeedsReentry": snapshot.BailianLlmApiKeyNeedsReentry,
+					"llmModelId":            notesCfg.Configs.Bailian.LlmModelId,
 				}
 			}
 
 			if notesCfg.Configs.ManagementPlatform != nil {
 				configs["management-platform"] = map[string]interface{}{
-					"platformUrl":      notesCfg.Configs.ManagementPlatform.PlatformUrl,
-					"summaryUrl":       notesCfg.Configs.ManagementPlatform.SummaryUrl,
-					"minutesUrl":       notesCfg.Configs.ManagementPlatform.MinutesUrl,
-					"apiKeyConfigured": notesCfg.Configs.ManagementPlatform.ApiKey != "",
+					"platformUrl":        notesCfg.Configs.ManagementPlatform.PlatformUrl,
+					"summaryUrl":         notesCfg.Configs.ManagementPlatform.SummaryUrl,
+					"minutesUrl":         notesCfg.Configs.ManagementPlatform.MinutesUrl,
+					"apiKeyConfigured":   notesCfg.Configs.ManagementPlatform.ApiKey != "",
+					"apiKeyNeedsReentry": snapshot.ManagementPlatformApiKeyNeedsReentry,
 				}
 			}
 

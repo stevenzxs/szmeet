@@ -504,7 +504,7 @@ func (s *InsightsModel) OnAfterRoomEnded(dbTableId uint64, roomId, roomSid strin
 //     or endpoints are missing
 //   - (nil, "", err) on unexpected errors
 func (s *InsightsModel) applySystemSettingsCredentials(ctx context.Context, account *config.ProviderAccount, serviceConfig *config.ServiceConfig) (*config.ProviderAccount, config.ProviderType, error) {
-	settingsModel := systemsettingservice.NewProductAdminSystemSettingsModel(s.db, s.appConfig.Client.Secret, s.logger.Logger)
+	settingsModel := systemsettingservice.NewProductAdminSystemSettingsModel(s.db, s.appConfig, s.logger.Logger)
 	runtimeCfg, err := settingsModel.GetMeetingNotesRuntimeConfig(ctx)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to read meeting notes runtime config: %w", err)

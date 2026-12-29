@@ -1,0 +1,401 @@
+package systemsettings
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net"
+	"path/filepath"
+	"strconv"
+	"testing"
+
+	"github.com/mynaparrot/plugnmeet-server/pkg/config"
+	"github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/crypto"
+	"github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/merge"
+	"github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/types"
+	"github.com/sirupsen/logrus"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
+)
+
+const (
+	testServerSecret = "0123456789abcdef0123456789abcdef"
+	// Config file path used by the old DI wiring; it must never be used as a
+	// credential encryption key by the fixed model.
+	legacyWrongKey = "/config.yaml"
+)
+
+func newSystemSettingsTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "system_settings.db")), &gorm.Config{
+		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
+	})
+	require.NoError(t, err)
+	require.NoError(t, gdb.AutoMigrate(&systemSettingsRecord{}))
+	return gdb
+}
+
+func testLogger() *logrus.Logger {
+	logger := logrus.New()
+	logger.SetLevel(logrus.PanicLevel)
+	return logger
+}
+
+func testAppConfig(secret string) *config.AppConfig {
+	return &config.AppConfig{Client: config.ClientInfo{Secret: secret}}
+}
+
+func boolPtr(v bool) *bool       { return &v }
+func stringPtr(v string) *string { return &v }
+
+// This test mirrors main.go/fx_app.go: main.go supplies the config file path as
+// a plain string, and ModelModule registers NewProductAdminSystemSettingsModel
+// directly with fx. The old constructor accepted secretKey string, so fx
+// injected the config file path here while Insights/Janitor passed
+// Client.Secret manually. The fixed constructor takes *config.AppConfig.
+func TestSystemSettingsModelDIUsesClientSecret(t *testing.T) {
+	gdb := newSystemSettingsTestDB(t)
+	logger := testLogger()
+	appCfg := testAppConfig(testServerSecret)
+
+	var model *ProductAdminSystemSettingsModel
+	app := fx.New(
+		fx.NopLogger,
+		fx.Supply(legacyWrongKey),
+		fx.Provide(func(configFile string) *config.AppConfig {
+			require.Equal(t, legacyWrongKey, configFile)
+			return appCfg
+		}),
+		fx.Provide(func() *gorm.DB { return gdb }),
+		fx.Provide(func() *logrus.Logger { return logger }),
+		fx.Provide(NewProductAdminSystemSettingsModel),
+		fx.Populate(&model),
+	)
+	require.NoError(t, app.Err())
+	require.NotNil(t, model)
+
+	assert.Equal(t, testServerSecret, model.secretKey)
+	assert.NotEqual(t, legacyWrongKey, model.secretKey)
+
+	ctx := context.Background()
+	asrKey := "synthetic-asr-plaintext-20261228"
+	llmKey := "synthetic-llm-plaintext-20261228"
+	err := model.UpdateMeetingNotes(ctx, 7, merge.MeetingNotesPatch{
+		Enabled:        boolPtr(true),
+		Provider:       stringPtr("bailian"),
+		ConfigProvider: "bailian",
+		Config: map[string]interface{}{
+			"workspaceId": "ws-test",
+			"asrAppKey":   "qwen-audio-test",
+			"asrApiKey":   asrKey,
+			"llmApiKey":   llmKey,
+		},
+	})
+	require.NoError(t, err)
+
+	var row systemSettingsRecord
+	require.NoError(t, gdb.First(&row, systemSettingsSingleton).Error)
+	assert.NotContains(t, row.MeetingNotesConfig, asrKey)
+	assert.NotContains(t, row.MeetingNotesConfig, llmKey)
+
+	var stored types.MeetingNotesConfig
+	require.NoError(t, json.Unmarshal([]byte(row.MeetingNotesConfig), &stored))
+	require.NotNil(t, stored.Configs.Bailian)
+	require.NotEqual(t, asrKey, stored.Configs.Bailian.AsrApiKey)
+	require.NotEqual(t, llmKey, stored.Configs.Bailian.LlmApiKey)
+
+	decryptedAsr, err := crypto.DecryptSecret(testServerSecret, stored.Configs.Bailian.AsrApiKey)
+	require.NoError(t, err)
+	assert.Equal(t, asrKey, decryptedAsr)
+	_, errWrongKey := crypto.DecryptSecret(legacyWrongKey, stored.Configs.Bailian.AsrApiKey)
+	require.Error(t, errWrongKey)
+
+	runtimeCfg, err := model.GetMeetingNotesRuntimeConfig(ctx)
+	require.NoError(t, err)
+	assert.True(t, runtimeCfg.Enabled)
+	assert.Equal(t, "bailian", runtimeCfg.Provider)
+	assert.Equal(t, asrKey, runtimeCfg.BailianAsrApiKey)
+	assert.Equal(t, llmKey, runtimeCfg.BailianLlmApiKey)
+
+	settings, err := model.GetSettings(ctx)
+	require.NoError(t, err)
+	notes := settings["meetingNotes"].(map[string]interface{})
+	configs := notes["configs"].(map[string]interface{})
+	bailian := configs["bailian"].(map[string]interface{})
+	assert.Equal(t, false, bailian["asrApiKeyNeedsReentry"])
+	assert.Equal(t, false, bailian["llmApiKeyNeedsReentry"])
+}
+
+func TestLegacyCredentialsNeedReentryAndCanBeSafelyReSaved(t *testing.T) {
+	gdb := newSystemSettingsTestDB(t)
+	logger := testLogger()
+	model := NewProductAdminSystemSettingsModel(gdb, testAppConfig(testServerSecret), logger)
+	ctx := context.Background()
+
+	legacyAsr, err := crypto.EncryptSecret(legacyWrongKey, "legacy-asr-secret")
+	require.NoError(t, err)
+	legacyLlm, err := crypto.EncryptSecret(legacyWrongKey, "legacy-llm-secret")
+	require.NoError(t, err)
+	legacyJSON, err := json.Marshal(MeetingNotesConfig{
+		Enabled:  true,
+		Provider: "bailian",
+		Configs: MeetingNotesConfigs{
+			Bailian: &BailianConfig{
+				AsrApiKey:       legacyAsr,
+				AsrAppKey:       "qwen-audio-test",
+				SummaryEndpoint: "https://example.invalid/chat/completions",
+				WorkspaceId:     "ws-test",
+				LlmApiKey:       legacyLlm,
+				LlmModelId:      "qwen-test",
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.NoError(t, gdb.Create(&systemSettingsRecord{
+		ID:                 systemSettingsSingleton,
+		Theme:              "light",
+		MeetingNotesConfig: string(legacyJSON),
+	}).Error)
+
+	// Detection marks unreadable legacy ciphertext without trying the old key
+	// and without exposing any secrets.
+	settings, err := model.GetSettings(ctx)
+	require.NoError(t, err)
+	rawSettings, err := json.Marshal(settings)
+	require.NoError(t, err)
+	assert.NotContains(t, string(rawSettings), legacyAsr)
+	assert.NotContains(t, string(rawSettings), "legacy-asr-secret")
+	notes := settings["meetingNotes"].(map[string]interface{})
+	configs := notes["configs"].(map[string]interface{})
+	bailian := configs["bailian"].(map[string]interface{})
+	assert.Equal(t, true, bailian["asrApiKeyConfigured"])
+	assert.Equal(t, true, bailian["llmApiKeyConfigured"])
+	assert.Equal(t, true, bailian["asrApiKeyNeedsReentry"])
+	assert.Equal(t, true, bailian["llmApiKeyNeedsReentry"])
+
+	_, err = model.GetMeetingNotesRuntimeConfig(ctx)
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ErrSecretNeedsReentry))
+
+	// A new plaintext secret that looks like base64 must still be encrypted on
+	// re-save (old IsEncrypted-only heuristic would have stored it as plaintext).
+	reenteredAsr := base64.StdEncoding.EncodeToString([]byte("new-asr-plaintext-value"))
+	require.NoError(t, model.UpdateMeetingNotes(ctx, 9, merge.MeetingNotesPatch{
+		ConfigProvider: "bailian",
+		Config:         map[string]interface{}{"asrApiKey": reenteredAsr},
+	}))
+
+	var row systemSettingsRecord
+	require.NoError(t, gdb.First(&row, systemSettingsSingleton).Error)
+	assert.NotContains(t, row.MeetingNotesConfig, reenteredAsr)
+	var stored types.MeetingNotesConfig
+	require.NoError(t, json.Unmarshal([]byte(row.MeetingNotesConfig), &stored))
+	require.NotNil(t, stored.Configs.Bailian)
+	decryptedAsr, err := crypto.DecryptSecret(testServerSecret, stored.Configs.Bailian.AsrApiKey)
+	require.NoError(t, err)
+	assert.Equal(t, reenteredAsr, decryptedAsr)
+	// The untouched legacy LLM ciphertext remains byte-identical (no double
+	// encryption and no attempt to migrate it by guessing the old key).
+	assert.Equal(t, legacyLlm, stored.Configs.Bailian.LlmApiKey)
+
+	settings, err = model.GetSettings(ctx)
+	require.NoError(t, err)
+	bailian = settings["meetingNotes"].(map[string]interface{})["configs"].(map[string]interface{})["bailian"].(map[string]interface{})
+	assert.Equal(t, false, bailian["asrApiKeyNeedsReentry"])
+	assert.Equal(t, true, bailian["llmApiKeyNeedsReentry"])
+
+	// Non-secret edits preserve both stored ciphertexts verbatim.
+	require.NoError(t, model.UpdateMeetingNotes(ctx, 9, merge.MeetingNotesPatch{
+		ConfigProvider: "bailian",
+		Config:         map[string]interface{}{"workspaceId": "ws-updated"},
+	}))
+	require.NoError(t, gdb.First(&row, systemSettingsSingleton).Error)
+	var afterNonSecret types.MeetingNotesConfig
+	require.NoError(t, json.Unmarshal([]byte(row.MeetingNotesConfig), &afterNonSecret))
+	assert.Equal(t, stored.Configs.Bailian.AsrApiKey, afterNonSecret.Configs.Bailian.AsrApiKey)
+	assert.Equal(t, legacyLlm, afterNonSecret.Configs.Bailian.LlmApiKey)
+	assert.Equal(t, "ws-updated", afterNonSecret.Configs.Bailian.WorkspaceId)
+
+	// Runtime still requires re-entry of the second credential.
+	_, err = model.GetMeetingNotesRuntimeConfig(ctx)
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ErrSecretNeedsReentry))
+
+	// Re-enter the second credential; runtime now succeeds.
+	newLlm := "synthetic-llm-plaintext-20261228"
+	require.NoError(t, model.UpdateMeetingNotes(ctx, 9, merge.MeetingNotesPatch{
+		ConfigProvider: "bailian",
+		Config:         map[string]interface{}{"llmApiKey": newLlm},
+	}))
+	runtimeCfg, err := model.GetMeetingNotesRuntimeConfig(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, reenteredAsr, runtimeCfg.BailianAsrApiKey)
+	assert.Equal(t, newLlm, runtimeCfg.BailianLlmApiKey)
+
+	// Echoing the existing stored ciphertext back keeps it unchanged.
+	require.NoError(t, gdb.First(&row, systemSettingsSingleton).Error)
+	require.NoError(t, json.Unmarshal([]byte(row.MeetingNotesConfig), &stored))
+	echoed := stored.Configs.Bailian.AsrApiKey
+	require.NoError(t, model.UpdateMeetingNotes(ctx, 9, merge.MeetingNotesPatch{
+		ConfigProvider: "bailian",
+		Config:         map[string]interface{}{"asrApiKey": echoed},
+	}))
+	require.NoError(t, gdb.First(&row, systemSettingsSingleton).Error)
+	var afterEcho types.MeetingNotesConfig
+	require.NoError(t, json.Unmarshal([]byte(row.MeetingNotesConfig), &afterEcho))
+	assert.Equal(t, echoed, afterEcho.Configs.Bailian.AsrApiKey)
+}
+
+func TestSMTPSavedCredentialUsesClientSecretAndLegacyNeedsReentry(t *testing.T) {
+	gdb := newSystemSettingsTestDB(t)
+	model := NewProductAdminSystemSettingsModel(gdb, testAppConfig(testServerSecret), testLogger())
+	ctx := context.Background()
+
+	legacyPassword, err := crypto.EncryptSecret(legacyWrongKey, "legacy-smtp-password")
+	require.NoError(t, err)
+	legacySMTP, err := json.Marshal(SmtpConfig{
+		Server:      "127.0.0.1",
+		Port:        2525,
+		Encryption:  "NONE",
+		Username:    "smtp-user",
+		Password:    legacyPassword,
+		FromAddress: "noreply@example.invalid",
+		FromName:    "Test",
+	})
+	require.NoError(t, err)
+	require.NoError(t, gdb.Create(&systemSettingsRecord{
+		ID:         systemSettingsSingleton,
+		Theme:      "light",
+		SmtpConfig: string(legacySMTP),
+	}).Error)
+
+	settings, err := model.GetSettings(ctx)
+	require.NoError(t, err)
+	smtp := settings["smtp"].(map[string]interface{})
+	assert.Equal(t, true, smtp["passwordConfigured"])
+	assert.Equal(t, true, smtp["passwordNeedsReentry"])
+	assert.NotContains(t, smtp, "password")
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer ln.Close()
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+	host, portStr, err := net.SplitHostPort(ln.Addr().String())
+	require.NoError(t, err)
+	port, err := strconv.Atoi(portStr)
+	require.NoError(t, err)
+
+	// Changing only the server preserves the unreadable legacy password and
+	// should not attempt to decrypt or re-encrypt it.
+	require.NoError(t, model.UpdateSMTP(ctx, 3, SmtpConfig{
+		Server:      host,
+		Port:        port,
+		Encryption:  "NONE",
+		Username:    "smtp-user",
+		FromAddress: "noreply@example.invalid",
+		FromName:    "Test",
+	}))
+	var row systemSettingsRecord
+	require.NoError(t, gdb.First(&row, systemSettingsSingleton).Error)
+	var stored SmtpConfig
+	require.NoError(t, json.Unmarshal([]byte(row.SmtpConfig), &stored))
+	assert.Equal(t, legacyPassword, stored.Password)
+	settings, err = model.GetSettings(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, true, settings["smtp"].(map[string]interface{})["passwordNeedsReentry"])
+
+	// Re-entering a new password encrypts with Client.Secret and clears the
+	// re-entry status.
+	newPassword := "synthetic-smtp-password-20261228"
+	require.NoError(t, model.UpdateSMTP(ctx, 4, SmtpConfig{
+		Server:      host,
+		Port:        port,
+		Encryption:  "NONE",
+		Username:    "smtp-user",
+		Password:    newPassword,
+		FromAddress: "noreply@example.invalid",
+		FromName:    "Test",
+	}))
+	require.NoError(t, gdb.First(&row, systemSettingsSingleton).Error)
+	stored = SmtpConfig{}
+	require.NoError(t, json.Unmarshal([]byte(row.SmtpConfig), &stored))
+	require.NotEqual(t, newPassword, stored.Password)
+	decrypted, err := crypto.DecryptSecret(testServerSecret, stored.Password)
+	require.NoError(t, err)
+	assert.Equal(t, newPassword, decrypted)
+	settings, err = model.GetSettings(ctx)
+	require.NoError(t, err)
+	smtp = settings["smtp"].(map[string]interface{})
+	assert.Equal(t, false, smtp["passwordNeedsReentry"])
+
+}
+
+func TestManagementPlatformLegacyApiKeyCanBeReentered(t *testing.T) {
+	gdb := newSystemSettingsTestDB(t)
+	model := NewProductAdminSystemSettingsModel(gdb, testAppConfig(testServerSecret), testLogger())
+	ctx := context.Background()
+
+	legacyKey, err := crypto.EncryptSecret(legacyWrongKey, "legacy-mgmt-key")
+	require.NoError(t, err)
+	legacyJSON, err := json.Marshal(MeetingNotesConfig{
+		Enabled:  true,
+		Provider: "management-platform",
+		Configs: MeetingNotesConfigs{
+			ManagementPlatform: &ManagementPlatformConfig{
+				PlatformUrl: "wss://example.invalid/asr",
+				SummaryUrl:  "https://example.invalid/summary",
+				MinutesUrl:  "https://example.invalid/minutes",
+				ApiKey:      legacyKey,
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.NoError(t, gdb.Create(&systemSettingsRecord{
+		ID:                 systemSettingsSingleton,
+		Theme:              "light",
+		MeetingNotesConfig: string(legacyJSON),
+	}).Error)
+
+	settings, err := model.GetSettings(ctx)
+	require.NoError(t, err)
+	mp := settings["meetingNotes"].(map[string]interface{})["configs"].(map[string]interface{})["management-platform"].(map[string]interface{})
+	assert.Equal(t, true, mp["apiKeyConfigured"])
+	assert.Equal(t, true, mp["apiKeyNeedsReentry"])
+	_, err = model.GetMeetingNotesRuntimeConfig(ctx)
+	require.ErrorIs(t, err, ErrSecretNeedsReentry)
+
+	newKey := "synthetic-mgmt-api-key-20261228"
+	require.NoError(t, model.UpdateMeetingNotes(ctx, 5, merge.MeetingNotesPatch{
+		ConfigProvider: "management-platform",
+		Config:         map[string]interface{}{"apiKey": newKey},
+	}))
+	var row systemSettingsRecord
+	require.NoError(t, gdb.First(&row, systemSettingsSingleton).Error)
+	assert.NotContains(t, row.MeetingNotesConfig, newKey)
+	var stored types.MeetingNotesConfig
+	require.NoError(t, json.Unmarshal([]byte(row.MeetingNotesConfig), &stored))
+	decrypted, err := crypto.DecryptSecret(testServerSecret, stored.Configs.ManagementPlatform.ApiKey)
+	require.NoError(t, err)
+	assert.Equal(t, newKey, decrypted)
+
+	settings, err = model.GetSettings(ctx)
+	require.NoError(t, err)
+	mp = settings["meetingNotes"].(map[string]interface{})["configs"].(map[string]interface{})["management-platform"].(map[string]interface{})
+	assert.Equal(t, false, mp["apiKeyNeedsReentry"])
+	runtimeCfg, err := model.GetMeetingNotesRuntimeConfig(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, newKey, runtimeCfg.MgmtApiKey)
+}

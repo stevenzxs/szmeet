@@ -107,16 +107,21 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateSMTP(ctx fiber.Ctx) e
 
 	// Return the actual saved password configuration state
 	configured := req.Password != ""
+	passwordNeedsReentry := false
 	if settings, err := c.SettingsModel.GetSettings(ctx.Context()); err == nil {
 		if smtpMap, ok := settings["smtp"].(map[string]interface{}); ok {
 			if saved, ok := smtpMap["passwordConfigured"].(bool); ok {
 				configured = saved
 			}
+			if needsReentry, ok := smtpMap["passwordNeedsReentry"].(bool); ok {
+				passwordNeedsReentry = needsReentry
+			}
 		}
 	}
 	return ctx.JSON(fiber.Map{
-		"success":            true,
-		"passwordConfigured": configured,
+		"success":              true,
+		"passwordConfigured":   configured,
+		"passwordNeedsReentry": passwordNeedsReentry,
 	})
 }
 
@@ -152,6 +157,11 @@ func (c *ProductAdminSystemSettingsController) HandleSendTestEmail(ctx fiber.Ctx
 				"error":   "EMAIL_SEND_FAILED",
 				"message": "Failed to send test email",
 				"details": err.Error(),
+			})
+		case errors.Is(err, systemsettingservice.ErrSecretNeedsReentry):
+			return ctx.Status(fiber.StatusConflict).JSON(fiber.Map{
+				"error":   "CREDENTIALS_NEED_REENTRY",
+				"message": "Stored SMTP credential cannot be decrypted with the current server secret. Re-enter and save it in system settings.",
 			})
 		default:
 			return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{

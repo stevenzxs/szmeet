@@ -2186,3 +2186,39 @@
 **状态**：✅ 最终绿回归通过（2026-12-28 main `89817c2f505f52e2a18447fd76c541b8bd19169c`，已含 UI #71 `45cc68d`、前端 #72 `52754f2`、弹窗精修 #74 `de62daa`、后端 #73/#75；重建前端 `dist` `index.Ck7zSQ5i.js` 并 recreate api/caddy 至 healthy 后）：**TC-R7-001~004 全量 4 / 4 通过，0 失败，0 未验证**，证据 `artifacts/test-reports/round7-green-20261228-1456/`（详见 `docs/test/reports/test-report-20261228-1524.md`）。基线红证据保留：`artifacts/test-reports/round7-baseline-20261228-1435/`、`round7-baseline-20261228-1430/`，详见 `docs/test/reports/test-report-20261228-1429.md`。角色变化实时重判因无稳定在线角色切换入口未验证（已记录证据 `roleChangeRecheck`）。
 
 > **第七轮最终口径同步（2026-12-28，UI v1.13 / 交互 v1.13，PR #71 `45cc68d`）**：`TC-R7-001~004` 断言按 UI v1.13 与 `POST /api/room/updateTitle` 契约固化：① 会中顶栏编辑图标仅主持人（房主）/房间管理员渲染，普通在线参会者完全不渲染（无占位/禁用态/Tooltip/可聚焦控件）；② 弹窗仅保留标题/字段/输入框/取消/保存，无两行说明、无右上角关闭 X、输入框无 placeholder，预填当前主题、`maxlength=200`、留空提示「请输入会议主题」并保留输入聚焦；取消/遮罩/Esc 不保存不请求，未修改直接关闭（含未修改点保存）不请求不提示，保存中禁用防重复；成功顶栏与会议历史标题同步并持久化 + Message「会议主题已更新」；失败保留弹窗与输入并提示「会议主题更新失败，请重试」，可重试或取消；接口 `POST /api/room/updateTitle` 使用房间 raw token，成功 200 `{status:true, room_id, title}`，400 `room_title_empty`/`room_title_too_long`，403 `room_title_forbidden`；③ `#/home` 快速会议无编辑图标、无会前弹窗，点击即按默认标题建房；④ 下载 `.md` 一级标题固定 `# 会议纪要`，长会议多段多话题下载覆盖最早与最晚已定稿话题。角色变化实时重判因夹具无稳定在线角色切换入口，按未验证记录。
+
+---
+
+## 十九、系统设置凭证 DI 密钥修复与安全重新录入 (CRED)
+
+**故障现象（v0.3.10 / tenxun-175，2026-12-28 04:50 UTC 纪要失败）**：`failed to read meeting notes runtime config: cipher: message authentication failed`。本地不访问生产即可复现：后台保存的会议纪要凭据由管理后台控制器使用的 `ProductAdminSystemSettingsModel` 加密，而 `InsightsModel`/`JanitorModel` 运行时手动构造的 model 用 `Client.Secret` 解密，GCM 认证失败。
+
+**DI 根因**：
+- `upstream/plugnmeet-server/main.go` 将配置路径作为裸字符串注入 fx：`fx.Supply(*configFile)`（形如 `/config.yaml`）；
+- `upstream/plugnmeet-server/pkg/app/fx_app.go` 的 `ModelModule` 直接 `fx.Provide(systemsettingservice.NewProductAdminSystemSettingsModel)`；
+- 修复前构造函数签名为 `NewProductAdminSystemSettingsModel(db *gorm.DB, secretKey string, logger *logrus.Logger)`，fx 将唯一提供的 `string` 依赖（配置文件路径）注入为 `secretKey`——后台设置保存/解密使用配置路径作为 AES-256-GCM 密钥；
+- `pkg/models/insights.go`、`pkg/models/janitor_insights.go`、`pkg/models/room_create.go` 手动构造时显式传入 `appConfig.Client.Secret`；同一份密文在后台保存后被运行时用不同密钥解密，GCM 返回 `cipher: message authentication failed`。也解释了为何仅后台保存的凭证（Bailian ASR/LLM Key、SMTP 密码等）受影响。
+- 修复后构造函数接收 `*config.AppConfig` 并统一取 `Client.Secret`；`fx.Provide` 直接注入 `*config.AppConfig`（不再消费裸 string），三处手动调用点统一传入 `appConfig`/`m.app`；`fx.Supply(*configFile)` 仅保留给 `provideAppConfig` 读取配置路径。
+
+**已有凭据的安全重新保存/迁移策略（不破解/不绕过）**：
+- 修复后旧错误密钥密文无法也不能用 `Client.Secret` 解密；**不尝试**使用配置路径、猜测密钥、绕过 GCM 或自动改写旧密文。`GetSettings` 仅用当前 `Client.Secret` 校验存量密文，返回 `smtp.passwordNeedsReentry`、`bailian.asrApiKeyNeedsReentry`、`bailian.llmApiKeyNeedsReentry`、`management-platform.apiKeyNeedsReentry`（只返回布尔与 configured 状态，绝不返回明文/密文）；
+- 运行时解密失败统一包装 `ErrSecretNeedsReentry`（可操作提示“re-enter and save it in admin system settings”），SMTP 测试邮件错误映射 `CREDENTIALS_NEED_REENTRY`；
+- 管理后台系统设置页在对应密码/密钥字段显示「已保存的凭证无法用当前服务器密钥解密，请重新输入后保存。」，管理员在真实浏览器中重新输入（可从既有密钥管理系统取回或轮换）并保存后，后端用 `Client.Secret` 重新加密、覆盖该字段并清除该字段 `needsReentry`；未重新录入的字段（包括其他 provider/SMTP）旧密文原样保留、互不影响；
+- 重新保存逻辑不再依赖“是否看起来像 base64”跳过加密：补丁显式提供非空且不同于旧值的密钥一律按明文加密（即使明文本身是合法 base64）；空字段保留旧值；回传旧密文原值不重复加密；
+- 此前用正确 `Client.Secret` 保存的存量凭据无需重新录入（`needsReentry=false`，自动继续可用）。
+
+**测试资产与回归**：
+- 新增 Go 单元/回归：`upstream/plugnmeet-server/pkg/services/systemsettings/model_test.go`
+  - `TestSystemSettingsModelDIUsesClientSecret`：用 fx 复现 `fx.Supply("/config.yaml")` + `*config.AppConfig` provider + `fx.Provide(NewProductAdminSystemSettingsModel)`，断言模型使用 `Client.Secret` 而非配置路径；保存后密文可用 `Client.Secret` 解密、用配置路径解密失败；`GetMeetingNotesRuntimeConfig` 返回明文；`GetSettings` `needsReentry=false`。
+  - `TestLegacyCredentialsNeedReentryAndCanBeSafelyReSaved`：以旧错误密钥加密合成旧凭据，断言 `GetSettings` 仅返回配置/needReentry 布尔、不泄露密文明文；运行时错误 `ErrSecretNeedsReentry`；重新录入 base64 形态明文也被正确加密；未重录字段旧密文逐字节不变；重录后运行时解密成功。
+  - `TestSMTPSavedCredentialUsesClientSecretAndLegacyNeedsReentry`：本地 loopback 模拟 SMTP 连接，验证新密码使用 `Client.Secret` 加密、旧密码标记 reentry、只改服务器不重加密旧密文、重新录入清除标记。
+  - `TestManagementPlatformLegacyApiKeyCanBeReentered`：管理平台 API Key 同样检测/重录/运行时解密。
+  - 更新 `pkg/systemsettings/sanitize/sanitize_test.go` 断言 needsReentry 字段暴露且不泄露密文明文。
+- 新增浏览器黑盒测试资产：`docs/test/verify-settings-credential-reentry-ui.mjs`（`TC-CRED-001`）
+  - 仅本地 deploy/dev；以合成旧密钥密文（旧 DI 错误密钥 `/config.yaml` 加密的哑值，不使用/不读取真实凭据）写入本地 `pnm_system_settings` 临时快照并在 `finally` 精确恢复；
+  - 真实浏览器注册并登录临时 admin → `#/manager?section=settings`：断言百炼 ASR/LLM 与 SMTP 字段显示重新录入警告；API `needsReentry=true`；页面/API 无密文明文；
+  - 通过浏览器输入合成新凭据并自动保存：断言仅对应字段 `needsReentry` 清除、其他字段警告保留；刷新后标志持久清除、密码框不回显、页面/API 无明文；数据库密文已替换且不含明文/旧密文；最后恢复原设置快照并清理临时管理员。
+  - 命令：`node docs/test/verify-settings-credential-reentry-ui.mjs --out-dir artifacts/test-reports/cred-reentry-20261229-1301`。
+- 关联前端回归：`pnpm lint:typecheck`、`pnpm run build`、admin settings vitest（`AdminSystemSettingsPage.test.ts`/`MeetingNotesSettings.test.ts`/`systemSettings.test.ts` 16/16）与既有 `TC-AM-010` 复跑通过；`TC-AM-010` 证据 `artifacts/test-reports/am-cred-regression-20261229-1301/`。
+
+**状态**：✅ 本地回归完成并提交至独立分支 PR（未合并/未部署生产/未输出凭据）：Go 定向回归与关联包测试全部通过；浏览器 `TC-CRED-001` 通过（证据 `artifacts/test-reports/cred-reentry-20261229-1301/`，含截图与脱敏 JSON），设置快照已精确恢复、临时 admin 已清理。生产落地见报告 `docs/test/reports/test-report-20261229-1301.md`。

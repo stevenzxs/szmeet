@@ -47,9 +47,13 @@ func TestSettingsResponse_DoesNotExposeSecrets(t *testing.T) {
 	require.NoError(t, err)
 
 	resp := SettingsResponse(Snapshot{
-		Theme:            "dark",
-		SmtpConfigJSON:   string(smtpJSON),
-		MeetingNotesJSON: string(notesJSON),
+		Theme:                                "dark",
+		SmtpConfigJSON:                       string(smtpJSON),
+		MeetingNotesJSON:                     string(notesJSON),
+		SmtpPasswordNeedsReentry:             true,
+		BailianAsrApiKeyNeedsReentry:         true,
+		BailianLlmApiKeyNeedsReentry:         false,
+		ManagementPlatformApiKeyNeedsReentry: true,
 	})
 
 	assert.Equal(t, "dark", resp["theme"])
@@ -57,6 +61,7 @@ func TestSettingsResponse_DoesNotExposeSecrets(t *testing.T) {
 	smtpResp, ok := resp["smtp"].(map[string]interface{})
 	require.True(t, ok)
 	assert.Equal(t, true, smtpResp["passwordConfigured"])
+	assert.Equal(t, true, smtpResp["passwordNeedsReentry"])
 	assert.NotContains(t, smtpResp, "password")
 
 	notesResp, ok := resp["meetingNotes"].(map[string]interface{})
@@ -68,11 +73,14 @@ func TestSettingsResponse_DoesNotExposeSecrets(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, true, bailian["asrApiKeyConfigured"])
 	assert.Equal(t, true, bailian["llmApiKeyConfigured"])
+	assert.Equal(t, true, bailian["asrApiKeyNeedsReentry"])
+	assert.Equal(t, false, bailian["llmApiKeyNeedsReentry"])
 	assert.NotContains(t, bailian, "asrApiKey")
 	assert.NotContains(t, bailian, "llmApiKey")
 
 	mp, ok := configs["management-platform"].(map[string]interface{})
 	require.True(t, ok)
 	assert.Equal(t, true, mp["apiKeyConfigured"])
+	assert.Equal(t, true, mp["apiKeyNeedsReentry"])
 	assert.NotContains(t, mp, "apiKey")
 }

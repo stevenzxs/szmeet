@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"net"
 	"net/smtp"
+	"strings"
 	"time"
 
+	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	systemsettingscrypto "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/crypto"
 	systemsettingsmerge "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/merge"
 	systemsettingsruntime "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/runtime"
@@ -31,6 +33,8 @@ var (
 	ErrEmailSendFailed          = errors.New("failed to send test email")
 	ErrInvalidNotesConfig       = errors.New("invalid meeting notes configuration")
 	ErrProviderValidationFailed = errors.New("provider validation failed")
+	ErrSecretNeedsReentry       = errors.New("stored credential cannot be decrypted with the current server secret; re-enter and save it in admin system settings")
+	ErrServerSecretMissing      = errors.New("system settings encryption secret is not configured")
 )
 
 type SmtpConfig = systemsettingstypes.SmtpConfig
@@ -46,7 +50,11 @@ type ProductAdminSystemSettingsModel struct {
 	logger    *logrus.Entry
 }
 
-func NewProductAdminSystemSettingsModel(db *gorm.DB, secretKey string, logger *logrus.Logger) *ProductAdminSystemSettingsModel {
+func NewProductAdminSystemSettingsModel(db *gorm.DB, appConfig *config.AppConfig, logger *logrus.Logger) *ProductAdminSystemSettingsModel {
+	secretKey := ""
+	if appConfig != nil {
+		secretKey = appConfig.Client.Secret
+	}
 	return &ProductAdminSystemSettingsModel{
 		db:        db,
 		secretKey: secretKey,
@@ -62,11 +70,61 @@ func (m *ProductAdminSystemSettingsModel) GetSettings(ctx context.Context) (map[
 		return nil, err
 	}
 
+	reentry := m.inspectCredentialReentry(settings.SmtpConfig, settings.MeetingNotesConfig)
 	return systemsettingssanitize.SettingsResponse(systemsettingssanitize.Snapshot{
-		Theme:            settings.Theme,
-		SmtpConfigJSON:   settings.SmtpConfig,
-		MeetingNotesJSON: settings.MeetingNotesConfig,
+		Theme:                                settings.Theme,
+		SmtpConfigJSON:                       settings.SmtpConfig,
+		MeetingNotesJSON:                     settings.MeetingNotesConfig,
+		SmtpPasswordNeedsReentry:             reentry.SmtpPassword,
+		BailianAsrApiKeyNeedsReentry:         reentry.BailianAsr,
+		BailianLlmApiKeyNeedsReentry:         reentry.BailianLlm,
+		ManagementPlatformApiKeyNeedsReentry: reentry.ManagementPlatform,
 	}), nil
+}
+
+type credentialReentryStatus struct {
+	SmtpPassword       bool
+	BailianAsr         bool
+	BailianLlm         bool
+	ManagementPlatform bool
+}
+
+// secretNeedsReentry only validates a stored credential against the current
+// server secret. It deliberately never tries guessed keys (such as the config
+// file path or old DI values): an unreadable ciphertext cannot be migrated
+// cryptographically and must be re-entered by an authenticated administrator.
+func (m *ProductAdminSystemSettingsModel) secretNeedsReentry(ciphertext string) bool {
+	if strings.TrimSpace(ciphertext) == "" {
+		return false
+	}
+	if !m.isEncrypted(ciphertext) {
+		return true
+	}
+	_, err := m.decryptSecret(ciphertext)
+	return err != nil
+}
+
+func (m *ProductAdminSystemSettingsModel) inspectCredentialReentry(smtpJSON, meetingNotesJSON string) credentialReentryStatus {
+	var status credentialReentryStatus
+	if smtpJSON != "" {
+		var smtpCfg SmtpConfig
+		if err := json.Unmarshal([]byte(smtpJSON), &smtpCfg); err == nil {
+			status.SmtpPassword = m.secretNeedsReentry(smtpCfg.Password)
+		}
+	}
+	if meetingNotesJSON != "" {
+		var notesCfg MeetingNotesConfig
+		if err := json.Unmarshal([]byte(meetingNotesJSON), &notesCfg); err == nil {
+			if notesCfg.Configs.Bailian != nil {
+				status.BailianAsr = m.secretNeedsReentry(notesCfg.Configs.Bailian.AsrApiKey)
+				status.BailianLlm = m.secretNeedsReentry(notesCfg.Configs.Bailian.LlmApiKey)
+			}
+			if notesCfg.Configs.ManagementPlatform != nil {
+				status.ManagementPlatform = m.secretNeedsReentry(notesCfg.Configs.ManagementPlatform.ApiKey)
+			}
+		}
+	}
+	return status
 }
 
 // UpdateTheme updates the global theme setting
@@ -127,37 +185,29 @@ func (m *ProductAdminSystemSettingsModel) UpdateSMTP(ctx context.Context, actorI
 		return err
 	}
 
-	// If password is empty, preserve existing password
-	if cfg.Password == "" && settings.SmtpConfig != "" {
-		var existingCfg SmtpConfig
-		if err := json.Unmarshal([]byte(settings.SmtpConfig), &existingCfg); err == nil {
-			cfg.Password = existingCfg.Password
-		}
+	var existingCfg SmtpConfig
+	if settings.SmtpConfig != "" {
+		_ = json.Unmarshal([]byte(settings.SmtpConfig), &existingCfg)
 	}
-
-	// Test connection with decrypted password
-	testCfg := cfg
-	if testCfg.Password != "" && m.isEncrypted(testCfg.Password) {
-		decrypted, err := m.decryptSecret(testCfg.Password)
-		if err != nil {
-			return err
-		}
-		testCfg.Password = decrypted
-	}
-
-	// Quick connection test (3 seconds timeout)
-	if err := m.testSMTPConnection(testCfg, 3*time.Second); err != nil {
-		m.logger.WithError(err).Error("SMTP connection test failed")
-		return ErrSMTPConnectionFailed
-	}
-
-	// Encrypt password only if it's not already encrypted
-	if cfg.Password != "" && !m.isEncrypted(cfg.Password) {
+	existingPassword := existingCfg.Password
+	// Empty password keeps the stored value untouched. A newly supplied password
+	// is always treated as plaintext and encrypted with the current server
+	// secret, even if it happens to look like base64. Existing unreadable legacy
+	// ciphertext is preserved until the administrator explicitly re-enters it.
+	if cfg.Password == "" {
+		cfg.Password = existingPassword
+	} else if cfg.Password != existingPassword {
 		encrypted, err := m.encryptSecret(cfg.Password)
 		if err != nil {
 			return err
 		}
 		cfg.Password = encrypted
+	}
+
+	// Quick connection test (3 seconds timeout)
+	if err := m.testSMTPConnection(cfg, 3*time.Second); err != nil {
+		m.logger.WithError(err).Error("SMTP connection test failed")
+		return ErrSMTPConnectionFailed
 	}
 
 	configJSON, err := json.Marshal(cfg)
@@ -265,11 +315,15 @@ func (m *ProductAdminSystemSettingsModel) UpdateMeetingNotes(ctx context.Context
 		}
 	}
 
+	// Snapshot existing secret ciphertexts before ApplyMeetingNotesPatch merges
+	// into the pointer fields of notesCfg.Configs; otherwise a re-entered
+	// plaintext would look identical to "existing" and be stored unencrypted.
+	existingSecrets := storedMeetingNotesSecrets(notesCfg)
 	merged, err := systemsettingsmerge.ApplyMeetingNotesPatch(notesCfg, patch)
 	if err != nil {
 		return err
 	}
-	if err := m.encryptMeetingNotesSecrets(&merged); err != nil {
+	if err := m.applyPatchedMeetingNotesSecrets(&merged, existingSecrets, patch); err != nil {
 		return err
 	}
 
@@ -301,34 +355,90 @@ func (m *ProductAdminSystemSettingsModel) UpdateMeetingNotes(ctx context.Context
 	return nil
 }
 
-// encryptMeetingNotesSecrets encrypts any plaintext provider secrets left in the
-// merged config. It is idempotent: already-encrypted values (detected by their
-// ciphertext prefix) are left untouched, so only newly provided keys are written.
-func (m *ProductAdminSystemSettingsModel) encryptMeetingNotesSecrets(cfg *MeetingNotesConfig) error {
-	if cfg.Configs.Bailian != nil {
-		if cfg.Configs.Bailian.AsrApiKey != "" && !m.isEncrypted(cfg.Configs.Bailian.AsrApiKey) {
-			encrypted, err := m.encryptSecret(cfg.Configs.Bailian.AsrApiKey)
-			if err != nil {
-				return err
-			}
-			cfg.Configs.Bailian.AsrApiKey = encrypted
+// patchedMeetingNotesSecrets extracts only secret fields explicitly supplied in
+// a provider patch. Values absent from the patch are never re-encrypted or
+// decrypted; this keeps stored legacy ciphertext untouched until an admin
+// deliberately re-enters it.
+func patchedMeetingNotesSecrets(patch systemsettingsmerge.MeetingNotesPatch) map[string]string {
+	out := make(map[string]string)
+	if patch.ConfigProvider == "" || patch.Config == nil {
+		return out
+	}
+	configBytes, err := json.Marshal(patch.Config)
+	if err != nil {
+		return out
+	}
+	var raw map[string]interface{}
+	if err := json.Unmarshal(configBytes, &raw); err != nil {
+		return out
+	}
+	field := func(key string) string {
+		if value, ok := raw[key].(string); ok {
+			return value
 		}
-		if cfg.Configs.Bailian.LlmApiKey != "" && !m.isEncrypted(cfg.Configs.Bailian.LlmApiKey) {
-			encrypted, err := m.encryptSecret(cfg.Configs.Bailian.LlmApiKey)
-			if err != nil {
-				return err
-			}
-			cfg.Configs.Bailian.LlmApiKey = encrypted
+		return ""
+	}
+	switch patch.ConfigProvider {
+	case "bailian":
+		if value := field("asrApiKey"); value != "" {
+			out["bailian.asrApiKey"] = value
+		}
+		if value := field("llmApiKey"); value != "" {
+			out["bailian.llmApiKey"] = value
+		}
+	case "management-platform":
+		if value := field("apiKey"); value != "" {
+			out["management-platform.apiKey"] = value
 		}
 	}
+	return out
+}
+
+func (m *ProductAdminSystemSettingsModel) resolvePatchedSecret(existing, provided string) (string, error) {
+	if provided == "" || provided == existing {
+		return existing, nil
+	}
+	return m.encryptSecret(provided)
+}
+
+type meetingNotesStoredSecrets struct {
+	asrApiKey string
+	llmApiKey string
+	apiKey    string
+}
+
+func storedMeetingNotesSecrets(cfg MeetingNotesConfig) meetingNotesStoredSecrets {
+	var out meetingNotesStoredSecrets
+	if cfg.Configs.Bailian != nil {
+		out.asrApiKey = cfg.Configs.Bailian.AsrApiKey
+		out.llmApiKey = cfg.Configs.Bailian.LlmApiKey
+	}
 	if cfg.Configs.ManagementPlatform != nil {
-		if cfg.Configs.ManagementPlatform.ApiKey != "" && !m.isEncrypted(cfg.Configs.ManagementPlatform.ApiKey) {
-			encrypted, err := m.encryptSecret(cfg.Configs.ManagementPlatform.ApiKey)
-			if err != nil {
-				return err
-			}
-			cfg.Configs.ManagementPlatform.ApiKey = encrypted
+		out.apiKey = cfg.Configs.ManagementPlatform.ApiKey
+	}
+	return out
+}
+
+func (m *ProductAdminSystemSettingsModel) applyPatchedMeetingNotesSecrets(merged *MeetingNotesConfig, existing meetingNotesStoredSecrets, patch systemsettingsmerge.MeetingNotesPatch) error {
+	provided := patchedMeetingNotesSecrets(patch)
+	if merged.Configs.Bailian != nil {
+		asr, err := m.resolvePatchedSecret(existing.asrApiKey, provided["bailian.asrApiKey"])
+		if err != nil {
+			return err
 		}
+		llm, err := m.resolvePatchedSecret(existing.llmApiKey, provided["bailian.llmApiKey"])
+		if err != nil {
+			return err
+		}
+		merged.Configs.Bailian.AsrApiKey = asr
+		merged.Configs.Bailian.LlmApiKey = llm
+	}
+	if merged.Configs.ManagementPlatform != nil {
+		apiKey, err := m.resolvePatchedSecret(existing.apiKey, provided["management-platform.apiKey"])
+		if err != nil {
+			return err
+		}
+		merged.Configs.ManagementPlatform.ApiKey = apiKey
 	}
 	return nil
 }
@@ -352,11 +462,21 @@ func (m *ProductAdminSystemSettingsModel) isEncrypted(text string) bool {
 }
 
 func (m *ProductAdminSystemSettingsModel) encryptSecret(plaintext string) (string, error) {
+	if strings.TrimSpace(m.secretKey) == "" {
+		return "", ErrServerSecretMissing
+	}
 	return systemsettingscrypto.EncryptSecret(m.secretKey, plaintext)
 }
 
 func (m *ProductAdminSystemSettingsModel) decryptSecret(ciphertext string) (string, error) {
-	return systemsettingscrypto.DecryptSecret(m.secretKey, ciphertext)
+	if strings.TrimSpace(m.secretKey) == "" {
+		return "", ErrServerSecretMissing
+	}
+	plaintext, err := systemsettingscrypto.DecryptSecret(m.secretKey, ciphertext)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrSecretNeedsReentry, err)
+	}
+	return plaintext, nil
 }
 
 // GetMeetingNotesRuntimeConfig reads the meeting notes configuration from the database

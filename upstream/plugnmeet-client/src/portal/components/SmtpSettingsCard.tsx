@@ -5,7 +5,13 @@ import { Card, CardContent } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { cn } from '../../lib/utils';
-import { sendSmtpTest, settingsError, type Encryption, type SmtpSettings, type SmtpUpdate } from '../systemSettings';
+import {
+  sendSmtpTest,
+  settingsError,
+  type Encryption,
+  type SmtpSettings,
+  type SmtpUpdate,
+} from '../systemSettings';
 import { SettingsField, SettingsHeading, settingsDanger, settingsMuted } from './SettingsField';
 
 export const DEFAULT_SMTP_FROM_NAME = '云会议';
@@ -17,7 +23,11 @@ const smtpHosts: Record<string, string> = {
   'gmail.com': 'smtp.gmail.com',
 };
 
-export function smtpPresetForEmail(address: string): { server: string; port: number; encryption: Encryption } {
+export function smtpPresetForEmail(address: string): {
+  server: string;
+  port: number;
+  encryption: Encryption;
+} {
   const domain = address.split('@')[1]?.trim().toLowerCase();
   if (!domain) return { server: 'smtp.126.com', port: 465, encryption: 'SSL/TLS' };
   return {
@@ -27,7 +37,10 @@ export function smtpPresetForEmail(address: string): { server: string; port: num
   };
 }
 
-export default function SmtpSettingsCard({ smtp, save }: {
+export default function SmtpSettingsCard({
+  smtp,
+  save,
+}: {
   smtp: SmtpSettings;
   save: (patch: Partial<SmtpUpdate>) => Promise<void>;
 }) {
@@ -39,7 +52,11 @@ export default function SmtpSettingsCard({ smtp, save }: {
   // Retain failed non-secret edits so a first-time configuration can be built field by field.
   const unsaved = useRef<Partial<SmtpUpdate>>({});
 
-  async function saveField<K extends keyof SmtpUpdate>(key: K, value: SmtpUpdate[K], extra: Partial<SmtpUpdate> = {}) {
+  async function saveField<K extends keyof SmtpUpdate>(
+    key: K,
+    value: SmtpUpdate[K],
+    extra: Partial<SmtpUpdate> = {},
+  ) {
     const changes = { ...extra, [key]: value } as Partial<SmtpUpdate>;
     if (key !== 'password') Object.assign(unsaved.current, changes);
     const patch = { ...unsaved.current, ...changes };
@@ -79,7 +96,12 @@ export default function SmtpSettingsCard({ smtp, save }: {
     });
   }
 
-  const canTest = smtp.passwordConfigured && pending === 0 && !Object.keys(failures).length;  async function sendTest(event: React.SubmitEvent<HTMLFormElement>) {
+  const canTest =
+    smtp.passwordConfigured &&
+    !smtp.passwordNeedsReentry &&
+    pending === 0 &&
+    !Object.keys(failures).length;
+  async function sendTest(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canTest || sending || !email.trim()) return;
     setSending(true);
@@ -96,7 +118,11 @@ export default function SmtpSettingsCard({ smtp, save }: {
 
   return (
     <Card>
-      <SettingsHeading icon={<Mail width={16} height={16} />} title="邮箱 SMTP 设置" description="配置发件服务，用于发送邮箱验证码。默认使用 126 邮箱（smtp.126.com），仅需填写发件邮箱和授权码。" />
+      <SettingsHeading
+        icon={<Mail width={16} height={16} />}
+        title="邮箱 SMTP 设置"
+        description="配置发件服务，用于发送邮箱验证码。默认使用 126 邮箱（smtp.126.com），仅需填写发件邮箱和授权码。"
+      />
       <CardContent className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,330px)_minmax(0,300px)]">
           <SettingsField
@@ -113,19 +139,46 @@ export default function SmtpSettingsCard({ smtp, save }: {
             type="password"
             value=""
             configured={smtp.passwordConfigured}
+            needsReentry={smtp.passwordNeedsReentry}
             save={(value) => saveField('password', value)}
           />
         </div>
         <form className="flex flex-wrap items-end gap-2" onSubmit={sendTest}>
           <div className="w-full space-y-1 sm:w-[280px]">
-            <Label htmlFor="smtp-test-email" className="block text-xs text-left">测试收件地址</Label>
-            <Input id="smtp-test-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-[34px] text-xs" />
+            <Label htmlFor="smtp-test-email" className="block text-xs text-left">
+              测试收件地址
+            </Label>
+            <Input
+              id="smtp-test-email"
+              type="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="h-[34px] text-xs"
+            />
           </div>
-          <Button size="sm" variant="outline" type="submit" disabled={!canTest || sending || !email.trim()}>
-            <Send width={14} height={14} aria-hidden="true" />{sending ? '发送中…' : '发送测试邮件'}
+          <Button
+            size="sm"
+            variant="outline"
+            type="submit"
+            disabled={!canTest || sending || !email.trim()}
+          >
+            <Send width={14} height={14} aria-hidden="true" />
+            {sending ? '发送中…' : '发送测试邮件'}
           </Button>
         </form>
-        <p role={result ? (result.success ? 'status' : 'alert') : 'presentation'} className={cn('min-h-[1.25rem] text-xs', result ? (result.success ? 'text-green-700 dark:text-green-400' : settingsDanger) : settingsMuted, !result && 'invisible')}>
+        <p
+          role={result ? (result.success ? 'status' : 'alert') : 'presentation'}
+          className={cn(
+            'min-h-[1.25rem] text-xs',
+            result
+              ? result.success
+                ? 'text-green-700 dark:text-green-400'
+                : settingsDanger
+              : settingsMuted,
+            !result && 'invisible',
+          )}
+        >
           {result?.message || '\u00A0'}
         </p>
       </CardContent>
