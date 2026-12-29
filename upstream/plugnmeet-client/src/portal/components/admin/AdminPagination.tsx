@@ -23,7 +23,10 @@ export function getPaginationPages(
   if (total <= pageSize) return null;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const current = Math.min(Math.max(1, page), totalPages);
-  const start = Math.max(1, Math.min(current - Math.floor(windowSize / 2), totalPages - windowSize + 1));
+  const start = Math.max(
+    1,
+    Math.min(current - Math.floor(windowSize / 2), totalPages - windowSize + 1),
+  );
   const end = Math.min(totalPages, start + windowSize - 1);
   return Array.from({ length: end - start + 1 }, (_, i) => start + i);
 }

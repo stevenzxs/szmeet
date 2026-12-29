@@ -2,7 +2,7 @@
 
 日期：2026-12-14
 基线：`plugnmeet-server v2.5.7` (`f84dd8b`)、`plugnmeet-client v2.5.6` (`3f56d49`)、`plugnmeet-recorder v2.3.2` (`aaaf9ba`)
-校验命令：`node scripts/verify-extension-map.mjs`
+校验命令：`node scripts/verify-extension-map.mjs`。上游同步 SOP 见 `docs/operations/upstream-sync.md`，补丁清单见 `docs/operations/upstream-patches.md`（每次同步后随本表更新）。
 
 | 能力域 | 上游精确文件路径 | 关键符号/函数 | 产品改造方式（复用/修改/新增适配器） |
 | --- | --- | --- | --- |

@@ -7,12 +7,10 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          'bg-suite-primary text-white dark:bg-suite-primary-dark',
+        default: 'bg-suite-primary text-white dark:bg-suite-primary-dark',
         secondary:
           'bg-suite-subtle text-suite-text dark:bg-suite-subtle-dark dark:text-suite-text-dark',
-        success:
-          'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
+        success: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
       },
     },
     defaultVariants: {
@@ -22,16 +20,10 @@ const badgeVariants = cva(
 );
 
 export interface BadgeProps
-  extends React.HTMLAttributes<HTMLDivElement>,
-    VariantProps<typeof badgeVariants> {}
+  extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof badgeVariants> {}
 
 function Badge({ className, variant, ...props }: BadgeProps) {
-  return (
-    <div
-      className={cn(badgeVariants({ variant }), className)}
-      {...props}
-    />
-  );
+  return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
 }
 
 export { Badge, badgeVariants };

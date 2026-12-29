@@ -36,9 +36,7 @@ export function getVisibleToolbarItems(features: ToolbarFeatureFlags): ToolbarIt
       case 'webcam':
         return features.allowWebcams && !(features.adminOnlyWebcams && !features.isAdmin);
       case 'screenshare':
-        return (
-          features.allowScreenshare && !(features.adminOnlyScreenshare && !features.isAdmin)
-        );
+        return features.allowScreenshare && !(features.adminOnlyScreenshare && !features.isAdmin);
       case 'chat':
         return features.allowChat;
       case 'whiteboard':

@@ -21,7 +21,13 @@ export function getHomeTab(hash: string): 'scheduled' | 'history' {
   return hash.includes('tab=history') ? 'history' : 'scheduled';
 }
 
-export type ManagerSection = 'users' | 'scheduled' | 'permissions' | 'menus' | 'history' | 'settings';
+export type ManagerSection =
+  | 'users'
+  | 'scheduled'
+  | 'permissions'
+  | 'menus'
+  | 'history'
+  | 'settings';
 
 export const MANAGER_SECTIONS: readonly ManagerSection[] = [
   'users',

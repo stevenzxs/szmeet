@@ -60,10 +60,7 @@ const InviteDialog: React.FC<InviteDialogProps> = ({ show, onClose }) => {
     };
   }, [roomId, metaTitle, isRoomAdmin]);
 
-  const meetingLink = useMemo(
-    () => buildMeetingLink(window.location.origin, roomId),
-    [roomId],
-  );
+  const meetingLink = useMemo(() => buildMeetingLink(window.location.origin, roomId), [roomId]);
 
   // Host key is only ever stored in this browser's sessionStorage by the
   // scheduler/host; the server never returns plaintext keys from an API.
@@ -76,17 +73,16 @@ const InviteDialog: React.FC<InviteDialogProps> = ({ show, onClose }) => {
     }
   }, [info.isHost, roomId]);
 
-  const copyText = useCallback(
-    (text: string, message: string) => {
-      copy(text);
-      toast.success(message, { autoClose: 2000 });
-    },
-    [],
-  );
+  const copyText = useCallback((text: string, message: string) => {
+    copy(text);
+    toast.success(message, { autoClose: 2000 });
+  }, []);
 
   const fullInvitation = useMemo(() => {
     const lines = [
-      t('productRoom.invite.inviteHeader', { title: info.title || t('productRoom.invite.defaultTitle') }),
+      t('productRoom.invite.inviteHeader', {
+        title: info.title || t('productRoom.invite.defaultTitle'),
+      }),
       `${t('productRoom.invite.roomId')}: ${roomId}`,
       `${t('productRoom.invite.meetingLink')}: ${meetingLink}`,
     ];

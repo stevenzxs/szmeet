@@ -14,9 +14,7 @@ import AudioElements from '../media-elements/audios';
  */
 export const isRoomAvOnlyMode = (search: string): boolean => {
   const params = new URLSearchParams(search);
-  return (
-    params.get('room_av_only') === '1' || params.get('recording_variant') === 'media_only'
-  );
+  return params.get('room_av_only') === '1' || params.get('recording_variant') === 'media_only';
 };
 
 const RoomAvOnlyStage = () => {
