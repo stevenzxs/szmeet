@@ -405,9 +405,9 @@ func (m *RoomModel) injectMeetingNotesConfig(r *plugnmeet.CreateRoomReq) {
 		"method":  "injectMeetingNotesConfig",
 	})
 
-	// Create settings model to access system settings
-	// Signature: NewProductAdminSystemSettingsModel(db *gorm.DB, appConfig *config.AppConfig, logger *logrus.Logger)
-	settingsModel := systemsettingservice.NewProductAdminSystemSettingsModel(m.db, m.app.Client.Secret, m.logger.Logger)
+	// Create settings model to access system settings; the constructor takes
+	// *config.AppConfig so every caller (including fx DI) uses Client.Secret.
+	settingsModel := systemsettingservice.NewProductAdminSystemSettingsModel(m.db, m.app, m.logger.Logger)
 
 	// Get meeting notes configuration from system settings
 	settings, err := settingsModel.GetSettings(m.ctx)

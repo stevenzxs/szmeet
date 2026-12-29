@@ -29,6 +29,7 @@ const defaultSmtp: SmtpSettings = {
   fromAddress: '',
   fromName: DEFAULT_SMTP_FROM_NAME,
   passwordConfigured: false,
+  passwordNeedsReentry: false,
 };
 
 export default function AdminSystemSettingsPage() {
@@ -44,13 +45,17 @@ export default function AdminSystemSettingsPage() {
     configs: {
       bailian: {
         asrApiKeyConfigured: false,
+        asrApiKeyNeedsReentry: false,
         workspaceId: '',
         asrAppKey: '',
         llmApiKeyConfigured: false,
+        llmApiKeyNeedsReentry: false,
         summaryEndpoint: '',
         llmModelId: '',
       },
       'management-platform': {
+        apiKeyConfigured: false,
+        apiKeyNeedsReentry: false,
         platformUrl: '',
         summaryUrl: '',
         minutesUrl: '',
@@ -74,6 +79,7 @@ export default function AdminSystemSettingsPage() {
           fromAddress: backendSmtp?.fromAddress || defaultSmtp.fromAddress,
           fromName: backendSmtp?.fromName || defaultSmtp.fromName,
           passwordConfigured: backendSmtp?.passwordConfigured ?? false,
+          passwordNeedsReentry: backendSmtp?.passwordNeedsReentry ?? false,
         });
         const backendNotes = settings.meetingNotes;
         setNotes({
@@ -83,13 +89,19 @@ export default function AdminSystemSettingsPage() {
           configs: {
             bailian: {
               asrApiKeyConfigured: backendNotes?.configs?.bailian?.asrApiKeyConfigured ?? false,
+              asrApiKeyNeedsReentry: backendNotes?.configs?.bailian?.asrApiKeyNeedsReentry ?? false,
               workspaceId: backendNotes?.configs?.bailian?.workspaceId ?? '',
               asrAppKey: backendNotes?.configs?.bailian?.asrAppKey ?? '',
               llmApiKeyConfigured: backendNotes?.configs?.bailian?.llmApiKeyConfigured ?? false,
+              llmApiKeyNeedsReentry: backendNotes?.configs?.bailian?.llmApiKeyNeedsReentry ?? false,
               summaryEndpoint: backendNotes?.configs?.bailian?.summaryEndpoint ?? '',
               llmModelId: backendNotes?.configs?.bailian?.llmModelId ?? '',
             },
             'management-platform': {
+              apiKeyConfigured:
+                backendNotes?.configs?.['management-platform']?.apiKeyConfigured ?? false,
+              apiKeyNeedsReentry:
+                backendNotes?.configs?.['management-platform']?.apiKeyNeedsReentry ?? false,
               platformUrl: backendNotes?.configs?.['management-platform']?.platformUrl ?? '',
               summaryUrl: backendNotes?.configs?.['management-platform']?.summaryUrl ?? '',
               minutesUrl: backendNotes?.configs?.['management-platform']?.minutesUrl ?? '',
@@ -124,6 +136,9 @@ export default function AdminSystemSettingsPage() {
         ...previous,
         ...patch,
         passwordConfigured: result.passwordConfigured,
+        passwordNeedsReentry:
+          result.passwordNeedsReentry ??
+          (patch.password ? false : (previous.passwordNeedsReentry ?? false)),
       }));
     },
     [smtp],
@@ -143,6 +158,10 @@ export default function AdminSystemSettingsPage() {
               asrApiKeyConfigured:
                 result.meetingNotes?.configs?.bailian?.asrApiKeyConfigured ??
                 previous.configs.bailian.asrApiKeyConfigured,
+              asrApiKeyNeedsReentry:
+                result.meetingNotes?.configs?.bailian?.asrApiKeyNeedsReentry ??
+                previous.configs.bailian.asrApiKeyNeedsReentry ??
+                false,
               workspaceId:
                 result.meetingNotes?.configs?.bailian?.workspaceId ??
                 previous.configs.bailian.workspaceId,
@@ -152,6 +171,10 @@ export default function AdminSystemSettingsPage() {
               llmApiKeyConfigured:
                 result.meetingNotes?.configs?.bailian?.llmApiKeyConfigured ??
                 previous.configs.bailian.llmApiKeyConfigured,
+              llmApiKeyNeedsReentry:
+                result.meetingNotes?.configs?.bailian?.llmApiKeyNeedsReentry ??
+                previous.configs.bailian.llmApiKeyNeedsReentry ??
+                false,
               summaryEndpoint:
                 result.meetingNotes?.configs?.bailian?.summaryEndpoint ??
                 previous.configs.bailian.summaryEndpoint,
@@ -160,6 +183,14 @@ export default function AdminSystemSettingsPage() {
                 previous.configs.bailian.llmModelId,
             },
             'management-platform': {
+              apiKeyConfigured:
+                result.meetingNotes?.configs?.['management-platform']?.apiKeyConfigured ??
+                previous.configs['management-platform'].apiKeyConfigured ??
+                false,
+              apiKeyNeedsReentry:
+                result.meetingNotes?.configs?.['management-platform']?.apiKeyNeedsReentry ??
+                previous.configs['management-platform'].apiKeyNeedsReentry ??
+                false,
               platformUrl:
                 result.meetingNotes?.configs?.['management-platform']?.platformUrl ??
                 previous.configs['management-platform'].platformUrl,

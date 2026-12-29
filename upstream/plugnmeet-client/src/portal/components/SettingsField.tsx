@@ -37,6 +37,8 @@ interface SettingsFieldProps {
   value: string;
   save: (value: string) => Promise<unknown>;
   configured?: boolean;
+  /** Stored credential cannot be decrypted with the current server secret and must be re-entered. */
+  needsReentry?: boolean;
   type?: 'password' | 'url' | 'email' | 'text' | 'textarea';
   compact?: boolean;
   maxLength?: number;
@@ -55,6 +57,7 @@ export function SettingsField({
   value,
   save,
   configured,
+  needsReentry = false,
   type = 'text',
   compact,
   maxLength,
@@ -135,7 +138,7 @@ export function SettingsField({
     onChange: handleChange,
     onBlur: handleBlur,
     'aria-invalid': Boolean(error),
-    'aria-describedby': error ? `${id}-status` : undefined,
+    'aria-describedby': error || needsReentry ? `${id}-status` : undefined,
     maxLength,
   };
   return (
@@ -159,14 +162,16 @@ export function SettingsField({
       )}
       <p
         id={`${id}-status`}
-        role={error ? 'alert' : 'presentation'}
+        role={error ? 'alert' : needsReentry ? 'status' : 'presentation'}
+        data-settings-needs-reentry={needsReentry ? 'true' : undefined}
         className={cn(
           'min-h-[1.25rem] text-xs',
-          error ? settingsDanger : settingsMuted,
-          !error && 'invisible',
+          error || needsReentry ? settingsDanger : settingsMuted,
+          !error && !needsReentry && 'invisible',
         )}
       >
-        {error || '\u00A0'}
+        {error ||
+          (needsReentry ? '已保存的凭证无法用当前服务器密钥解密，请重新输入后保存。' : '\u00A0')}
       </p>
     </div>
   );

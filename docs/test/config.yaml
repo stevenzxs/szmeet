@@ -104,6 +104,11 @@ test:
       description: "第七轮（UI v1.13 / UI-20261228-01）：会中顶栏标题左侧 32×32 编辑图标（仅主持人/房间管理员，普通在线参会者完全不渲染）、精简弹窗（无关闭 X、输入框无 placeholder、无两行说明）、未修改关闭不请求、保存中禁用、成功顶栏与会议历史持久化+Message「会议主题已更新」、失败提示「会议主题更新失败，请重试」并可重试、POST /api/room/updateTitle 契约（raw token、200/400/403）、#/home 快速会议无编辑入口直接默认建房、下载 .md 一级标题固定「# 会议纪要」、长会议多段多话题下载覆盖最早与最晚已定稿话题（verify-round-seven.mjs；纯 REST 回归跳过）"
       priority: ["P0", "P1"]
 
+    cred:
+      enabled: false
+      description: "系统设置凭证 DI 密钥修复与安全重新录入（v0.3.10 main.go fx.Supply(configFile) 的路径字符串被注入 NewProductAdminSystemSettingsModel 的 secretKey，后台保存用配置路径加密而 Insights 运行时用 Client.Secret 解密导致 cipher: message authentication failed；修复为统一注入 *config.AppConfig；旧错误密钥密文仅标记 needsReentry 并提示管理员重新录入，不尝试破解；浏览器验证旧密文提示→重录→持久清除且不泄露，SMTP 遗留标记独立保留，设置快照精确恢复；verify-settings-credential-reentry-ui.mjs；纯 REST 回归跳过）"
+      priority: ["P0"]
+
 notification:
   enabled: false
   trigger: "on_failure"

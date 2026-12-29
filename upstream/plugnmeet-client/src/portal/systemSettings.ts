@@ -14,6 +14,7 @@ export interface SmtpSettings {
   fromAddress: string;
   fromName: string;
   passwordConfigured: boolean;
+  passwordNeedsReentry?: boolean;
 }
 
 interface BailianFields {
@@ -34,8 +35,16 @@ export interface MeetingNotes {
   provider: Provider;
   prompt: string;
   configs: {
-    bailian: BailianFields & { asrApiKeyConfigured: boolean; llmApiKeyConfigured: boolean };
-    'management-platform': ManagementFields;
+    bailian: BailianFields & {
+      asrApiKeyConfigured: boolean;
+      llmApiKeyConfigured: boolean;
+      asrApiKeyNeedsReentry?: boolean;
+      llmApiKeyNeedsReentry?: boolean;
+    };
+    'management-platform': ManagementFields & {
+      apiKeyConfigured?: boolean;
+      apiKeyNeedsReentry?: boolean;
+    };
   };
 }
 
@@ -47,7 +56,10 @@ type NotesUpdate =
       configProvider: 'bailian';
       config: Partial<BailianFields & { asrApiKey: string | null; llmApiKey: string | null }>;
     }
-  | { configProvider: 'management-platform'; config: Partial<ManagementFields> };
+  | {
+      configProvider: 'management-platform';
+      config: Partial<ManagementFields & { apiKey: string | null }>;
+    };
 
 export type SmtpUpdate = Omit<SmtpSettings, 'passwordConfigured'> & { password?: string };
 
@@ -61,7 +73,11 @@ export function getSystemSettings(): Promise<SystemSettings> {
   return apiRequest<SystemSettings>(route, { auth: true });
 }
 
-async function mutate<T extends { success: boolean }>(path: string, method: 'PUT' | 'POST', body: unknown) {
+async function mutate<T extends { success: boolean }>(
+  path: string,
+  method: 'PUT' | 'POST',
+  body: unknown,
+) {
   const result = await apiRequest<T>(`${route}/${path}`, { method, body, auth: true });
   if (result.success !== true) throw new Error('服务器未确认操作成功，请重试。');
   return result;
@@ -72,7 +88,11 @@ export function updateTheme(theme: PortalTheme) {
 }
 
 export function updateSmtp(config: SmtpUpdate) {
-  return mutate<{ success: boolean; passwordConfigured: boolean }>('smtp', 'PUT', config);
+  return mutate<{ success: boolean; passwordConfigured: boolean; passwordNeedsReentry?: boolean }>(
+    'smtp',
+    'PUT',
+    config,
+  );
 }
 
 export function updateMeetingNotes(update: NotesUpdate) {
@@ -97,6 +117,7 @@ const errorMessages: Record<string, string> = {
   SMTP_CONNECTION_FAILED: '无法连接 SMTP 服务器，请检查地址、端口和加密方式。',
   SMTP_NOT_CONFIGURED: '请先成功保存有效的 SMTP 配置。',
   EMAIL_SEND_FAILED: 'SMTP 服务器未能发送测试邮件，请检查配置。',
+  CREDENTIALS_NEED_REENTRY: '已保存的凭证无法用当前服务器密钥解密，请重新录入并保存。',
   INVALID_NOTES_CONFIG: '会议纪要配置无效，请检查输入和方案必填字段。',
   PROVIDER_VALIDATION_FAILED: '目标方案验证失败，当前方案未切换。',
 };

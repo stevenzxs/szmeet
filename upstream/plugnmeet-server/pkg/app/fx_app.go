@@ -142,6 +142,8 @@ var ModelModule = fx.Module("models",
 		models.NewProductAdminMenuModel,
 		models.NewProductScheduleModel,
 		models.NewProductHistoryModel,
+		// Takes *config.AppConfig (not a bare string) so fx resolves Client.Secret;
+		// fx.Supply(*configFile) in main.go is only for provideAppConfig.
 		systemsettingservice.NewProductAdminSystemSettingsModel,
 	),
 	fx.Invoke(wireCircularModels),

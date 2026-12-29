@@ -31,7 +31,7 @@ func (m *JanitorModel) CheckInsightsPendingSummarizeJobs() {
 		log.WithError(err).Error("failed to get provider account for summarization service")
 		return
 	}
-	settingsModel := systemsettingservice.NewProductAdminSystemSettingsModel(m.db, m.app.Client.Secret, m.logger.Logger)
+	settingsModel := systemsettingservice.NewProductAdminSystemSettingsModel(m.db, m.app, m.logger.Logger)
 	runtimeCfg, err := settingsModel.GetMeetingNotesRuntimeConfig(m.ctx)
 	if err != nil {
 		log.WithError(err).Error("failed to read meeting notes runtime config")
