@@ -64,4 +64,4 @@
 - 提交列表：`1615afe`（前端实现、测试与四件套/交付记录）、`8c6d6e4`（修复上游测试辅助代码 fakeMailer 并发写竞争）、随后追加演练记录与回填文档提交
 - 测试报告/证据路径：`docs/test/reports/test-report-20261229-1410-home-tab-url-sync.md`；演练记录 `docs/operations/drills/2026-12-29-unattended-delivery-drill.md`
 - 证据链接：PR https://github.com/stevenzxs/szmeet/pull/81；首次失败 run https://github.com/stevenzxs/szmeet/actions/runs/52461324050；修复后全绿 run https://github.com/stevenzxs/szmeet/actions/runs/52462727070
-- 未完成项与风险：浏览器 smoke 未执行（本机 Docker 未运行，已记录原因与替代验证）；S5 为同 worker 自查非外部独立审查；`upstream-patches.md` 尚未登记本次测试辅助修复（已在演练记录建议中列出）；合并/发布/部署未执行且不得由本技能自动执行。
+- 未完成项与风险：浏览器 smoke 未执行（本机 Docker 未运行，已记录原因与替代验证）；S5 为同 worker 自查非外部独立审查；`upstream-patches.md` 已在收尾提交中登记本次测试辅助修复（能力域 1 与已知特殊项 7）；合并/发布/部署未执行且不得由本技能自动执行。

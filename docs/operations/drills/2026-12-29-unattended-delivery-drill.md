@@ -98,7 +98,7 @@
 1. **CI 失败不区分改动范围**：纯前端改动仍需等待 `backend-go` 约 10 分钟；`TestRegisterConcurrentFirstAdmin` 暴露的上游测试辅助竞争此前在 PR #80 未命中（该次通过），建议单独提交/保持该 mutex 修复并考虑让 `-race` 关键包测试更稳定（本次已在同一门禁下修复，未改 workflow）。
 2. **独立审查真实性**：本次 S5 为同一 worker 自查，建议正式演练/交付时调度独立 reviewer worker，或至少另开会话审查，以避免自查盲区。
 3. **浏览器 smoke 环境**：演练前应确认 Docker Desktop 运行并启动 `deploy/dev`，否则 S4 的 smoke 四件套无法执行；建议在演练检查清单中前置声明该环境要求。
-4. **上游补丁清单维护**：`docs/operations/upstream-patches.md` 尚未登记本次 `pkg/models/product_email_code_test.go` 测试辅助修复；建议下次上游同步/清单更新时补入对应能力域，避免同步时误判。
+4. **上游补丁清单维护**：`docs/operations/upstream-patches.md` 已在后续收尾中登记本次 `pkg/models/product_email_code_test.go` 测试辅助修复（能力域 1 与已知特殊项 7）；后续上游同步需保留该测试辅助的互斥保护。
 5. **UI 输入小改动口径**：无视觉变化时以设计说明 + 交互说明替代 `.fig` 三件套在本演练中可行，建议在技能文档中明确该口径与记录要求（本次已在需求/UI 文档和任务记录中说明沿用画板 02）。
 
 ## 8. 证据与链接
