@@ -35,7 +35,7 @@ import {
   formatFullDateTime,
   formatMeetingTime,
 } from '../scheduleUtils';
-import { getHomeTab } from '../route';
+import { getHomeTab, getHomeTabHash, type HomeTab } from '../route';
 import { ErrorBanner } from '../ui';
 
 interface HistoryMeeting {
@@ -86,7 +86,7 @@ function formatShortRange(start: string, end: string): string {
 
 const HomePage: React.FC = () => {
   const [user, setUser] = useState<PortalUser | null>(null);
-  const [tab, setTab] = useState<'scheduled' | 'history'>(() => getHomeTab(window.location.hash));
+  const [tab, setTab] = useState<HomeTab>(() => getHomeTab(window.location.hash));
   const [scheduled, setScheduled] = useState<ScheduledMeeting[]>([]);
   const [history, setHistory] = useState<HistoryMeeting[]>([]);
   const [schedPage, setSchedPage] = useState(1);
@@ -159,6 +159,12 @@ const HomePage: React.FC = () => {
       document.removeEventListener('visibilitychange', refreshOnReturn);
     };
   }, [loadLists]);
+
+  const selectTab = (next: HomeTab) => {
+    setTab(next);
+    const targetHash = getHomeTabHash(next);
+    if (window.location.hash !== targetHash) window.location.hash = targetHash;
+  };
 
   const minDelay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -333,7 +339,7 @@ const HomePage: React.FC = () => {
                     type="button"
                     role="tab"
                     aria-selected={tab === t}
-                    onClick={() => setTab(t)}
+                    onClick={() => selectTab(t)}
                     className={cn(
                       'flex h-6 cursor-pointer items-center rounded-xl px-[9px] text-xs transition-colors',
                       tab === t

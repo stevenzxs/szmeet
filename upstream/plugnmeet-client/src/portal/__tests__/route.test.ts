@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getHomeTab, getManagerSection, getPortalRoute } from '../route';
+import { getHomeTab, getHomeTabHash, getManagerSection, getPortalRoute } from '../route';
 import { readFileSync } from 'node:fs';
 
 describe('getPortalRoute', () => {
@@ -81,10 +81,23 @@ describe('admin manager shell contract', () => {
 describe('getHomeTab', () => {
   it('selects history from the home hash query', () => {
     expect(getHomeTab('#/home?tab=history')).toBe('history');
+    expect(getHomeTab('#/home?tab=history&view=minutes')).toBe('history');
   });
 
   it('defaults to scheduled for other hashes', () => {
     expect(getHomeTab('#/home')).toBe('scheduled');
     expect(getHomeTab('#/home?tab=other')).toBe('scheduled');
+  });
+
+  it('requires an exact tab query value instead of substring matching', () => {
+    expect(getHomeTab('#/home?tab=historyx')).toBe('scheduled');
+    expect(getHomeTab('#/home?foo=tab=history')).toBe('scheduled');
+    expect(getHomeTab('#/home?tab=')).toBe('scheduled');
+    expect(getHomeTab('')).toBe('scheduled');
+  });
+
+  it('builds canonical home hashes per tab', () => {
+    expect(getHomeTabHash('history')).toBe('#/home?tab=history');
+    expect(getHomeTabHash('scheduled')).toBe('#/home');
   });
 });

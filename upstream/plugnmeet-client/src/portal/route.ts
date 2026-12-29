@@ -17,8 +17,18 @@ export function getPortalRoute(hash: string): { route: string; isRoot: boolean }
   return { route, isRoot: false };
 }
 
-export function getHomeTab(hash: string): 'scheduled' | 'history' {
-  return hash.includes('tab=history') ? 'history' : 'scheduled';
+export type HomeTab = 'scheduled' | 'history';
+
+export function getHomeTab(hash: string): HomeTab {
+  const route = hash.replace(/^#/, '');
+  const queryIndex = route.indexOf('?');
+  if (queryIndex === -1) return 'scheduled';
+  const tab = new URLSearchParams(route.slice(queryIndex + 1)).get('tab');
+  return tab === 'history' ? 'history' : 'scheduled';
+}
+
+export function getHomeTabHash(tab: HomeTab): string {
+  return tab === 'history' ? '#/home?tab=history' : '#/home';
 }
 
 export type ManagerSection =
