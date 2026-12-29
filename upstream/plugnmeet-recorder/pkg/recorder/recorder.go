@@ -8,7 +8,6 @@ import (
 	"path"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/mynaparrot/plugnmeet-protocol/plugnmeet"
@@ -43,7 +42,7 @@ type Recorder struct {
 	closeChrome   context.CancelFunc
 
 	sync.Mutex
-	stopping atomic.Bool
+	closeOnce sync.Once
 }
 
 func New(mainCtx context.Context, r *Recorder) *Recorder {
@@ -107,39 +106,37 @@ func (r *Recorder) Start() error {
 }
 
 func (r *Recorder) Close(task plugnmeet.RecordingTasks, err error) {
-	if !r.stopping.CompareAndSwap(false, true) {
-		return
-	}
+	r.closeOnce.Do(func() {
+		log := r.Logger.WithField("closeTask", task)
+		log.Infoln("Closing recorder")
 
-	log := r.Logger.WithField("closeTask", task)
-	log.Infoln("Closing recorder")
+		// timeout for graceful shutdown
+		shutdownCtx, cancel := context.WithTimeout(r.ctx, shutdownTimeout)
+		defer cancel()
 
-	// timeout for graceful shutdown
-	shutdownCtx, cancel := context.WithTimeout(r.ctx, shutdownTimeout)
-	defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			r.closeFfmpeg(log)
+			r.closeChromeDp(log)
+			r.closeXvfb(log)
+			r.closePulse(log, shutdownCtx)
+		}()
 
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		r.closeFfmpeg(log)
-		r.closeChromeDp(log)
-		r.closeXvfb(log)
-		r.closePulse(log, shutdownCtx)
-	}()
+		select {
+		case <-done:
+			log.Infoln("Graceful shutdown finished")
+		case <-shutdownCtx.Done():
+			log.Errorln("Graceful shutdown timed out, forcing close")
+		}
 
-	select {
-	case <-done:
-		log.Infoln("Graceful shutdown finished")
-	case <-shutdownCtx.Done():
-		log.Errorln("Graceful shutdown timed out, forcing close")
-	}
+		if r.OnAfterCloseCallback != nil {
+			r.OnAfterCloseCallback(r.Req, r.recordingFilePath, r.finalRawFilePath, err, log)
+		}
 
-	if r.OnAfterCloseCallback != nil {
-		r.OnAfterCloseCallback(r.Req, r.recordingFilePath, r.finalRawFilePath, err, log)
-	}
-
-	// close everything if still running
-	r.ctxCancel()
+		// close everything if still running
+		r.ctxCancel()
+	})
 }
 
 // infoLogger is used to capture stdout/stderr of external commands.

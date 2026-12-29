@@ -9,7 +9,6 @@ import (
 
 	"github.com/mynaparrot/plugnmeet-protocol/hooks"
 	"github.com/mynaparrot/plugnmeet-protocol/plugnmeet"
-	"github.com/mynaparrot/plugnmeet-protocol/utils"
 	"github.com/mynaparrot/plugnmeet-recorder/pkg/recorder"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/proto"
@@ -129,13 +128,12 @@ func (c *RecorderController) onAfterClose(req *plugnmeet.PlugNmeetToRecorder, re
 		}
 		if stat.Size() > 0 {
 			postRecording := &plugnmeet.TranscodingTaskPostRecording{
-				FileName:         finalFileName, // this is the raw file name
-				FilePath:         finalFilePath, // this is now the final path
-				RecordingVariant: plugnmeet.CloudRecordingVariants_FULL_SCREEN_CLOUD_RECORDING,
+				FileName: finalFileName, // this is the raw file name
+				FilePath: finalFilePath, // this is now the final path
 			}
 
 			// Run post-recording scripts
-			if c.cnf.Hooks.HasPostRecording() {
+			if c.cnf.Hooks != nil {
 				modifiedPostRecording, err := c.runPostRecordingScripts(req, postRecording, log)
 				if err != nil {
 					log.WithError(err).Errorln("Post-recording script execution failed")
@@ -161,8 +159,7 @@ func (c *RecorderController) onAfterClose(req *plugnmeet.PlugNmeetToRecorder, re
 				return
 			}
 
-			subject := utils.GetTranscodingJobSubject(c.cnf.NatsInfo.Recorder.TranscodingJobs, plugnmeet.CloudRecordingVariants_FULL_SCREEN_CLOUD_RECORDING)
-			if _, err = c.js.Publish(c.ctx, subject, marshal); err != nil {
+			if _, err = c.js.Publish(c.ctx, c.cnf.NatsInfo.Recorder.TranscodingJobs, marshal); err != nil {
 				log.WithError(err).Errorln("Failed to publish transcoding task")
 			}
 		} else {
