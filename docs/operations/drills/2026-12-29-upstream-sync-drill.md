@@ -5,6 +5,8 @@
 环境：Windows，Node `v24.21.0`，pnpm `12.10.1`，Go `1.27.5`，Docker CLI `29.9.2`（daemon 未运行），`gh` 已登录 `stevenzxs`
 范围约束：未合并 `main`、未发布、未部署、未触发 `release-szmeet.yml`、未触碰生产环境、未修改 `D:\knowledgebase`。
 
+补充规则（主人 2026-12-29 确认）：**上游同步仅主人明确要求才执行**，不得作为无人值守交付流水线的自动阶段，不得定时/自动执行，也不在每次交付后默认检查或同步上游；`check` 发现新版本只做提示/记录，不自动 stage/apply/开同步 PR。本次演练中的真实上游合入仅为演练且已 revert，**实际上游同步需主人明确要求后才可执行**。
+
 ## 1. 目标与选型
 
 目标：以真实上游最新版本为对象，完整执行一次 `check → stage → diff → 分类 → apply（含冲突处理）→ 回归 → 回滚验证`，验证 `scripts/upstream-sync.mjs`、`skills/szmeet-upstream-sync/SKILL.md`、`docs/operations/upstream-sync.md`、`docs/operations/upstream-patches.md` 与扩展点地图的可用性。
@@ -202,6 +204,12 @@ ERROR: result.actions is not iterable
 2. SOP 第 5 步注明：在保留本地定制时，`apply` 后重跑 `diff` 仍会报告该文件为 `conflict`（直到下次基线更新），需要人工以 `git diff`/单测与 `apply-report.json` 证明冲突已处理，并在报告更新时说明。
 3. 文档注明当前 `apply` 非 JSON 输出缺陷与 `--dry-run --json` 混合输出问题，待工具修复后删除提示。
 4. 建议 `verify:builds` 提供不写仓库文件的默认模式，避免本地演练污染 `docs/operations/p0-build-report.md`。
+
+### 缺陷整改状态（2026-12-29，跟进 PR #82）
+
+- 已在跟进 PR #82（分支 `stevenzxs/pr80-review-fixes`）修复：`apply` 非 JSON 输出崩溃、`--dry-run --json` 混合输出、冲突解决记录（`resolutions.json` / `--resolve`）、重复 `--classify` 参数、依赖清单误判 security、`diff` 忽略 `node_modules`/`dist`/`.vite` 等目录、`verify-upstream-baseline.mjs` 版本标记校验；并在 `docs/operations/upstream-sync.md`、`docs/operations/upstream-patches.md`、`docs/architecture/upstream-extension-points.md` 与技能文档补充跨组件兼容性检查门禁与上述主人规则。
+- 本记录中的跨组件协议耦合结论（recorder v2.3.3 不可与 server v2.5.7 独立合入）已写入补丁清单第 8 域与跨组件协议耦合章节。
+- 仍未处理：`verify:builds --write-report` 仍会写 `docs/operations/p0-build-report.md`（建议项未改）；Docker 容器化回归与 recorder `-race` 仍受本机环境限制未重新验证。
 
 ## 8. 未验证项与未决问题
 
