@@ -3,6 +3,8 @@ name: PR Quality
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -18,20 +20,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - name: Run repository contract tests
         run: npm test
       - name: Check whitespace
         run: |
+          set -euo pipefail
           if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
-            git diff --check "origin/${GITHUB_BASE_REF}...HEAD"
+            base="${{ github.event.pull_request.base.sha }}"
+            if [ -n "$base" ] && git cat-file -e "${base}^{commit}" 2>/dev/null; then
+              git diff --check "${base}...HEAD"
+            else
+              echo "Skip whitespace check: PR base commit is unavailable"
+            fi
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            before="${{ github.event.before }}"
+            if [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${before}^{commit}" 2>/dev/null; then
+              git diff --check "${before}..HEAD"
+            else
+              echo "Skip whitespace check: push before commit is unavailable"
+            fi
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            git diff --check HEAD~1..HEAD
           else
-            git diff --check HEAD~1 HEAD
+            echo "Skip whitespace check: no parent commit"
           fi
 
   verify-scripts:
@@ -39,8 +56,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - name: Verify upstream baseline
@@ -60,12 +77,15 @@ jobs:
       run:
         working-directory: upstream/plugnmeet-client
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - name: Enable Corepack and pnpm
         run: |
+          # upstream/plugnmeet-client/package.json intentionally omits packageManager:
+          # adding it requires lockfile packageManagerDependencies updates under pnpm 12,
+          # so CI pins the exact pnpm version here to stay lockfile-frozen compatible.
           corepack enable
           corepack prepare pnpm@12.29.0 --activate
       - name: Install dependencies
@@ -84,7 +104,7 @@ jobs:
     env:
       SERVER_IMAGE: mynaparrot/plugnmeet-server:base@sha256:0ba248499ebf4c1a8eb2a531d9529af2ff2346b09bc6cab643d16ead9d3fb3cf
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Go test and build in pinned server image
         run: |
           docker run --rm \
@@ -117,13 +137,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Go test recorder
         run: |
+          # golang:1.27 pinned to the multi-arch image index digest (golang 1.27.5-trixie).
+          # Update this digest deliberately when bumping the Go toolchain.
           docker run --rm \
             -v plugnmeet-go-mod-cache:/go/pkg/mod \
             -v plugnmeet-go-build-cache:/root/.cache/go-build \
             -v "${GITHUB_WORKSPACE}/upstream/plugnmeet-recorder:/src" \
             -w /src \
-            golang:1.27 \
+            golang:1.27@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a \
             go test ./...
