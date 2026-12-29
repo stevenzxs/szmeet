@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/goccy/go-yaml"
+	"github.com/mynaparrot/plugnmeet-protocol/hooks"
 	"github.com/mynaparrot/plugnmeet-protocol/logging"
 	"github.com/mynaparrot/plugnmeet-recorder/pkg/config"
 	"github.com/mynaparrot/plugnmeet-recorder/pkg/controllers"
@@ -19,11 +21,13 @@ import (
 func provideAppConfig(configFile string, recorderMode config.AppMode) (*config.AppConfig, error) {
 	yamlFile, err := os.ReadFile(configFile)
 	if err != nil {
+		logrus.WithError(err).Errorf("failed to read config file %s", configFile)
 		return nil, fmt.Errorf("failed to read config file %s: %w", configFile, err)
 	}
 
 	var appCnf config.AppConfig
 	if err := yaml.Unmarshal(yamlFile, &appCnf); err != nil {
+		logrus.WithError(err).Errorf("failed to unmarshal config file %s", configFile)
 		return nil, fmt.Errorf("failed to unmarshal config file %s: %w", configFile, err)
 	}
 
@@ -33,6 +37,7 @@ func provideAppConfig(configFile string, recorderMode config.AppMode) (*config.A
 
 	wd, err := os.Getwd()
 	if err != nil {
+		logrus.WithError(err).Error("failed to get current working directory")
 		return nil, fmt.Errorf("failed to get current working directory: %w", err)
 	}
 	appCnf.RootWorkingDir = wd
@@ -40,6 +45,7 @@ func provideAppConfig(configFile string, recorderMode config.AppMode) (*config.A
 	// Initialize the configuration, setting default values and creating necessary directories.
 	initializedAppCnf, err := config.Initialize(&appCnf)
 	if err != nil {
+		logrus.WithError(err).Error("failed to initialize config")
 		return nil, fmt.Errorf("failed to initialize config: %w", err)
 	}
 
@@ -50,6 +56,7 @@ func provideAppConfig(configFile string, recorderMode config.AppMode) (*config.A
 func provideLogger(appCnf *config.AppConfig) (*logrus.Logger, error) {
 	logger, err := logging.NewLogger(&appCnf.LogSettings)
 	if err != nil {
+		logrus.WithError(err).Error("failed to setup logger")
 		return nil, fmt.Errorf("failed to setup logger: %w", err)
 	}
 
@@ -61,7 +68,23 @@ func provideLogger(appCnf *config.AppConfig) (*logrus.Logger, error) {
 // In the future, other pre-start logic can be added here.
 func ExecuteBootstrapTasks(lc fx.Lifecycle, ctx context.Context, cancel context.CancelFunc, appCnf *config.AppConfig, logger *logrus.Logger) error {
 	if appCnf.Hooks != nil {
-		if err := appCnf.Hooks.InitializeHooks(ctx, appCnf, logger); err != nil {
+		// Only the hook categories relevant to the current mode are initialized.
+		categories := make([]hooks.Category, 0, 3)
+		if appCnf.Recorder.Mode == config.ModeBoth || appCnf.Recorder.Mode == config.ModeRecorderOnly {
+			categories = append(categories, hooks.Category{Name: hooks.HookNamePostRecording, Config: appCnf.Hooks.PostRecording})
+		}
+		if appCnf.Recorder.Mode == config.ModeBoth || appCnf.Recorder.Mode == config.ModeTranscoderOnly {
+			categories = append(categories,
+				hooks.Category{Name: hooks.HookNamePreTranscoding, Config: appCnf.Hooks.PreTranscoding},
+				hooks.Category{Name: hooks.HookNamePostTranscoding, Config: appCnf.Hooks.PostTranscoding},
+			)
+		}
+
+		if err := appCnf.Hooks.Initialize(ctx, hooks.InitOptions{
+			RootWorkingDir: appCnf.RootWorkingDir,
+			DefaultTimeout: time.Hour,
+			Logger:         logger,
+		}, categories...); err != nil {
 			logger.WithError(err).Error("failed to initialize hooks")
 			return err
 		}
