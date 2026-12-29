@@ -9,6 +9,7 @@ description: Use whenever the user asks for unattended delivery, 无人值守交
 
 - 全自动推进到 **PR 全绿**为止：输入校验、UI 补稿、前端实现、后端实现、测试验收、独立审查、开 PR 与 CI 修复。
 - **合并 main、发布（`release-szmeet.yml`）、部署都必须由主人明确确认**；本技能不得自动合并 PR、不得触发发布、不得连接服务器。
+- **本流水线不包含、不自动触发上游同步**：上游同步仅由主人明确要求触发（见 `skills/szmeet-upstream-sync/SKILL.md`）；不要在每次交付后默认检查或同步上游，不得把上游同步作为任何阶段或定时任务。
 - 不修改 `D:\knowledgebase`；不绕过 `pr-quality.yml` 的必需检查。
 - 任一阶段失败回到该阶段或上一阶段，并在任务记录中记录失败原因与修复；需要主人决策时用 `Needs you` 上报并停止自动推进。
 
