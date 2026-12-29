@@ -3,8 +3,8 @@
 - 任务标题：首页会议列表标签页 URL 同步与严格 query 解析（D4 无人值守交付演练 1）
 - 发起人 / 日期：D4 演练协调者 / 2026-12-29
 - 分支：`stevenzxs/drill-unattended-delivery`（基于 `origin/main` `ef74d86`）
-- PR 链接：待 S6 创建后回填
-- 当前阶段：S5 完成 / S6 进行中
+- PR 链接：https://github.com/stevenzxs/szmeet/pull/81
+- 当前阶段：S6 PR 全绿（功能修复提交 `8c6d6e4`）/ 人工确认待主人
 
 ## 输入契约（四件套）
 
@@ -29,7 +29,7 @@
 | S3 后端实现 | 不适用 | — | 本次仅前端 Portal 路由/状态同步，无 Go/API/DB/配置契约变更；按约束未编造后端改动，未运行 Go 容器测试。 | 2026-12-29 14:04 |
 | S4 测试验收 | 通过（smoke 因环境未跑） | worker（test 角色，同 worker 执行） | 定向 `corepack pnpm test src/portal/__tests__/route.test.ts src/portal/__tests__/homeTabNavigation.test.ts`：2 files / 15 tests（2.23s）；根 `npm test` 89/89（2.03s，`time` 2.890s）；四个 `verify-*` + `git diff --check` 通过（1.817s）；源码品牌审计 559 源文件/3 资源 0 违规（0.170s）；报告 `docs/test/reports/test-report-20261229-1410-home-tab-url-sync.md`。smoke 未跑：Docker daemon 不可用且 `localhost:18080/healthCheck` 连接失败；替代验证为 jsdom 真实点击/hash 交互测试与生产构建。 | 2026-12-29 14:03–14:04 |
 | S5 独立审查 | 通过（同 worker 自查，非外部独立审查） | worker（reviewer 角色，同 worker） | 审查清单逐项结论见下节；无阻塞问题，无需回退。 | 2026-12-29 14:04 |
-| S6 PR 全绿 | 进行中 | worker | `gh pr checks <pr>`：待 PR 创建后记录 | — |
+| S6 PR 全绿 | 通过（功能修复提交 `8c6d6e4`） | worker | 提交 `1615afe` 推送并创建 PR #81 https://github.com/stevenzxs/szmeet/pull/81；首次运行 52461324050：4 项 pass，`backend-go` fail 9m31s（fakeMailer 数据竞争，见失败表）；修复提交 `8c6d6e4` 后 `gh pr checks 81` 运行 52462727070 **5/5 全绿**：`node-contracts` pass 7s、`verify-scripts` pass 8s、`frontend` pass 34s、`recorder-go` pass 1m21s、`backend-go` pass 10m27s；无未解决评论。随后本记录/演练记录回填为文档提交追加，最终头部以 `gh pr checks 81` 与 worker_done 确认为准 | 2026-12-29 14:04–14:25 |
 | 人工确认 | 未开始 | 主人 | 合并/发布/部署决策：留待主人确认；本演练不合并、不发布、不部署 | — |
 
 ## S5 审查清单与逐项结论（同 worker 自查）
@@ -52,6 +52,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-29 14:01 | G0/S4 | `docker ps` 报 Docker Desktop Linux Engine 连接失败；`curl http://localhost:18080/healthCheck` exit 7 | 本机 Docker 守护进程未运行，无本地 `deploy/dev` 栈 | 不在本任务启动/连接服务器；按技能记录无法执行 smoke 并采用 jsdom 交互测试 + 前端构建 + 根契约测试作为替代验证 | 如实记录，不伪造 smoke 通过 |
 | 2026-12-29 14:03 | S4 | 本地无 `upstream/plugnmeet-client/node_modules` | 独立 worktree 首次安装 | `corepack pnpm install --frozen-lockfile` 成功（646 packages，9.3s） | 通过 |
+| 2026-12-29 14:14 | S6 | PR #81 首次 CI `backend-go` fail（9m31s），其余 4 项 pass | `go test -race` 报 `WARNING: DATA RACE`：`upstream/plugnmeet-server/pkg/models/product_email_code_test.go:24-25` 的 `fakeMailer.SendVerificationCode` 在 `TestRegisterConcurrentFirstAdmin` 多 goroutine 并发写 `lastEmail`/`lastCode`；与本任务前端改动无关但阻塞必需门禁 | 最小修改测试辅助代码：`fakeMailer` 增加 `sync.Mutex` 并在写字段时加锁（提交 `8c6d6e4`）；不跳过/删除门禁、不改产品逻辑 | 运行 52462727070 5/5 全绿（`gh pr checks 81` 2026-12-29 14:25 确认） |
 
 ## 需要主人决策（Needs you）
 
@@ -60,6 +61,7 @@
 
 ## 最终交付
 
-- 提交列表：待 S6 提交后回填
-- 测试报告/证据路径：`docs/test/reports/test-report-20261229-1410-home-tab-url-sync.md`
-- 未完成项与风险：浏览器 smoke 未执行（Docker 未运行）；S5 为同 worker 自查非外部独立审查；合并/发布/部署未执行且不得由本技能自动执行。
+- 提交列表：`1615afe`（前端实现、测试与四件套/交付记录）、`8c6d6e4`（修复上游测试辅助代码 fakeMailer 并发写竞争）、随后追加演练记录与回填文档提交
+- 测试报告/证据路径：`docs/test/reports/test-report-20261229-1410-home-tab-url-sync.md`；演练记录 `docs/operations/drills/2026-12-29-unattended-delivery-drill.md`
+- 证据链接：PR https://github.com/stevenzxs/szmeet/pull/81；首次失败 run https://github.com/stevenzxs/szmeet/actions/runs/52461324050；修复后全绿 run https://github.com/stevenzxs/szmeet/actions/runs/52462727070
+- 未完成项与风险：浏览器 smoke 未执行（本机 Docker 未运行，已记录原因与替代验证）；S5 为同 worker 自查非外部独立审查；`upstream-patches.md` 尚未登记本次测试辅助修复（已在演练记录建议中列出）；合并/发布/部署未执行且不得由本技能自动执行。
