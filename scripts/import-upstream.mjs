@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { validateLockfile, verifyUpstreamTrees, resolveTarballUrls } from './verify-upstream-baseline.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+console.warn('WARNING: import-upstream.mjs 会先删除并整目录替换 upstream/<component>，会抹掉上游目录内的产品定制。升级上游请使用非破坏式工具 `node scripts/upstream-sync.mjs`（见 docs/operations/upstream-sync.md）。');
 const lock = JSON.parse(await readFile(path.join(rootDir, 'contracts/upstream.lock.json'), 'utf8'));
 const lockErrors = validateLockfile(lock);
 if (lockErrors.length > 0) {
