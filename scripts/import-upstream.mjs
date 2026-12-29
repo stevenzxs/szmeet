@@ -14,7 +14,7 @@ if (lockErrors.length > 0) {
   process.exit(1);
 }
 
-const proxy = process.env.GITHUB_PROXY ?? 'https://ghproxy.stevenzxs.cn/';
+const proxy = process.env.UPSTREAM_SYNC_PROXY ?? '';
 
 for (const c of lock.components) {
   const urls = resolveTarballUrls(c.repo, c.commit, proxy);
