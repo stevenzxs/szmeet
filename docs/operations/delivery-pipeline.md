@@ -5,6 +5,7 @@
 ## 边界与原则
 
 - 自动化边界：从四件套输入到 **PR 全绿**全自动；**合并 main、发布、部署必须由主人明确确认**。
+- **上游同步不在本流水线内**：上游同步仅由主人明确要求触发（例如「同步上游/升级上游到 vX」），不得作为交付阶段自动执行、不得定时/自动运行，也不要在每次交付后默认检查或同步上游；`upstream-sync check` 发现新版本只做提示/记录，不自动 stage/apply/开同步 PR。真实上游同步演练同样需主人明确要求。
 - 门禁以机器结果为准：`.github/workflows/pr-quality.yml`（`pull_request`、`push` 到 `main`、`workflow_dispatch`）的 5 个必需检查 `node-contracts`、`verify-scripts`、`frontend`、`backend-go`、`recorder-go` 全绿才算「PR 全绿」；`push main` 会复用同一套门禁做合入后复核，job 名称保持稳定供分支保护引用。
 - 变更只做任务范围内的最小改动；不绕过测试、不删除门禁、不修改 `D:\knowledgebase`。
 - 任务记录必须可追溯：每个阶段开始与结束时更新 `docs/operations/delivery/<task-id>.md`。
@@ -38,7 +39,7 @@
 | S3 后端实现 | 锁定镜像内 `go test ./... && go build ./...`；`go test -race ./pkg/models/ ./pkg/controllers/ ./pkg/config/` |
 | S4 测试验收 | 根 `npm test`；`verify-upstream-baseline`、`verify-extension-map`、`verify-caddy-portal-routing`、`verify-dev-config`；`git diff --check`；本地 dev 栈 smoke 四件套或相关 `docs/test/verify-*.mjs`；测试报告写入 `docs/test/reports/` |
 | S5 独立审查 | diff、API/数据契约、安全与回归风险全部关闭并记录审查结论 |
-| S6 PR 全绿 | 对 `main` 的 PR 已创建；`gh pr checks <pr>` 5 个必需检查全部通过；无未解决评论 |
+| S6 PR 全绿 | 对 `main` 的 PR 已创建；`gh pr checks <pr>` 5 个必需检查全部通过；无未解决评论（本阶段不包含上游同步） |
 | 人工确认 | 主人明确确认后才可合并 main；发布/部署走 `skills/szmeet-deploy-help/SKILL.md` 并逐次确认 |
 
 ## 完成定义（Definition of Done）

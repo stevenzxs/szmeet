@@ -21,6 +21,7 @@ import {
   applyStage,
   loadStage,
   saveOverride,
+  saveResolution,
   extractTarball,
   moveDirectory,
   main,
@@ -137,6 +138,17 @@ test('classifyChange applies explainable heuristics per category', () => {
   assert.equal(classifyChange({ path: 'pkg/foo/bar.go', baseText: 'a', theirsText: 'b // CVE-2026-1234 fix\n' }).category, 'security');
   assert.equal(classifyChange({ path: 'go.mod', baseText: 'module x\n', theirsText: 'module x\nrequire y v1.0.0\n' }).category, 'protocol-deps');
   assert.equal(classifyChange({ path: 'proto/room.proto', baseText: 'a', theirsText: 'b' }).category, 'protocol-deps');
+  // Structural dependency manifests must win over content security keywords.
+  assert.equal(classifyChange({
+    path: 'package.json',
+    baseText: '{"version":"1.0.0"}\n',
+    theirsText: '{"version":"1.0.1","description":"security update"}\n',
+  }).category, 'protocol-deps');
+  assert.equal(classifyChange({
+    path: 'pnpm-lock.yaml',
+    baseText: 'a\n',
+    theirsText: 'a\nsecurity: 1\n',
+  }).category, 'protocol-deps');
   const refactor = classifyChange({
     path: 'pkg/util/helper.go',
     baseText: 'line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\n',
@@ -511,6 +523,95 @@ test('applyStage blocks dirty target directories unless --allow-dirty semantics 
     assert.equal(await readFile(path.join(root, 'upstream/plugnmeet-recorder/a.txt'), 'utf8'), 'local dirty\n');
     assert.equal(await readFile(path.join(root, 'upstream/plugnmeet-recorder/new.txt'), 'utf8'), 'new\n');
   } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('conflict resolutions clear subsequent diff conflicts and apply keeps resolved local files', async () => {
+  const tmp = await mkdtemp(path.join(tmpdir(), 'upstream-sync-resolve-'));
+  try {
+    const root = await makeTree(path.join(tmp, 'repo'), {
+      'upstream/plugnmeet-recorder/conflict.txt': 'resolved local\n',
+      'upstream/plugnmeet-recorder/unchanged.txt': 'base\n',
+    });
+    const stageDir = path.join(tmp, 'stage');
+    await makeTree(stageDir, {
+      'components/c/base/conflict.txt': 'base\n',
+      'components/c/base/unchanged.txt': 'base\n',
+      'components/c/theirs/conflict.txt': 'theirs\n',
+      'components/c/theirs/unchanged.txt': 'theirs\n',
+      'manifest.json': JSON.stringify({
+        version: 1,
+        components: [{ name: 'plugnmeet-recorder', path: 'upstream/plugnmeet-recorder', baseDir: 'components/c/base', theirsDir: 'components/c/theirs' }],
+      }),
+    });
+    const before = await diffStage({ stageDir, rootDir: root });
+    assert.deepEqual(before.results[0].conflicts, ['conflict.txt']);
+    assert.equal(before.results[0].summary.resolvedConflicts, 0);
+    await saveResolution(stageDir, 'plugnmeet-recorder:conflict.txt', 'manual merge keeps local redaction');
+    const after = await diffStage({ stageDir, rootDir: root });
+    assert.deepEqual(after.results[0].conflicts, []);
+    assert.deepEqual(after.results[0].resolvedConflicts, ['conflict.txt']);
+    assert.equal(after.results[0].summary.resolvedConflicts, 1);
+    const entry = after.results[0].entries.find((e) => e.path === 'conflict.txt');
+    assert.equal(entry.resolved, true);
+    assert.match(entry.resolution, /manual merge/);
+
+    const applied = await applyStage({ stageDir, rootDir: root, checkGit: false });
+    assert.equal(applied.exitCode, 0);
+    assert.equal(applied.conflicts.length, 0);
+    assert.ok(applied.actions.some((a) => a.action === 'keep-local-resolved' && a.path === 'conflict.txt'));
+    assert.equal(await readFile(path.join(root, 'upstream/plugnmeet-recorder/conflict.txt'), 'utf8'), 'resolved local\n');
+    assert.equal(await readFile(path.join(root, 'upstream/plugnmeet-recorder/unchanged.txt'), 'utf8'), 'theirs\n');
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('apply CLI non-JSON dry-run does not crash and --dry-run --json keeps stdout pure JSON', async () => {
+  const tmp = await mkdtemp(path.join(tmpdir(), 'upstream-sync-cli-'));
+  const originalWrite = process.stdout.write;
+  const originalErr = process.stderr.write;
+  try {
+    const root = await makeTree(path.join(tmp, 'repo'), {
+      'upstream/plugnmeet-recorder/a.txt': 'base\n',
+      'upstream/plugnmeet-recorder/b.txt': 'base\n',
+    });
+    const stageDir = path.join(tmp, 'stage');
+    await makeTree(stageDir, {
+      'components/c/base/a.txt': 'base\n',
+      'components/c/base/b.txt': 'base\n',
+      'components/c/theirs/a.txt': 'theirs\n',
+      'components/c/theirs/b.txt': 'theirs\n',
+      'manifest.json': JSON.stringify({
+        version: 1,
+        components: [{ name: 'plugnmeet-recorder', path: 'upstream/plugnmeet-recorder', baseDir: 'components/c/base', theirsDir: 'components/c/theirs' }],
+      }),
+    });
+    let out = '';
+    process.stdout.write = (chunk) => { out += String(chunk); return true; };
+    process.stderr.write = () => true;
+    const dryCode = await main(['apply', '--stage', stageDir, '--root', root, '--dry-run']);
+    assert.equal(dryCode, 0);
+    assert.match(out, /would overwrite: plugnmeet-recorder\/a\.txt/);
+
+    out = '';
+    const jsonCode = await main(['apply', '--stage', stageDir, '--root', root, '--dry-run', '--json']);
+    assert.equal(jsonCode, 0);
+    const parsed = JSON.parse(out);
+    assert.equal(parsed.dryRun, true);
+    assert.equal(parsed.actions.length, 2);
+    assert.equal(await readFile(path.join(root, 'upstream/plugnmeet-recorder/a.txt'), 'utf8'), 'base\n');
+
+    // Repeated --classify flags must all be persisted (not just the last one).
+    out = '';
+    await main(['diff', '--stage', stageDir, '--root', root, '--classify', 'plugnmeet-recorder:a.txt=security', '--classify', 'plugnmeet-recorder:b.txt=refactor']);
+    const overrides = JSON.parse(await readFile(path.join(stageDir, 'overrides.json'), 'utf8'));
+    assert.equal(overrides['plugnmeet-recorder:a.txt'], 'security');
+    assert.equal(overrides['plugnmeet-recorder:b.txt'], 'refactor');
+  } finally {
+    process.stdout.write = originalWrite;
+    process.stderr.write = originalErr;
     await rm(tmp, { recursive: true, force: true });
   }
 });

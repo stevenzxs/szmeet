@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { existsSync, statSync, readdirSync } from 'node:fs';
+import { existsSync, statSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +9,35 @@ function containsGitDir(dir) {
     if (entry.isDirectory() && containsGitDir(path.join(dir, entry.name))) return true;
   }
   return false;
+}
+
+export function collectVersionMarkers(componentDir) {
+  const markers = [];
+  const pkgPath = path.join(componentDir, 'package.json');
+  if (existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+      if (typeof pkg.version === 'string' && pkg.version) markers.push({ file: 'package.json', version: pkg.version });
+    } catch {
+      markers.push({ file: 'package.json', version: '<invalid-json>' });
+    }
+  }
+  const goVersionPath = path.join(componentDir, 'version', 'version.go');
+  if (existsSync(goVersionPath)) {
+    const text = readFileSync(goVersionPath, 'utf8');
+    const match = /const\s+Version\s*=\s*"([^"]+)"/.exec(text);
+    if (match) markers.push({ file: 'version/version.go', version: match[1] });
+  }
+  const manifestPath = path.join(componentDir, '.release-please-manifest.json');
+  if (existsSync(manifestPath)) {
+    try {
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      if (typeof manifest['.'] === 'string' && manifest['.']) markers.push({ file: '.release-please-manifest.json', version: manifest['.'] });
+    } catch {
+      markers.push({ file: '.release-please-manifest.json', version: '<invalid-json>' });
+    }
+  }
+  return markers;
 }
 
 export function resolveTarballUrls(repo, commit, proxy = '') {
@@ -32,6 +61,16 @@ export function verifyUpstreamTrees(rootDir, lock) {
     }
     if (existsSync(componentDir) && containsGitDir(componentDir)) {
       errors.push(`${c.name}: nested .git directory found`);
+    }
+    const expectedVersion = c.tag.replace(/^v/, '');
+    const markers = existsSync(componentDir) ? collectVersionMarkers(componentDir) : [];
+    if (markers.length === 0) {
+      errors.push(`${c.name}: no version marker (package.json/version/version.go/.release-please-manifest.json) found to verify against lock tag ${c.tag}`);
+    }
+    for (const marker of markers) {
+      if (marker.version !== expectedVersion) {
+        errors.push(`${c.name}: version mismatch in ${marker.file}: found ${marker.version}, lock tag expects ${c.tag}`);
+      }
     }
   }
   return errors;

@@ -234,6 +234,15 @@ function similarLines(baseText, theirsText) {
 }
 
 export function classifyChange({ path: rel, baseText = null, theirsText = null }) {
+  // Structural paths win over content keywords: a package.json/pnpm-lock.yaml diff
+  // mentioning "security" is still primarily a dependency/protocol change.
+  if (DEPENDENCY_PATH_RE.test(rel)) {
+    return { category: 'protocol-deps', reasons: ['dependency manifest/lockfile path changed (structural priority)'] };
+  }
+  if (PROTOCOL_PATH_RE.test(rel)) {
+    return { category: 'protocol-deps', reasons: ['protocol/schema/migration path changed (structural priority)'] };
+  }
+
   const reasons = [];
   if (SECURITY_PATH_RE.test(rel)) {
     reasons.push(`path matches security pattern (${rel})`);
@@ -250,10 +259,6 @@ export function classifyChange({ path: rel, baseText = null, theirsText = null }
     reasons.push('changed content matches security keywords');
   }
   if (reasons.length > 0) return { category: 'security', reasons };
-
-  if (DEPENDENCY_PATH_RE.test(rel)) reasons.push('dependency manifest/lockfile changed');
-  if (PROTOCOL_PATH_RE.test(rel)) reasons.push('protocol/schema/migration path changed');
-  if (reasons.length > 0) return { category: 'protocol-deps', reasons };
 
   if (baseText !== null && theirsText !== null) {
     const similarity = similarLines(baseText, theirsText);
@@ -279,7 +284,7 @@ async function readTextSafe(full, size) {
   }
 }
 
-export async function diffTrees({ baseDir, localDir, theirsDir, component = '', overrides = {} } = {}) {
+export async function diffTrees({ baseDir, localDir, theirsDir, component = '', overrides = {}, resolutions = {} } = {}) {
   const [base, local, theirs] = await Promise.all([
     snapshotTree(baseDir),
     snapshotTree(localDir),
@@ -304,6 +309,14 @@ export async function diffTrees({ baseDir, localDir, theirsDir, component = '', 
     else status = 'conflict';
 
     const entry = { component, path: rel, status, localChanged, theirsChanged };
+    if (status === 'conflict') {
+      const key = `${component}:${rel}`;
+      const resolution = resolutions[key] ?? resolutions[rel];
+      if (resolution) {
+        entry.resolved = true;
+        entry.resolution = typeof resolution === 'string' ? resolution : (resolution.note || 'resolved');
+      }
+    }
     if (status !== 'unchanged' && theirsChanged) {
       const baseText = await readTextSafe(b?.full, b?.size ?? 0);
       const theirsText = await readTextSafe(t?.full, t?.size ?? 0);
@@ -318,14 +331,22 @@ export async function diffTrees({ baseDir, localDir, theirsDir, component = '', 
     }
     entries.push(entry);
   }
-  const conflicts = entries.filter((e) => e.status === 'conflict').map((e) => e.path);
+  const unresolvedConflicts = entries.filter((e) => e.status === 'conflict' && !e.resolved);
+  const resolvedConflicts = entries.filter((e) => e.status === 'conflict' && e.resolved);
+  const conflicts = unresolvedConflicts.map((e) => e.path);
   const changed = entries.filter((e) => e.status !== 'unchanged');
-  const summary = { totalFiles: paths.length, changed: changed.length, conflicts: conflicts.length, byCategory: {} };
+  const summary = {
+    totalFiles: paths.length,
+    changed: changed.length,
+    conflicts: conflicts.length,
+    resolvedConflicts: resolvedConflicts.length,
+    byCategory: {},
+  };
   for (const cat of CATEGORIES) summary.byCategory[cat] = 0;
   for (const e of changed) {
     if (e.category) summary.byCategory[e.category] += 1;
   }
-  return { component, entries, changed, conflicts, summary };
+  return { component, entries, changed, conflicts, resolvedConflicts: resolvedConflicts.map((e) => e.path), summary };
 }
 
 export async function loadLock(rootDir) {
@@ -581,9 +602,24 @@ export async function saveOverride(stageDir, key, category) {
   return overrides;
 }
 
+export async function loadResolutions(stageDir) {
+  const p = path.join(stageDir, 'resolutions.json');
+  if (!existsSync(p)) return {};
+  return JSON.parse(await readFile(p, 'utf8'));
+}
+
+export async function saveResolution(stageDir, key, note = 'resolved') {
+  if (!key || !/^[^:]+:.+$/.test(key)) throw new Error('--resolve expects "<component>:<path>[=note]"');
+  const resolutions = await loadResolutions(stageDir);
+  resolutions[key] = { note: String(note || 'resolved'), resolvedAt: new Date().toISOString() };
+  await writeFile(path.join(stageDir, 'resolutions.json'), `${JSON.stringify(resolutions, null, 2)}\n`);
+  return resolutions;
+}
+
 export async function diffStage({ stageDir, rootDir, componentName = null } = {}) {
   const { stageDir: resolved, manifest } = await loadStage(stageDir);
   const overrides = await loadOverrides(resolved);
+  const resolutions = await loadResolutions(resolved);
   const comps = manifest.components.filter((c) => !componentName || findComponent({ components: manifest.components }, componentName).name === c.name);
   if (comps.length === 0) throw new Error(`stage 中未找到组件 ${componentName}`);
   const results = [];
@@ -594,6 +630,7 @@ export async function diffStage({ stageDir, rootDir, componentName = null } = {}
       localDir: resolveComponentLocalDir(rootDir, comp),
       theirsDir: resolveWithin(resolved, comp.theirsDir, `组件 ${comp.name} theirsDir`),
       overrides,
+      resolutions,
     }));
   }
   return { stageDir: resolved, manifest, results };
@@ -603,7 +640,7 @@ async function ensureDirFor(file) {
   await mkdir(path.dirname(file), { recursive: true });
 }
 
-export async function applyComponentTrees({ baseDir, localDir, theirsDir, component = '', dryRun = false } = {}) {
+export async function applyComponentTrees({ baseDir, localDir, theirsDir, component = '', dryRun = false, resolutions = {} } = {}) {
   const resolvedLocalDir = path.resolve(localDir);
   const [base, local, theirs] = await Promise.all([
     snapshotTree(baseDir),
@@ -624,7 +661,13 @@ export async function applyComponentTrees({ baseDir, localDir, theirsDir, compon
     const theirsChanged = theirsHash !== baseHash;
     if (!theirsChanged || localChanged) {
       if (localChanged && theirsChanged && localHash !== theirsHash) {
-        conflicts.push({ component, path: rel, reason: '本地与上游同时修改且内容不同，未自动覆盖' });
+        const key = `${component}:${rel}`;
+        const resolution = resolutions[key] ?? resolutions[rel];
+        if (resolution) {
+          actions.push({ component, path: rel, action: 'keep-local-resolved' });
+        } else {
+          conflicts.push({ component, path: rel, reason: '本地与上游同时修改且内容不同，未自动覆盖' });
+        }
       }
       continue;
     }
@@ -649,6 +692,7 @@ export async function applyStage({ stageDir, rootDir, componentName = null, dryR
   if (isPathInsideOrEqual(resolvedRoot, resolved)) {
     throw new Error(`apply --stage 必须位于仓库之外: ${resolved}`);
   }
+  const resolutions = await loadResolutions(resolved);
   const comps = manifest.components.filter((c) => !componentName || findComponent({ components: manifest.components }, componentName).name === c.name);
   if (comps.length === 0) throw new Error(`stage 中未找到组件 ${componentName}`);
   if (checkGit && !dryRun && existsSync(path.join(resolvedRoot, '.git'))) {
@@ -668,6 +712,7 @@ export async function applyStage({ stageDir, rootDir, componentName = null, dryR
       localDir: resolveComponentLocalDir(resolvedRoot, comp),
       theirsDir: resolveWithin(resolved, comp.theirsDir, `组件 ${comp.name} theirsDir`),
       dryRun,
+      resolutions,
     }));
   }
   const conflicts = results.flatMap((r) => r.conflicts);
@@ -677,6 +722,7 @@ export async function applyStage({ stageDir, rootDir, componentName = null, dryR
     appliedAt: new Date().toISOString(),
     dryRun,
     components: results,
+    actions,
     conflictCount: conflicts.length,
     actionCount: actions.length,
     conflicts,
@@ -693,17 +739,23 @@ function parseArgs(argv) {
     if (arg.startsWith('--')) {
       const key = arg.slice(2);
       const next = argv[i + 1];
-      if (next === undefined || next.startsWith('--')) {
-        flags[key] = true;
+      const value = (next === undefined || next.startsWith('--')) ? true : next;
+      if (value !== true) i += 1;
+      if (Object.prototype.hasOwnProperty.call(flags, key)) {
+        flags[key] = Array.isArray(flags[key]) ? [...flags[key], value] : [flags[key], value];
       } else {
-        flags[key] = next;
-        i += 1;
+        flags[key] = value;
       }
     } else {
       positional.push(arg);
     }
   }
   return { positional, flags };
+}
+
+function flagList(flags, key) {
+  if (!(key in flags)) return [];
+  return Array.isArray(flags[key]) ? flags[key] : [flags[key]];
 }
 
 function printCheck(results, asJson) {
@@ -723,11 +775,12 @@ function printDiff(diff, asJson) {
     return;
   }
   for (const result of diff.results) {
-    process.stdout.write(`\n[${result.component}] ${result.summary.changed} changed / ${result.summary.totalFiles} files, ${result.summary.conflicts} conflicts\n`);
+    process.stdout.write(`\n[${result.component}] ${result.summary.changed} changed / ${result.summary.totalFiles} files, ${result.summary.conflicts} conflicts, ${result.summary.resolvedConflicts} resolved\n`);
     process.stdout.write(`  categories: ${CATEGORIES.map((c) => `${CATEGORY_LABELS[c]}=${result.summary.byCategory[c]}`).join(', ')}\n`);
     for (const entry of result.changed) {
       const cat = entry.category ? `${CATEGORY_LABELS[entry.category]}` : '-';
-      process.stdout.write(`  ${entry.status.padEnd(14)} ${cat.padEnd(8)} ${entry.path}${entry.categorySource === 'override' ? ' [override]' : ''}\n`);
+      const markers = `${entry.categorySource === 'override' ? ' [override]' : ''}${entry.resolved ? ` [resolved: ${entry.resolution}]` : ''}`;
+      process.stdout.write(`  ${entry.status.padEnd(14)} ${cat.padEnd(8)} ${entry.path}${markers}\n`);
       if (entry.reasons?.length) process.stdout.write(`      reason: ${entry.reasons.join('; ')}\n`);
     }
     if (result.conflicts.length > 0) {
@@ -744,13 +797,17 @@ export async function main(argv = process.argv.slice(2)) {
     process.stdout.write(`Usage:
   node scripts/upstream-sync.mjs check [--json] [--fail-on-update]
   node scripts/upstream-sync.mjs stage --component <name> --ref <tag|commit> [--out <dir>] [--proxy <url>]
-  node scripts/upstream-sync.mjs diff --stage <dir> [--component <name>] [--json] [--classify "<component>:<path>=<category>"]
+  node scripts/upstream-sync.mjs diff --stage <dir> [--component <name>] [--json]
+       [--classify "<component>:<path>=<category>"]... [--resolve "<component>:<path>[=note]"]...
   node scripts/upstream-sync.mjs apply --stage <dir> [--component <name>] [--dry-run] [--allow-dirty] [--json]
 
 Trust boundary: downloads use official GitHub endpoints by default (codeload.github.com / api.github.com).
 Third-party proxies are opt-in via --proxy <url> or UPSTREAM_SYNC_PROXY (never enabled by default).
 Staging directories must be outside the repository (--out); apply requires an external, validated stage manifest.
 --fail-on-update makes check exit with code 3 when a newer upstream release/tag is available.
+--classify and --resolve may be repeated; --resolve records a manual conflict resolution in
+<stage>/resolutions.json so subsequent diff/apply runs treat that conflict as resolved (local is kept).
+Upstream sync is an owner-requested operation only; check only reports availability and never auto-syncs.
 
 Categories: ${CATEGORIES.join(', ')} (${Object.values(CATEGORY_LABELS).join(' / ')})
 `);
@@ -774,14 +831,23 @@ Categories: ${CATEGORIES.join(', ')} (${Object.values(CATEGORY_LABELS).join(' / 
   if (command === 'diff') {
     const stageDir = flags.stage;
     if (!stageDir) throw new Error('diff requires --stage <dir>');
-    if (flags.classify) {
-      const spec = String(flags.classify);
+    for (const raw of flagList(flags, 'classify')) {
+      if (raw === true) throw new Error('--classify expects "<component>:<path>=<category>"');
+      const spec = String(raw);
       const eq = spec.lastIndexOf('=');
       const colon = spec.indexOf(':');
       if (eq === -1 || colon === -1 || colon > eq) throw new Error('--classify expects "<component>:<path>=<category>"');
       const key = spec.slice(0, eq);
       const category = spec.slice(eq + 1);
       await saveOverride(stageDir, key, category);
+    }
+    for (const raw of flagList(flags, 'resolve')) {
+      if (raw === true) throw new Error('--resolve expects "<component>:<path>[=note]"');
+      const spec = String(raw);
+      const eq = spec.lastIndexOf('=');
+      const key = eq === -1 ? spec : spec.slice(0, eq);
+      const note = eq === -1 ? 'resolved' : (spec.slice(eq + 1) || 'resolved');
+      await saveResolution(stageDir, key, note);
     }
     const diff = await diffStage({ stageDir, rootDir, componentName: flags.component });
     printDiff(diff, Boolean(flags.json));
@@ -790,7 +856,7 @@ Categories: ${CATEGORIES.join(', ')} (${Object.values(CATEGORY_LABELS).join(' / 
   if (command === 'apply') {
     const stageDir = flags.stage;
     if (!stageDir) throw new Error('apply requires --stage <dir>');
-    if (flags['dry-run']) process.stdout.write('DRY RUN: no files will be modified.\n');
+    if (flags['dry-run'] && !flags.json) process.stdout.write('DRY RUN: no files will be modified.\n');
     const result = await applyStage({
       stageDir,
       rootDir,
