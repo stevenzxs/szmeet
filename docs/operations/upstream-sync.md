@@ -16,10 +16,13 @@
 ```bash
 node scripts/upstream-sync.mjs check
 node scripts/upstream-sync.mjs check --json
+node scripts/upstream-sync.mjs check --fail-on-update
 ```
 
 - 读取 lockfile 对每个组件查询 GitHub `releases/latest`，失败回退 `/tags?per_page=50`；`GITHUB_TOKEN` 可选（提高限流额度）。
+- SemVer 比较支持预发布标识：`v2.6.1-rc.1 < v2.6.1-rc.2 < v2.6.1`、`v2.6.1-alpha < v2.6.1-alpha.1`。
 - 离线/网络失败输出明确错误并非零退出；记录锁定版本、最新版本与是否可升级。
+- `--fail-on-update`：存在 `updateAvailable=true` 的组件时以退出码 **3** 结束（便于脚本/定时任务判断），否则 0。
 - 记录同步任务（可参考 `docs/operations/delivery/_template.md` 建立记录）。
 
 ### 2. stage：下载 base 与目标版本到临时目录
@@ -31,8 +34,12 @@ node scripts/upstream-sync.mjs stage --component recorder --ref <tag-or-commit> 
 ```
 
 - 组件名支持 `server`/`plugnmeet-server` 等别名。
-- base 使用 lockfile 的 `commit`，theirs 使用 `--ref`；tarball 下载优先 `GITHUB_PROXY`（默认 `https://ghproxy.stevenzxs.cn/`）再回退 GitHub API。
-- staging 布局：`<stage-dir>/manifest.json`、`components/<name>/base/`、`components/<name>/theirs/`；**不会写 `upstream/`**。
+- `--ref` 仅接受 `vX.Y.Z[-pre]` 形式标签或 40 位小写 commit SHA；其他值（如分支名、简写 SHA、`..`）直接报错。
+- base 使用 lockfile 的 `commit`，theirs 使用校验后的 `--ref`。
+- **下载信任边界**：默认直连 GitHub 官方端点（`https://codeload.github.com/<repo>/tar.gz/<ref>`，失败回退 `https://api.github.com/repos/<repo>/tarball/<ref>`）。第三方代理默认关闭，仅在显式 `--proxy <url>` 或环境变量 `UPSTREAM_SYNC_PROXY` 时启用（仅允许 http/https URL）；启用代理时其会看到下载请求与内容，只应使用受信任代理。旧的 `GITHUB_PROXY` 环境变量不再被本工具使用。
+- 网络请求带超时（API 30 秒、tarball 120 秒）；使用 `AbortSignal.timeout` 中止。
+- `--out` 必须是仓库外的外部目录（不得等于或位于仓库根内，避免污染/覆盖仓库）；默认在系统临时目录创建。staging 布局：`<stage-dir>/manifest.json`、`components/<name>/base/`、`components/<name>/theirs/`；**不会写 `upstream/`**。
+- 解包安全：临时解包目录建在目标目录父目录下（同文件系统，避免跨盘 `EXDEV`；`rename` 仍失败时回退递归复制）；解包前列出 tar 成员，拒绝绝对路径、`..` 路径段以及符号链接/硬链接成员。
 - 同一 `<stage-dir>` 可连续 stage 多个组件，manifest 合并记录。
 
 ### 3. diff：三路比较与分类
@@ -42,6 +49,9 @@ node scripts/upstream-sync.mjs diff --stage <stage-dir>
 node scripts/upstream-sync.mjs diff --stage <stage-dir> --component server --json
 node scripts/upstream-sync.mjs diff --stage <stage-dir> --classify "plugnmeet-server:pkg/foo.go=security"
 ```
+
+- 目录遍历忽略 `node_modules`、`dist`、`.vite`、`.cache`、`coverage` 等构建/依赖目录；对 git 工作区同时使用 `git ls-files --cached --others --exclude-standard` 遵循 `.gitignore`，避免本地 `pnpm install`/`build` 产物污染 diff 统计。
+- diff 不修改 `upstream/`；有冲突时退出码 2，无冲突 0。
 
 逐文件比较 base / 当前 `upstream/<path>` / theirs：
 
@@ -77,6 +87,7 @@ node scripts/upstream-sync.mjs apply --stage <stage-dir>
 ```
 
 - 默认要求 `upstream/<component>` 无未提交改动（`--allow-dirty` 才跳过检查）；不会无条件 `rm -rf upstream/`，只按文件保守更新。
+- 安全校验：`--stage` 目录必须在仓库之外；`manifest.json` 中 `baseDir`/`theirsDir` 解析后必须位于 stage 内，组件 `path` 必须位于 `upstream/` 且不得逃出仓库根，任何路径逃逸直接拒绝。
 - 冲突文件保持本地内容不变并返回退出码 2；人工解决冲突后重跑 `diff` 确认无冲突，再执行全量回归。
 - 每次 apply 写入 `<stage-dir>/apply-report.json`（动作、冲突列表）。
 - 回滚：应用前提交或确认干净工作区；异常用 `git checkout -- upstream/<component>` 或 `git revert` 恢复。

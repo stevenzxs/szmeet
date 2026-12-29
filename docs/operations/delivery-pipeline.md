@@ -5,7 +5,7 @@
 ## 边界与原则
 
 - 自动化边界：从四件套输入到 **PR 全绿**全自动；**合并 main、发布、部署必须由主人明确确认**。
-- 门禁以机器结果为准：`.github/workflows/pr-quality.yml` 的 5 个必需检查 `node-contracts`、`verify-scripts`、`frontend`、`backend-go`、`recorder-go` 全绿才算「PR 全绿」。
+- 门禁以机器结果为准：`.github/workflows/pr-quality.yml`（`pull_request`、`push` 到 `main`、`workflow_dispatch`）的 5 个必需检查 `node-contracts`、`verify-scripts`、`frontend`、`backend-go`、`recorder-go` 全绿才算「PR 全绿」；`push main` 会复用同一套门禁做合入后复核，job 名称保持稳定供分支保护引用。
 - 变更只做任务范围内的最小改动；不绕过测试、不删除门禁、不修改 `D:\knowledgebase`。
 - 任务记录必须可追溯：每个阶段开始与结束时更新 `docs/operations/delivery/<task-id>.md`。
 
