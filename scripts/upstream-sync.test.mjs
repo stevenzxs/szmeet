@@ -4,18 +4,26 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import {
   compareSemver,
+  validateRef,
+  resolveSyncTarballUrls,
   normalizeCategory,
   classifyChange,
   diffTrees,
+  snapshotTree,
   applyComponentTrees,
   checkUpstream,
   stageComponent,
   diffStage,
   applyStage,
+  loadStage,
   saveOverride,
+  extractTarball,
+  moveDirectory,
+  main,
 } from './upstream-sync.mjs';
 
 async function makeTree(root, files) {
@@ -28,7 +36,7 @@ async function makeTree(root, files) {
   return root;
 }
 
-function tarHeader(name, size) {
+function tarHeader(name, size, type = '0') {
   const header = Buffer.alloc(512, 0);
   header.write(name, 0, 100, 'utf8');
   header.write('0000644\0', 100, 8, 'ascii');
@@ -37,7 +45,7 @@ function tarHeader(name, size) {
   header.write(`${size.toString(8).padStart(11, '0')}\0`, 124, 12, 'ascii');
   header.write(`${Math.floor(Date.now() / 1000).toString(8).padStart(11, '0')}\0`, 136, 12, 'ascii');
   header.write('        ', 148, 8, 'ascii');
-  header.write('0', 156, 1, 'ascii');
+  header.write(type, 156, 1, 'ascii');
   header.write('ustar\0', 257, 6, 'ascii');
   header.write('00', 263, 2, 'ascii');
   let sum = 0;
@@ -59,11 +67,26 @@ function buildTarGz(topName, files) {
   return gzipSync(Buffer.concat(chunks));
 }
 
+function buildRawTarGz(entries) {
+  const chunks = [];
+  for (const entry of entries) {
+    const body = Buffer.from(entry.content || '', 'utf8');
+    chunks.push(tarHeader(entry.name, body.length, entry.type || '0'));
+    if (body.length > 0) {
+      chunks.push(body);
+      const pad = (512 - (body.length % 512)) % 512;
+      if (pad) chunks.push(Buffer.alloc(pad, 0));
+    }
+  }
+  chunks.push(Buffer.alloc(1024, 0));
+  return gzipSync(Buffer.concat(chunks));
+}
+
 function fakeTarFetch(tarByRef, log = []) {
   return async (url) => {
     log.push(url);
     for (const [ref, buf] of Object.entries(tarByRef)) {
-      if (url.includes(`/${ref}.tar.gz`) || url.includes(`/tarball/${ref}`)) {
+      if (url.includes(`/tar.gz/${ref}`) || url.includes(`/tarball/${ref}`) || url.includes(`/${ref}.tar.gz`)) {
         return { ok: true, status: 200, arrayBuffer: async () => buf };
       }
     }
@@ -71,14 +94,42 @@ function fakeTarFetch(tarByRef, log = []) {
   };
 }
 
-test('semver comparison and category normalization are deterministic', () => {
+test('semver comparison (including prerelease) and category normalization are deterministic', () => {
   assert.equal(compareSemver('v2.5.8', 'v2.5.7'), 1);
   assert.equal(compareSemver('v2.5.6', 'v2.5.7'), -1);
   assert.equal(compareSemver('2.5.7', 'v2.5.7'), 0);
+  assert.equal(compareSemver('v2.6.1-rc.1', 'v2.6.1'), -1);
+  assert.equal(compareSemver('v2.6.1', 'v2.6.1-rc.1'), 1);
+  assert.equal(compareSemver('v2.6.1-rc.2', 'v2.6.1-rc.1'), 1);
+  assert.equal(compareSemver('v2.6.1-rc.10', 'v2.6.1-rc.2'), 1);
+  assert.equal(compareSemver('v2.6.1-alpha', 'v2.6.1-alpha.1'), -1);
   assert.equal(compareSemver('latest', 'v2.5.7'), null);
   assert.equal(normalizeCategory('安全修复'), 'security');
   assert.equal(normalizeCategory('协议依赖'), 'protocol-deps');
   assert.equal(normalizeCategory('unknown'), null);
+});
+
+test('tarball URLs default to official GitHub endpoints and proxy is explicit opt-in', () => {
+  const direct = resolveSyncTarballUrls('mynaparrot/plugNmeet-server', 'v2.6.1', '');
+  assert.deepEqual(direct, [
+    'https://codeload.github.com/mynaparrot/plugNmeet-server/tar.gz/v2.6.1',
+    'https://api.github.com/repos/mynaparrot/plugNmeet-server/tarball/v2.6.1',
+  ]);
+  assert.ok(direct.every((url) => !url.includes('ghproxy')));
+  const proxied = resolveSyncTarballUrls('mynaparrot/plugNmeet-server', 'v2.6.1', 'https://proxy.example/');
+  assert.equal(proxied[0], 'https://proxy.example/https://github.com/mynaparrot/plugNmeet-server/archive/v2.6.1.tar.gz');
+  assert.equal(proxied.length, 3);
+  assert.throws(() => resolveSyncTarballUrls('mynaparrot/plugNmeet-server', 'v2.6.1', 'ftp://proxy.example'), /非法代理地址/);
+});
+
+test('validateRef accepts only vX.Y.Z[-pre] tags or 40-char commit SHAs', () => {
+  assert.equal(validateRef('v2.6.1'), 'v2.6.1');
+  assert.equal(validateRef('v2.6.1-rc.1'), 'v2.6.1-rc.1');
+  const sha = 'a'.repeat(40);
+  assert.equal(validateRef(sha), sha);
+  for (const bad of ['main', 'v2.6', 'v2.6.1/', '../v2.6.1', 'V2.6.1', 'a'.repeat(39), 'A'.repeat(40), 'v2.6.1 --x']) {
+    assert.throws(() => validateRef(bad), /非法 --ref/, `should reject ${bad}`);
+  }
 });
 
 test('classifyChange applies explainable heuristics per category', () => {
@@ -279,6 +330,214 @@ test('stageComponent, diffStage and applyStage work end to end without touching 
     const report = JSON.parse(await readFile(path.join(stageDir, 'apply-report.json'), 'utf8'));
     assert.equal(report.conflictCount, 1);
   } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('snapshotTree and diffTrees ignore node_modules, dist and .vite', async () => {
+  const tmp = await mkdtemp(path.join(tmpdir(), 'upstream-sync-ignore-'));
+  try {
+    const baseDir = await makeTree(path.join(tmp, 'base'), {
+      'keep.txt': 'base\n',
+      'node_modules/pkg/index.js': 'base\n',
+    });
+    const localDir = await makeTree(path.join(tmp, 'local'), {
+      'keep.txt': 'local\n',
+      'node_modules/pkg/index.js': 'local\n',
+      'node_modules/pkg/extra.js': 'x\n',
+      'dist/bundle.js': 'x\n',
+      '.vite/deps.js': 'x\n',
+    });
+    const theirsDir = await makeTree(path.join(tmp, 'theirs'), {
+      'keep.txt': 'theirs\n',
+      'node_modules/pkg/index.js': 'theirs\n',
+      'dist/bundle.js': 'theirs\n',
+      '.vite/deps.js': 'theirs\n',
+    });
+    const result = await diffTrees({ component: 'c', baseDir, localDir, theirsDir });
+    assert.deepEqual(result.entries.map((e) => e.path), ['keep.txt']);
+    assert.equal(result.summary.totalFiles, 1);
+    assert.equal(result.entries[0].status, 'conflict');
+
+    const repo = await makeTree(path.join(tmp, 'repo'), {
+      '.gitignore': 'ignored-dir/\n',
+      'tracked.txt': 'ok\n',
+      'ignored-dir/secret.txt': 'nope\n',
+    });
+    execFileSync('git', ['init', '-q'], { cwd: repo });
+    const snap = await snapshotTree(repo);
+    assert.equal(snap.has('tracked.txt'), true);
+    assert.equal(snap.has('ignored-dir/secret.txt'), false);
+    assert.equal([...snap.keys()].some((p) => p.startsWith('.git/')), false);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('extractTarball rejects unsafe tar members and handles cross-device move fallback', async () => {
+  const tmp = await mkdtemp(path.join(tmpdir(), 'upstream-sync-tar-'));
+  try {
+    const unsafe = buildRawTarGz([{ name: '../escape.txt', content: 'x' }]);
+    await assert.rejects(extractTarball(unsafe, path.join(tmp, 'dest-unsafe')), /不安全|成员路径/);
+    assert.equal(existsSync(path.join(tmp, 'escape.txt')), false);
+    assert.equal(existsSync(path.join(tmp, 'dest-unsafe')), false);
+
+    const src = await makeTree(path.join(tmp, 'move-src', 'top'), { 'a.txt': 'moved\n' });
+    const dest = path.join(tmp, 'move-dest');
+    const renameImpl = async () => {
+      const err = new Error('EXDEV: cross-device link not permitted');
+      err.code = 'EXDEV';
+      throw err;
+    };
+    await moveDirectory(src, dest, { renameImpl });
+    assert.equal(await readFile(path.join(dest, 'a.txt'), 'utf8'), 'moved\n');
+
+    const safeTar = buildTarGz('repo-safe', { 'ok.txt': 'safe\n' });
+    const destSafe = path.join(tmp, 'other-parent', 'extracted');
+    await extractTarball(safeTar, destSafe);
+    assert.equal(await readFile(path.join(destSafe, 'ok.txt'), 'utf8'), 'safe\n');
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('stage rejects invalid refs and repository-local out dirs before fetching', async () => {
+  const tmp = await mkdtemp(path.join(tmpdir(), 'upstream-sync-guard-'));
+  try {
+    const root = path.join(tmp, 'repo');
+    const lock = {
+      version: 1,
+      components: [{ name: 'plugnmeet-recorder', repo: 'mynaparrot/plugNmeet-recorder', tag: 'v2.3.2', commit: '1'.repeat(40), path: 'upstream/plugnmeet-recorder' }],
+    };
+    await makeTree(root, { 'contracts/upstream.lock.json': JSON.stringify(lock) });
+    let fetched = 0;
+    const fetchImpl = async () => { fetched += 1; return { ok: false, status: 500 }; };
+    await assert.rejects(
+      stageComponent({ rootDir: root, name: 'recorder', ref: 'main', outDir: path.join(tmp, 'stage'), fetchImpl }),
+      /非法 --ref/,
+    );
+    await assert.rejects(
+      stageComponent({ rootDir: root, name: 'recorder', ref: 'v2.4.0', outDir: path.join(root, 'stage'), fetchImpl }),
+      /不得位于仓库内/,
+    );
+    assert.equal(fetched, 0);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('stage manifest path escapes and apply targets inside repository are rejected', async () => {
+  const tmp = await mkdtemp(path.join(tmpdir(), 'upstream-sync-escape-'));
+  try {
+    const root = await makeTree(path.join(tmp, 'repo'), {
+      'upstream/plugnmeet-recorder/a.txt': 'local\n',
+    });
+    const stageDir = path.join(tmp, 'stage');
+    await makeTree(stageDir, {
+      'components/c/base/a.txt': 'base\n',
+      'components/c/theirs/a.txt': 'theirs\n',
+    });
+    const badManifest = {
+      version: 1,
+      components: [{
+        name: 'c', path: 'upstream/plugnmeet-recorder', baseDir: '../outside', theirsDir: 'components/c/theirs',
+      }],
+    };
+    await writeFile(path.join(stageDir, 'manifest.json'), JSON.stringify(badManifest));
+    await assert.rejects(loadStage(stageDir), /路径逃逸/);
+    await assert.rejects(diffStage({ stageDir, rootDir: root }), /路径逃逸/);
+    await assert.rejects(applyStage({ stageDir, rootDir: root, checkGit: false }), /路径逃逸/);
+
+    const badLocalManifest = {
+      version: 1,
+      components: [{
+        name: 'c', path: '../outside', baseDir: 'components/c/base', theirsDir: 'components/c/theirs',
+      }],
+    };
+    await writeFile(path.join(stageDir, 'manifest.json'), JSON.stringify(badLocalManifest));
+    await assert.rejects(loadStage(stageDir), /upstream\//);
+
+    const goodManifest = {
+      version: 1,
+      components: [{
+        name: 'plugnmeet-recorder', path: 'upstream/plugnmeet-recorder', baseDir: 'components/c/base', theirsDir: 'components/c/theirs',
+      }],
+    };
+    await writeFile(path.join(stageDir, 'manifest.json'), JSON.stringify(goodManifest));
+    const insideStage = path.join(root, 'stage-inside');
+    await makeTree(insideStage, {
+      'manifest.json': JSON.stringify(goodManifest),
+      'components/c/base/a.txt': 'base\n',
+      'components/c/theirs/a.txt': 'theirs\n',
+    });
+    await assert.rejects(applyStage({ stageDir: insideStage, rootDir: root, checkGit: false }), /必须位于仓库之外/);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('applyStage blocks dirty target directories unless --allow-dirty semantics are requested', async () => {
+  const tmp = await mkdtemp(path.join(tmpdir(), 'upstream-sync-dirty-'));
+  try {
+    const root = path.join(tmp, 'repo');
+    await makeTree(root, {
+      'contracts/upstream.lock.json': JSON.stringify({
+        version: 1,
+        components: [{ name: 'plugnmeet-recorder', repo: 'mynaparrot/plugNmeet-recorder', tag: 'v2.3.2', commit: '1'.repeat(40), path: 'upstream/plugnmeet-recorder' }],
+      }),
+      'upstream/plugnmeet-recorder/a.txt': 'base\n',
+    });
+    const git = (args) => execFileSync('git', args, { cwd: root, stdio: 'pipe' });
+    git(['init', '-q']);
+    git(['config', 'user.email', 'test@example.com']);
+    git(['config', 'user.name', 'Test']);
+    git(['add', '.']);
+    git(['commit', '-q', '-m', 'init']);
+    await writeFile(path.join(root, 'upstream/plugnmeet-recorder/a.txt'), 'local dirty\n');
+
+    const stageDir = path.join(tmp, 'stage');
+    await makeTree(stageDir, {
+      'components/c/base/a.txt': 'base\n',
+      'components/c/theirs/a.txt': 'theirs\n',
+      'components/c/theirs/new.txt': 'new\n',
+      'manifest.json': JSON.stringify({
+        version: 1,
+        components: [{ name: 'plugnmeet-recorder', path: 'upstream/plugnmeet-recorder', baseDir: 'components/c/base', theirsDir: 'components/c/theirs' }],
+      }),
+    });
+    await assert.rejects(applyStage({ stageDir, rootDir: root }), /未提交改动/);
+    const allowed = await applyStage({ stageDir, rootDir: root, allowDirty: true });
+    assert.equal(allowed.conflictCount, 1);
+    assert.equal(await readFile(path.join(root, 'upstream/plugnmeet-recorder/a.txt'), 'utf8'), 'local dirty\n');
+    assert.equal(await readFile(path.join(root, 'upstream/plugnmeet-recorder/new.txt'), 'utf8'), 'new\n');
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('check --fail-on-update exits with code 3 when a newer release is available', async () => {
+  const tmp = await mkdtemp(path.join(tmpdir(), 'upstream-sync-failupdate-'));
+  const originalFetch = globalThis.fetch;
+  const originalWrite = process.stdout.write;
+  try {
+    await makeTree(tmp, {
+      'contracts/upstream.lock.json': JSON.stringify({
+        version: 1,
+        components: [{ name: 'plugnmeet-recorder', repo: 'mynaparrot/plugNmeet-recorder', tag: 'v2.3.2', commit: '1'.repeat(40), path: 'upstream/plugnmeet-recorder' }],
+      }),
+    });
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/releases/latest')) {
+        return { ok: true, status: 200, json: async () => ({ tag_name: 'v2.4.0' }) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+    process.stdout.write = () => true;
+    assert.equal(await main(['check', '--fail-on-update', '--root', tmp]), 3);
+    assert.equal(await main(['check', '--root', tmp]), 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    process.stdout.write = originalWrite;
     await rm(tmp, { recursive: true, force: true });
   }
 });

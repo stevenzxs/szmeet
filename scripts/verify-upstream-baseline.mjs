@@ -11,7 +11,7 @@ function containsGitDir(dir) {
   return false;
 }
 
-export function resolveTarballUrls(repo, commit, proxy = 'https://ghproxy.stevenzxs.cn/') {
+export function resolveTarballUrls(repo, commit, proxy = '') {
   const direct = `https://api.github.com/repos/${repo}/tarball/${commit}`;
   const normalized = proxy.trim();
   if (!normalized) return [direct];

@@ -58,4 +58,7 @@ test('resolveTarballUrls uses ghproxy archive URL first with direct GitHub fallb
   assert.deepEqual(resolveTarballUrls('mynaparrot/plugNmeet-server', sha, ''), [
     `https://api.github.com/repos/mynaparrot/plugNmeet-server/tarball/${sha}`,
   ]);
+  assert.deepEqual(resolveTarballUrls('mynaparrot/plugNmeet-server', sha), [
+    `https://api.github.com/repos/mynaparrot/plugNmeet-server/tarball/${sha}`,
+  ]);
 });
