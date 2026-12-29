@@ -58,7 +58,10 @@ export function canDownloadRecording(m: { has_recording: boolean; status: string
  * 历史列表「下载会议录像」图标按钮显示条件：必须有已发布录制，且当前请求用户是该会议创建者/房主。
  * is_owner 由后端 /api/v1/meetings/history（及 admin history 接口）逐条返回。
  */
-export function canDownloadOwnRecording(m: { has_recording?: boolean; is_owner?: boolean }): boolean {
+export function canDownloadOwnRecording(m: {
+  has_recording?: boolean;
+  is_owner?: boolean;
+}): boolean {
   return m.has_recording === true && m.is_owner === true;
 }
 

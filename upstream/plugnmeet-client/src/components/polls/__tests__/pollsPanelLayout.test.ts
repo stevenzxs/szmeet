@@ -63,8 +63,7 @@ vi.mock('../../../helpers/i18n', () => ({
 
 const { default: PollsComponent } = await import('../index');
 
-const renderPolls = (): string =>
-  renderToStaticMarkup(React.createElement(PollsComponent));
+const renderPolls = (): string => renderToStaticMarkup(React.createElement(PollsComponent));
 
 describe('PollsComponent three-section flex layout (UI-20261225-02)', () => {
   beforeEach(() => {
@@ -82,13 +81,17 @@ describe('PollsComponent three-section flex layout (UI-20261225-02)', () => {
   it('header row is non-shrinking', () => {
     const html = renderPolls();
 
-    expect(html).toContain('top flex items-center h-10 3xl:h-14 px-3 3xl:px-5 border-b border-Gray-200 dark:border-Gray-800 shrink-0');
+    expect(html).toContain(
+      'top flex items-center h-10 3xl:h-14 px-3 3xl:px-5 border-b border-Gray-200 dark:border-Gray-800 shrink-0',
+    );
   });
 
   it('polls list is the single elastic scrolling region without viewport-height hacks', () => {
     const html = renderPolls();
 
-    expect(html).toContain('polls-list-wrapper relative min-h-0 flex-1 overflow-y-auto scrollBar px-3 3xl:px-5 pt-2 xl:pt-3');
+    expect(html).toContain(
+      'polls-list-wrapper relative min-h-0 flex-1 overflow-y-auto scrollBar px-3 3xl:px-5 pt-2 xl:pt-3',
+    );
     expect(html).not.toContain('100vh-');
     expect(html).not.toContain('h-[204px]');
   });
@@ -96,7 +99,9 @@ describe('PollsComponent three-section flex layout (UI-20261225-02)', () => {
   it('create-button footer cannot shrink and stays in the flow bottom for admins', () => {
     const html = renderPolls();
 
-    expect(html).toContain('button-wrap px-3 3xl:px-5 py-2 md:py-4 border-t border-Gray-200 dark:border-Gray-800 shrink-0');
+    expect(html).toContain(
+      'button-wrap px-3 3xl:px-5 py-2 md:py-4 border-t border-Gray-200 dark:border-Gray-800 shrink-0',
+    );
     expect(html).toContain('polls.create');
   });
 

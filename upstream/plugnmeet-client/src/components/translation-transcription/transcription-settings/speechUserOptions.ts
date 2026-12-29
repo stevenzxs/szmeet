@@ -13,7 +13,12 @@ export const buildSpeechUserOptions = (
   currentUser?: SpeechUserOptionSource,
 ): SpeechUserOption[] => {
   const options = participants
-    .filter((participant) => participant.name !== '' && participant.userId !== 'RECORDER_BOT' && participant.userId !== 'RTMP_BOT')
+    .filter(
+      (participant) =>
+        participant.name !== '' &&
+        participant.userId !== 'RECORDER_BOT' &&
+        participant.userId !== 'RTMP_BOT',
+    )
     .map((participant) => ({ value: participant.userId, text: participant.name }));
 
   if (

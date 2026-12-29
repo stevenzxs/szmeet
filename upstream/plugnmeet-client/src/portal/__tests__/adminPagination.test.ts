@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import AdminPagination, { clampPage, getPaginationPages } from '../components/admin/AdminPagination';
+import AdminPagination, {
+  clampPage,
+  getPaginationPages,
+} from '../components/admin/AdminPagination';
 
 const paginationSrc = readFileSync(
   new URL('../components/admin/AdminPagination.tsx', import.meta.url),
@@ -10,9 +13,7 @@ const paginationSrc = readFileSync(
 );
 
 const renderPagination = (props: { total: number; page: number; pageSize?: number }) =>
-  renderToStaticMarkup(
-    React.createElement(AdminPagination, { ...props, onPageChange: () => {} }),
-  );
+  renderToStaticMarkup(React.createElement(AdminPagination, { ...props, onPageChange: () => {} }));
 
 describe('getPaginationPages window contract', () => {
   it('returns null when total is within one page (no pagination bar)', () => {

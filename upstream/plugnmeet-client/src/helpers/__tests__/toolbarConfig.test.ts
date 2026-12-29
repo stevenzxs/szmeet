@@ -60,7 +60,15 @@ describe('toolbarConfig', () => {
       allowWhiteboard: false,
       allowPolls: false,
     });
-    expect(visible).toEqual(['mic', 'invite', 'participants', 'chat', 'layout', 'minutes', 'leave']);
+    expect(visible).toEqual([
+      'mic',
+      'invite',
+      'participants',
+      'chat',
+      'layout',
+      'minutes',
+      'leave',
+    ]);
   });
 
   it('keeps admin-only media visible for room admins', () => {
