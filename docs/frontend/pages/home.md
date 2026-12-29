@@ -2,6 +2,18 @@
 
 > 本文件是 `meeting-web-design.md` 第 4.2 节首页的唯一实施与变更记录。每次首页变更在本文件顶部追加新记录，按时间倒序排列；设计规范仍以主设计文档和 `docs/ui/meeting-suite-20261219.fig` 为准。
 
+## 2026-12-29 — 首页会议列表标签页 URL 同步（D4 无人值守交付演练）
+
+- **修改目标**：点击「预定会议 / 会议历史」标签时同步规范 hash（`#/home` / `#/home?tab=history`），刷新、分享链接与浏览器前进/后退可恢复当前标签；`getHomeTab` 由子串匹配改为严格解析 `tab` query，避免 `?foo=tab=history` / `?tab=historyx` 误判。纯交互修复，无视觉变化。
+- **修改文件**：
+  - `upstream/plugnmeet-client/src/portal/route.ts`
+  - `upstream/plugnmeet-client/src/portal/pages/HomePage.tsx`
+  - `upstream/plugnmeet-client/src/portal/__tests__/route.test.ts`
+  - `upstream/plugnmeet-client/src/portal/__tests__/homeTabNavigation.test.ts`（新增）
+  - `docs/ui/home-tab-url-sync-design.md`、`docs/ui/home-tab-url-sync-interactions.md`
+- **对应设计**：`docs/ui/meeting-suite-20261219.fig` 画板 02（沿用，无视觉改动）；本次说明见上方 UI 文档。
+- **验证**（2026-12-29 实际执行）：前端全量 Vitest 90 个文件/924 项通过，定向 2 个文件/15 项通过；`corepack pnpm lint`（oxlint + oxfmt + tsc）通过；`corepack pnpm run build` 通过（保留既有 `config.js` 未打包提示与 LightningCSS `video:media-controls` 警告）；根 `npm test` 89 项通过，四个 `verify-*` 脚本与 `git diff --check` 通过。本地 Docker 未运行，未执行浏览器 smoke（替代验证为 jsdom 真实点击/hash/空态交互测试与生产构建）。
+
 ## 2026-12-19 — 对齐 `meeting-suite-20261219.fig` 首页与登录/注册画板
 
 - **修改目标**：按 `01`、`02`、`13`、`14` 号画板更新登录、首页与注册对话框，支持浅/深色主题。

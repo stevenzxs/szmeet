@@ -2222,3 +2222,29 @@
 - 关联前端回归：`pnpm lint:typecheck`、`pnpm run build`、admin settings vitest（`AdminSystemSettingsPage.test.ts`/`MeetingNotesSettings.test.ts`/`systemSettings.test.ts` 16/16）与既有 `TC-AM-010` 复跑通过；`TC-AM-010` 证据 `artifacts/test-reports/am-cred-regression-20261229-1301/`。
 
 **状态**：✅ 本地回归完成并提交至独立分支 PR（未合并/未部署生产/未输出凭据）：Go 定向回归与关联包测试全部通过；浏览器 `TC-CRED-001` 通过（证据 `artifacts/test-reports/cred-reentry-20261229-1301/`，含截图与脱敏 JSON），设置快照已精确恢复、临时 admin 已清理。生产落地见报告 `docs/test/reports/test-report-20261229-1301.md`。
+
+---
+
+## 二十、首页会议列表标签页 URL 同步 (NAV)
+
+### TC-NAV-001: 首页切换「预定会议 / 会议历史」同步规范 hash，刷新/深链可恢复当前标签
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P2 |
+
+**请求**:
+- 方法: SCRIPT
+- 命令: `cd upstream/plugnmeet-client && corepack pnpm test src/portal/__tests__/route.test.ts src/portal/__tests__/homeTabNavigation.test.ts`
+- 操作步骤: 以 jsdom 挂载 `HomePage`（stub `apiRequest` 返回空会议列表），在 `#/home` 点击「会议历史」→ 断言 hash、选中态与空态 → 点击「预定会议」→ 断言恢复；再分别以 `#/home?tab=history&view=minutes`、`#/home?foo=tab=history` 初始挂载并派发 `hashchange` 验证深链与严格解析
+
+**预期**:
+- 退出码: 0
+- 输出包含: `Test Files  2 passed (2)` 与 `Tests  15 passed (15)`
+- 在 `#/home` 点击「会议历史」后 `window.location.hash` 变为 `#/home?tab=history`，显示「暂无会议历史」且该 tab `aria-selected="true"`；点击「预定会议」后 hash 变为 `#/home`，显示「暂无预定会议」
+- 切换标签不额外请求 `/api/v1/meetings/*`（请求次数仍为挂载时的 2 次）
+- 初始 `#/home?tab=history&view=minutes` 显示会议历史；点击当前标签后规范化为 `#/home?tab=history`
+- `getHomeTab` 严格解析：`#/home?tab=history`、`#/home?tab=history&view=minutes` → `history`；`#/home`、`#/home?tab=other`、`#/home?tab=historyx`、`#/home?foo=tab=history`、空 hash → `scheduled`；`getHomeTabHash('history') === '#/home?tab=history'`、`getHomeTabHash('scheduled') === '#/home'`
+- 外部 `hashchange` 到 `#/home?tab=history` / `#/home?tab=scheduled` 时标签与列表内容同步切换
+
+**状态**: ✅ 通过（2026-12-29 D4 演练本地执行：定向 2 文件/15 项与全量 90 文件/924 项 Vitest 通过；`pnpm lint`、`pnpm run build`、根 `npm test` 89 项、四个 `verify-*`、`git diff --check` 均通过；本地 Docker 未运行，未跑浏览器 smoke，报告见 `docs/test/reports/test-report-20261229-1410-home-tab-url-sync.md`）

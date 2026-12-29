@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,11 +17,14 @@ import (
 )
 
 type fakeMailer struct {
+	mu        sync.Mutex
 	lastEmail string
 	lastCode  string
 }
 
 func (f *fakeMailer) SendVerificationCode(ctx context.Context, toEmail, code string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.lastEmail = toEmail
 	f.lastCode = code
 	return nil
