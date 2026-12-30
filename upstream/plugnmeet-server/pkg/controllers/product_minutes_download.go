@@ -72,12 +72,7 @@ func resolveHistoryMinutesWithoutService(record models.HistoryMeetingMinutesReco
 	if !record.Finished {
 		return "", models.ErrMinutesNotFound
 	}
-	switch record.MinutesStatus {
-	case dbmodels.MinutesStatusReady:
-		if content := strings.TrimSpace(record.MinutesContent); strings.HasPrefix(content, "# 会议纪要") && strings.Contains(content, "## ") {
-			return record.MinutesContent, nil
-		}
-		return "", models.ErrMinutesUnavailable
+	switch strings.TrimSpace(record.MinutesStatus) {
 	case dbmodels.MinutesStatusGenerating:
 		return "", models.ErrMinutesGenerating
 	case dbmodels.MinutesStatusUnavailable:
@@ -86,8 +81,8 @@ func resolveHistoryMinutesWithoutService(record models.HistoryMeetingMinutesReco
 		}
 		return "", models.ErrMinutesUnavailable
 	}
-	if content := strings.TrimSpace(record.MinutesContent); strings.HasPrefix(content, "# 会议纪要") && strings.Contains(content, "## ") {
-		return record.MinutesContent, nil
+	if content := record.CachedDownload(); content != "" {
+		return content, nil
 	}
 	return "", models.ErrMinutesUnavailable
 }

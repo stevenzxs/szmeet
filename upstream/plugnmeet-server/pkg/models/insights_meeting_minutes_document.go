@@ -17,11 +17,14 @@ type meetingMinutesParticipant struct {
 }
 
 type meetingMinutesRenderInput struct {
-	Topic        string
-	StartAt      *time.Time
-	EndAt        *time.Time
-	Participants []meetingMinutesParticipant
-	Extraction   *insights.MeetingMinutesExtraction
+	Topic                string
+	StartAt              *time.Time
+	EndAt                *time.Time
+	Participants         []meetingMinutesParticipant
+	Extraction           *insights.MeetingMinutesExtraction
+	Discussion           []string
+	UnverifiedDiscussion bool
+	OverBudget           bool
 }
 
 func cleanMeetingMinutesText(text string) string {
@@ -284,9 +287,16 @@ func writeMeetingMinutesBulletSection(out *strings.Builder, heading string, item
 }
 
 func renderMeetingMinutesDocument(input meetingMinutesRenderInput) (string, error) {
-	ext, err := normalizeMeetingMinutesExtraction(input.Extraction)
-	if err != nil {
-		return "", err
+	ext := &insights.MeetingMinutesExtraction{}
+	if !input.OverBudget {
+		if input.Extraction != nil {
+			var err error
+			ext, err = normalizeMeetingMinutesExtraction(input.Extraction)
+			if err != nil {
+				return "", err
+			}
+		}
+		// If extraction is nil, use empty extraction (no AI analysis available)
 	}
 	topic := cleanMeetingMinutesText(input.Topic)
 	if topic == "" {
@@ -298,8 +308,15 @@ func renderMeetingMinutesDocument(input meetingMinutesRenderInput) (string, erro
 	out.WriteString("主题：" + topic + "\n")
 	out.WriteString("时间：" + formatMeetingMinutesTime(input.StartAt, input.EndAt) + "\n")
 	out.WriteString("参会：" + formatMeetingMinutesParticipants(input.Participants) + "\n")
+	if input.Discussion != nil || input.UnverifiedDiscussion {
+		writeMeetingDiscussion(&out, input.Discussion, input.UnverifiedDiscussion)
+	}
 
-	writeMeetingMinutesBulletSection(&out, "讨论要点", ext.DiscussionPoints)
+	if input.OverBudget {
+		out.WriteString("\n## 讨论要点：\n转写超过 32 KiB 分析输入上限，分析未生成。\n")
+	} else {
+		writeMeetingMinutesBulletSection(&out, "讨论要点", ext.DiscussionPoints)
+	}
 	writeMeetingMinutesBulletSection(&out, "✅ 决议", ext.Decisions)
 	out.WriteString("\n## 📌 待办：\n")
 	if len(ext.Todos) == 0 {
@@ -330,6 +347,71 @@ func renderMeetingMinutesDocument(input meetingMinutesRenderInput) (string, erro
 	out.WriteString("时间：" + nextTime + "\n")
 	out.WriteString("议题：" + nextAgenda + "\n")
 	return out.String(), nil
+}
+
+const meetingDiscussionHeading = "\n## 讨论内容：\n"
+
+func writeMeetingDiscussion(out *strings.Builder, bodies []string, unverified bool) {
+	out.WriteString(meetingDiscussionHeading)
+	if unverified {
+		out.WriteString("未记录（无法核实完整旧档转写）\n")
+		return
+	}
+	if len(bodies) == 0 {
+		out.WriteString("未记录\n")
+		return
+	}
+	// Indentation keeps original transcript text from becoming headings, links,
+	// HTML, or closing fences. Do not normalize, deduplicate, or filter speech.
+	for _, body := range bodies {
+		lines := strings.Split(body, "\n")
+		for _, line := range lines {
+			out.WriteString("    " + line + "\n")
+		}
+	}
+}
+
+const legacyFullTranscriptHeading = "\n## 完整转写（UTC）\n\n"
+
+// The archive writer emits a final, EOF-terminated transcript section, one
+// timed speaker prefix per final, and one framing newline after each body.
+// All other lines in that section belong to the body, including headings.
+// This is separate from the historical provider input normalization below.
+func legacyDiscussionBodies(content string) ([]string, bool) {
+	_, section, found := strings.Cut(content, legacyFullTranscriptHeading)
+	if !found {
+		return nil, strings.Contains(content, "\n## 完整转写")
+	}
+	section, ended := strings.CutSuffix(section, "\n")
+	if !ended || !strings.HasPrefix(content, "# 会议纪要\n") {
+		return nil, true
+	}
+	var bodies []string
+	var body strings.Builder
+	for _, line := range strings.Split(section, "\n") {
+		if strings.HasPrefix(line, "[") && len(line) >= len("[00:00:00]") && line[9] == ']' {
+			if _, err := time.Parse("15:04:05", line[1:9]); err == nil {
+				_, text, prefixOK := strings.Cut(line[10:], ": ")
+				if !strings.HasPrefix(line[10:], " ") || !prefixOK {
+					return nil, true
+				}
+				if bodies != nil {
+					bodies[len(bodies)-1] = body.String()
+				}
+				bodies = append(bodies, "")
+				body.Reset()
+				body.WriteString(text)
+				continue
+			}
+		}
+		if bodies == nil {
+			return nil, true
+		}
+		body.WriteByte('\n')
+		body.WriteString(line)
+	}
+	bodies[len(bodies)-1] = body.String()
+	return bodies, false
 }
 
 func splitManagementMinutesLines(raw string) []string {
@@ -427,13 +509,22 @@ func parseLegacyMeetingMinutesTranscript(content string) (string, []meetingMinut
 		if _, err := time.Parse("15:04:05", trimmed[1:end]); err != nil {
 			continue
 		}
-		rest := strings.TrimSpace(trimmed[end+1:])
-		speaker, text := "", rest
+		// Use original line to preserve exact spacing in text
+		origRest := line[strings.Index(line, "]")+1:]
+		rest := strings.TrimSpace(origRest)
+		speaker, text := "", origRest
 		if idx := strings.Index(rest, ": "); idx >= 0 {
 			speaker = strings.TrimSpace(rest[:idx])
-			text = strings.TrimSpace(rest[idx+2:])
+			// Find ": " in original to preserve spacing after it
+			origIdx := strings.Index(origRest, ": ")
+			if origIdx >= 0 {
+				text = origRest[origIdx+2:] // Preserve exact spacing in legacy transcript text
+			}
 		} else if strings.HasPrefix(rest, ":") {
-			text = strings.TrimSpace(strings.TrimPrefix(rest, ":"))
+			origIdx := strings.Index(origRest, ":")
+			if origIdx >= 0 {
+				text = origRest[origIdx+1:] // Preserve exact spacing
+			}
 		}
 		if text == "" || !meetingSummaryHasContent(text) {
 			continue

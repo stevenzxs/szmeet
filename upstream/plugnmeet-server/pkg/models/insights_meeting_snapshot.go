@@ -100,8 +100,7 @@ func (m meetingSnapshot) waitForFinals(ctx context.Context, cutoff int64) error 
 	}
 }
 
-// meetingSummaryMaxBytes bounds the provider prompt size. Larger snapshots are
-// rejected with transcript_too_large instead of being silently truncated.
+// meetingSummaryMaxBytes bounds only the analysis input, not the export.
 const meetingSummaryMaxBytes = 32 * 1024
 
 type snapshotTranscriptEntry struct {
@@ -111,13 +110,44 @@ type snapshotTranscriptEntry struct {
 	Text        string
 }
 
-func (m meetingSnapshot) transcript(ctx context.Context, cutoff int64) (string, error) {
-	text, _, err := m.transcriptSnapshot(ctx, cutoff)
-	return text, err
+type transcriptCapture struct {
+	literalBodies   []string // Full original text, ordered by event_at and id
+	normalizedInput string   // Bounded analysis input (<=32 KiB)
+	overBudget      bool     // Analysis budget exceeded
 }
 
-func (m meetingSnapshot) transcriptSnapshot(ctx context.Context, cutoff int64) (string, []snapshotTranscriptEntry, error) {
-	var text strings.Builder
+func (m meetingSnapshot) transcript(ctx context.Context, cutoff int64) (string, error) {
+	entries, err := m.transcriptSnapshot(ctx, cutoff)
+	if err != nil {
+		return "", err
+	}
+	text, overBudget := meetingAnalysisTranscript(snapshotBodies(entries))
+	if overBudget {
+		return "", ErrSummaryTooLarge
+	}
+	return text, nil
+}
+
+// transcriptCapture separates literal bodies from the bounded analysis input.
+// When the full transcript exceeds meetingSummaryMaxBytes, overBudget is true
+// and normalizedInput is empty. literalBodies always contains the complete
+// ordered transcript for export.
+func (m meetingSnapshot) transcriptCapture(ctx context.Context, cutoff int64) (*transcriptCapture, error) {
+	entries, err := m.transcriptSnapshot(ctx, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	bodies := snapshotBodies(entries)
+	normalizedInput, overBudget := meetingAnalysisTranscript(bodies)
+
+	return &transcriptCapture{
+		literalBodies:   bodies,
+		normalizedInput: normalizedInput,
+		overBudget:      overBudget,
+	}, nil
+}
+
+func (m meetingSnapshot) transcriptSnapshot(ctx context.Context, cutoff int64) ([]snapshotTranscriptEntry, error) {
 	var entries []snapshotTranscriptEntry
 	query := m.archive.db.Session(&gorm.Session{Context: ctx, Logger: logger.Discard}).
 		Table((&dbmodels.MeetingMinutesEntry{}).TableName()+" AS e").
@@ -127,7 +157,7 @@ func (m meetingSnapshot) transcriptSnapshot(ctx context.Context, cutoff int64) (
 		Order("e.event_at, e.id").Select("e.accepted_seq, e.event_at, e.speaker_id, e.speaker_name, e.body")
 	rows, err := query.Rows()
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -135,31 +165,45 @@ func (m meetingSnapshot) transcriptSnapshot(ctx context.Context, cutoff int64) (
 		var eventAt time.Time
 		var speakerID, speakerName, body string
 		if err := rows.Scan(&acceptedSeq, &eventAt, &speakerID, &speakerName, &body); err != nil {
-			return "", nil, err
+			return nil, err
 		}
 		if acceptedSeq != nil && *acceptedSeq < 0 {
-			return "", nil, errors.New("unordered transcript entry")
+			return nil, errors.New("unordered transcript entry")
 		}
-		body = strings.TrimSpace(body)
-		if strings.IndexFunc(body, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) < 0 {
-			continue
-		}
-		if text.Len()+len(body) > meetingSummaryMaxBytes {
-			return "", nil, ErrSummaryTooLarge
-		}
-		if text.Len() != 0 {
-			text.WriteByte('\n')
-		}
-		if text.Len()+len(body) > meetingSummaryMaxBytes {
-			return "", nil, ErrSummaryTooLarge
-		}
-		text.WriteString(body)
 		entries = append(entries, snapshotTranscriptEntry{
 			At: eventAt.UTC(), SpeakerID: speakerID, SpeakerName: speakerName, Text: body,
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return "", nil, err
+		return nil, err
 	}
-	return text.String(), entries, nil
+	return entries, nil
+}
+
+func snapshotBodies(entries []snapshotTranscriptEntry) []string {
+	bodies := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		bodies = append(bodies, entry.Text)
+	}
+	return bodies
+}
+
+// meetingAnalysisTranscript retains the existing normalization. Discard the
+// whole input if over budget instead of analyzing a prefix.
+func meetingAnalysisTranscript(bodies []string) (string, bool) {
+	var text strings.Builder
+	for _, body := range bodies {
+		body = strings.TrimSpace(body)
+		if strings.IndexFunc(body, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) < 0 {
+			continue
+		}
+		if text.Len() > 0 {
+			text.WriteByte('\n')
+		}
+		if text.Len()+len(body) > meetingSummaryMaxBytes {
+			return "", true
+		}
+		text.WriteString(body)
+	}
+	return text.String(), false
 }

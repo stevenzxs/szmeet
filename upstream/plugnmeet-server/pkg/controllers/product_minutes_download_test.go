@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
@@ -42,6 +43,7 @@ func TestProductMinutesHistoryAndDownload(t *testing.T) {
 	}
 	const oldMarkdown = "# 会议纪要\n\n## 小结 (10:00:00–10:00:10)\n\n已确认验收范围。\n\n## 完整转写（UTC）\n\n[10:00:05] 小王(u-7): 大家好！\n"
 	const markdown = "# 会议纪要\n主题：纪要验收-00\n时间：2026-12-28 10:00–10:10（UTC）\n参会：小王\n\n## 讨论要点：\n- 已确认验收范围\n\n## ✅ 决议：\n未记录\n\n## 📌 待办：\n未记录\n\n## ⚠️ 待跟进疑问：\n未记录\n\n## 📅 下次会议：\n时间：未记录\n议题：未记录\n"
+	wantDownload := strings.Replace(markdown, "\n\n## 讨论要点：\n", "\n\n## 讨论内容：\n    大家好！\n\n## 讨论要点：\n", 1)
 	if err := env.db.Create(&[]dbmodels.MeetingMinutes{
 		{RoomID: rooms[0], RoomSID: "expected-session", RoomTableID: 1, Finished: true, Content: oldMarkdown, MinutesStatus: dbmodels.MinutesStatusReady, MinutesContent: markdown, MinutesFormat: 2},
 		{RoomID: rooms[1], RoomSID: "old-session", RoomTableID: 2, Finished: true, Content: "another owner's transcript"},
@@ -76,11 +78,18 @@ func TestProductMinutesHistoryAndDownload(t *testing.T) {
 			t.Fatalf("wanted HTTP %d, got %d %+v", tc.status, resp.StatusCode, body)
 		}
 		if tc.status == 200 {
-			if body["room_id"] != tc.roomID || body["title"] != "纪要验收-00" || body["filename"] != "meeting-minutes-"+tc.roomID+".md" || body["content"] != markdown || resp.Header.Get("Cache-Control") == "" {
+			if body["room_id"] != tc.roomID || body["title"] != "纪要验收-00" || body["filename"] != "meeting-minutes-"+tc.roomID+".md" || body["content"] != wantDownload || resp.Header.Get("Cache-Control") == "" {
 				t.Fatalf("unexpected response %+v", body)
 			}
 		} else if body["msg"] == nil || body["content"] != nil {
 			t.Fatalf("unexpected error body %+v", body)
 		}
+	}
+	var stored dbmodels.MeetingMinutes
+	if err := env.db.First(&stored, "room_sid = ?", "expected-session").Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.MinutesContent != markdown || stored.Content != oldMarkdown {
+		t.Fatal("downloading an old ready cache must leave the saved documents untouched")
 	}
 }
