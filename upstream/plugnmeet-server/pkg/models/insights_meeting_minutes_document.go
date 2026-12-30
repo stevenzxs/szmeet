@@ -477,13 +477,22 @@ func parseLegacyMeetingMinutesTranscript(content string) (string, []meetingMinut
 		if _, err := time.Parse("15:04:05", trimmed[1:end]); err != nil {
 			continue
 		}
-		rest := strings.TrimSpace(trimmed[end+1:])
-		speaker, text := "", rest
+		// Use original line to preserve exact spacing in text
+		origRest := line[strings.Index(line, "]")+1:]
+		rest := strings.TrimSpace(origRest)
+		speaker, text := "", origRest
 		if idx := strings.Index(rest, ": "); idx >= 0 {
 			speaker = strings.TrimSpace(rest[:idx])
-			text = rest[idx+2:] // Preserve exact spacing in legacy transcript text
+			// Find ": " in original to preserve spacing after it
+			origIdx := strings.Index(origRest, ": ")
+			if origIdx >= 0 {
+				text = origRest[origIdx+2:] // Preserve exact spacing in legacy transcript text
+			}
 		} else if strings.HasPrefix(rest, ":") {
-			text = strings.TrimPrefix(rest, ":") // Preserve exact spacing
+			origIdx := strings.Index(origRest, ":")
+			if origIdx >= 0 {
+				text = origRest[origIdx+1:] // Preserve exact spacing
+			}
 		}
 		if text == "" || !meetingSummaryHasContent(text) {
 			continue
