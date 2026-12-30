@@ -7,13 +7,22 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 
 import en from '../../../assets/locales/en/translation.json';
 import zhCn from '../../../assets/locales/zh-CN/translation.json';
+import {
+  minutesMarkdown,
+  transcriptTail,
+} from '../../../helpers/__tests__/fixtures/minutesMarkdown';
+import type { MinutesFlags } from '../../../helpers/api/minutesAPI';
 import minutesReducer, {
   addMinutesCards,
   addMinutesTranscript,
   setActualMinutesFlags,
+  setOptimisticMinutesFlags,
+  settleMinutesIntent,
   toggleMinutesCard,
 } from '../../../store/slices/minutesPanelSlice';
 import { setShowLocalSubtitles } from '../../../store/slices/speechServicesSlice';
+import { MinutesSessionController } from '../../main-area/hooks/minutesSessionController';
+import { useMeetingSummaryDownload } from '../../main-area/hooks/useMeetingSummaryDownload';
 import MinutesPanel from '../minutesPanel';
 
 type PanelState = ReturnType<typeof minutesReducer>;
@@ -24,7 +33,8 @@ const { mockState, dispatch } = vi.hoisted(() => ({
     minutesPanel: null as unknown as PanelState,
     speechServices: { showLocalSubtitles: true },
     session: {
-      currentRoom: { metadata: { roomFeatures: {} } },
+      token: 'synthetic-room-token',
+      currentRoom: { sid: 'synthetic-room-sid', metadata: { roomFeatures: {} } },
       currentUser: { metadata: { isAdmin: true } } as MockCurrentUser | undefined,
     },
   },
@@ -37,6 +47,7 @@ vi.hoisted(() => {
 });
 
 vi.mock('../../../store', () => ({
+  store: { getState: () => mockState },
   useAppDispatch: () => dispatch,
   useAppSelector: (selector: (state: typeof mockState) => unknown) => selector(mockState),
 }));
@@ -172,6 +183,7 @@ describe('minutes panel', () => {
     act(() => root.unmount());
     container.remove();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -248,6 +260,59 @@ describe('minutes panel', () => {
     expect(container.querySelectorAll('[data-minutes-transcript]')).toHaveLength(2);
     act(() => button.click());
     expect(summaryDownload.download).toHaveBeenCalledOnce();
+  });
+
+  it('saves the in-meeting response as the exact filename and complete Markdown Blob', async () => {
+    const filename = ' 合成会中纪要.md ';
+    const fetch = vi.fn(async () =>
+      Response.json({ status: true, room_id: '123', filename, content: minutesMarkdown }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    let savedBlob: Blob | undefined;
+    let savedFilename: string | undefined;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      savedBlob = blob as Blob;
+      return 'blob:minutes';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      savedFilename = this.download;
+    });
+    const DownloadPanel = () =>
+      React.createElement(MinutesPanel, {
+        open: true,
+        blocked: false,
+        canControl: true,
+        onToggleSummary,
+        summaryDownload: useMeetingSummaryDownload(),
+      });
+    act(() => root.render(React.createElement(DownloadPanel)));
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-minutes-header-download]')!.click();
+    });
+
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('/api/insights/minutes/meeting-summary'),
+      expect.objectContaining({
+        method: 'POST',
+        headers: { Authorization: 'synthetic-room-token' },
+      }),
+    );
+    expect(click).toHaveBeenCalledOnce();
+    expect(savedFilename).toBe(filename);
+    expect(savedBlob?.type).toBe('text/markdown;charset=utf-8');
+    const savedContent = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(savedBlob!);
+    });
+    expect(savedContent).toContain('## 讨论内容：');
+    expect(savedContent.endsWith(`${transcriptTail}\r\n`)).toBe(true);
+    expect(savedContent).toBe(minutesMarkdown);
   });
 
   it('announces generation while pending and exposes failure feedback with the action restored', () => {
@@ -351,7 +416,104 @@ describe('minutes panel', () => {
     ).toBe('启动会中总结');
   });
 
-  it('renders the local subtitle switch and footer 字幕/会中总结 label+status contract', () => {
+  it.each([
+    {
+      running: false,
+      fails: false,
+      before: '会中小结停止',
+      after: '会中小结启动',
+      retryAction: '停止会中总结',
+    },
+    {
+      running: true,
+      fails: false,
+      before: '会中小结启动',
+      after: '会中小结停止',
+      retryAction: '启动会中总结',
+    },
+    {
+      running: false,
+      fails: true,
+      before: '会中小结停止',
+      after: '会中小结停止',
+      retryAction: '启动会中总结',
+    },
+    {
+      running: true,
+      fails: true,
+      before: '会中小结启动',
+      after: '会中小结启动',
+      retryAction: '停止会中总结',
+    },
+  ])(
+    'shows confirmed summary status while a toggle settles ($running, $fails)',
+    async ({ running, fails, before, after, retryAction }) => {
+      const initial = {
+        running: true,
+        transcription_enabled: true,
+        summarization_enabled: running,
+      };
+      const apply = (action: UnknownAction) => {
+        mockState.minutesPanel = minutesReducer(mockState.minutesPanel, action);
+      };
+      apply(setActualMinutesFlags(initial));
+      let confirm!: (response: MinutesFlags & { seq: number }) => void;
+      let fail!: (error: Error) => void;
+      const write = vi.fn(
+        () =>
+          new Promise<MinutesFlags & { seq: number }>((resolve, reject) => {
+            confirm = resolve;
+            fail = reject;
+          }),
+      );
+      const controller = new MinutesSessionController({
+        write,
+        readStatus: async () => initial,
+        readCards: async () => ({ ...initial, cards: [] }),
+        getCursor: () => 0,
+        getFlags: () => mockState.minutesPanel.optimistic ?? mockState.minutesPanel.actual,
+        optimistic: (flags) => apply(setOptimisticMinutesFlags(flags)),
+        settle: (flags, error) => apply(settleMinutesIntent({ flags, error })),
+        actual: (flags) => apply(setActualMinutesFlags(flags)),
+        appendCards: () => {},
+      });
+      controller.sync({ generation: 0, open: true, canControl: true, canRead: true });
+      onToggleSummary.mockImplementation(() => controller.setSummary(!running));
+
+      try {
+        renderPanel();
+        const status = container.querySelector('[data-minutes-summary-status]')!.parentElement!;
+        const button = container.querySelector<HTMLButtonElement>('[data-minutes-summary-toggle]')!;
+        const lastConfirmedText = status.textContent;
+        act(() => button.click());
+        renderPanel();
+        expect(write).toHaveBeenCalledExactlyOnceWith(
+          running ? 'stop_summary' : 'start_summary',
+          expect.any(Number),
+        );
+        expect(button.disabled).toBe(false);
+        expect(button.getAttribute('aria-label')).toBe(running ? '启动会中总结' : '停止会中总结');
+        expect(status.textContent).toBe(lastConfirmedText);
+        expect(status.textContent).toBe(before);
+
+        if (fails) fail(new Error('synthetic request failure'));
+        else confirm({ ...initial, summarization_enabled: !running, seq: 1 });
+        await Promise.resolve();
+        renderPanel();
+        expect(status.textContent).toBe(after);
+        expect(container.textContent!.includes('暂时无法更新会议纪要，请重试。')).toBe(fails);
+        expect(button.disabled).toBe(false);
+        expect(button.getAttribute('aria-label')).toBe(retryAction);
+        expect(container.querySelector('[data-minutes-transcription-status]')?.textContent).toBe(
+          '开',
+        );
+      } finally {
+        controller.detach();
+      }
+    },
+  );
+
+  it('renders local subtitles and updates the summary status from confirmed synchronization', () => {
     renderPanel();
     const footer = container.querySelector('[data-minutes-panel="true"] footer')!;
     expect(footer).not.toBeNull();
@@ -375,12 +537,12 @@ describe('minutes panel', () => {
 
     const sLabel = footer.querySelector('[data-minutes-summary-label]')!;
     const sStatus = footer.querySelector('[data-minutes-summary-status]')!;
-    expect(sLabel.textContent).toBe('会中总结');
-    expect(sStatus.textContent).toBe('停止');
+    expect(sLabel.textContent).toBe('会中小结');
+    expect(sStatus.textContent).toBe('启动');
     expect(sLabel.parentElement).toBe(sStatus.parentElement);
-    expect(sLabel.parentElement!.textContent).toBe('会中总结停止');
+    expect(sLabel.parentElement!.textContent).toBe('会中小结启动');
 
-    // Summary status flips to 启动 when summarization is off; the icon button aria-label follows.
+    // A synchronized stop changes the status, while the icon button offers the next action.
     mockState.minutesPanel = minutesReducer(
       mockState.minutesPanel,
       setActualMinutesFlags({
@@ -391,7 +553,7 @@ describe('minutes panel', () => {
     );
     renderPanel();
     let footer2 = container.querySelector('[data-minutes-panel="true"] footer')!;
-    expect(footer2.querySelector('[data-minutes-summary-status]')?.textContent).toBe('启动');
+    expect(footer2.querySelector('[data-minutes-summary-status]')?.textContent).toBe('停止');
     expect(
       footer2.querySelector('button[data-minutes-summary-toggle]')?.getAttribute('aria-label'),
     ).toBe('启动会中总结');
@@ -740,11 +902,11 @@ describe('minutes panel', () => {
 });
 
 describe('minutes i18n entries', () => {
-  it('zh-CN uses 小结/字幕/开/关 + 会中总结/停止/启动 and keeps en key structure in sync', () => {
+  it('localizes the summary and subtitle status labels and keeps en keys in sync', () => {
     expect(zhCn.productRoom.minutes.summaryCardTitle).toBe('小结');
-    expect(zhCn.productRoom.minutes.summaryFooterLabel).toBe('会中总结');
-    expect(zhCn.productRoom.minutes.summaryRunning).toBe('停止');
-    expect(zhCn.productRoom.minutes.summaryStopped).toBe('启动');
+    expect(zhCn.productRoom.minutes.summaryFooterLabel).toBe('会中小结');
+    expect(zhCn.productRoom.minutes.summaryRunning).toBe('启动');
+    expect(zhCn.productRoom.minutes.summaryStopped).toBe('停止');
     expect(zhCn.productRoom.minutes.transcriptionLabel).toBe('字幕');
     expect(zhCn.productRoom.minutes.stateOn).toBe('开');
     expect(zhCn.productRoom.minutes.stateOff).toBe('关');
