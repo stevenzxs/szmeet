@@ -421,31 +421,41 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 		}
 	}
 	if s == nil || s.db == nil {
+		fmt.Printf("DEBUG: s or s.db is nil\n")
 		return "", ErrMinutesUnavailable
 	}
+	fmt.Printf("DEBUG: calling loadArchivedMinutesSource with OriginalContent: %q\n", record.OriginalContent)
 	source, err := loadArchivedMinutesSource(ctx, s.db, record.RoomSID, record.OriginalContent)
 	if err != nil {
+		fmt.Printf("DEBUG: loadArchivedMinutesSource returned error: %v\n", err)
 		return "", ErrMinutesUnavailable
 	}
 	if source == nil {
+		fmt.Printf("DEBUG: loadArchivedMinutesSource returned nil source\n")
 		return "", ErrMinutesNotFound
 	}
+	fmt.Printf("DEBUG: loadArchivedMinutesSource succeeded: TooLarge=%v, Transcript=%q, LiteralBodies=%v\n", source.TooLarge, source.Transcript, len(source.LiteralBodies))
 
 	token, err := s.acquireMinutesGenerationLock(ctx, record.RoomSID)
 	if err != nil {
+		fmt.Printf("DEBUG: acquireMinutesGenerationLock failed: %v\n", err)
 		if errors.Is(err, errMinutesLockBusy) {
 			return "", ErrMinutesGenerating
 		}
 		return "", ErrMinutesUnavailable
 	}
 	defer s.releaseMinutesGenerationLock(record.RoomSID, token)
+	fmt.Printf("DEBUG: acquired lock, token=%q\n", token)
 
 	if fresh, err := loadHistoryMinutesRecord(ctx, s.db, record.RoomSID); err == nil {
+		fmt.Printf("DEBUG: loaded fresh record: status=%q, hasUnifiedFormat=%v\n", fresh.MinutesStatus, looksLikeUnifiedMeetingMinutes(fresh.MinutesContent))
 		switch strings.TrimSpace(fresh.MinutesStatus) {
 		case dbmodels.MinutesStatusReady:
 			if looksLikeUnifiedMeetingMinutes(fresh.MinutesContent) {
+				fmt.Printf("DEBUG: returning fresh cached content\n")
 				return fresh.MinutesContent, nil
 			}
+			fmt.Printf("DEBUG: fresh content doesn't look unified, returning ErrMinutesUnavailable\n")
 			return "", ErrMinutesUnavailable
 		case dbmodels.MinutesStatusGenerating:
 			return "", ErrMinutesGenerating
