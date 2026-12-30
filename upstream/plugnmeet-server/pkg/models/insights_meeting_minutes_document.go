@@ -17,13 +17,14 @@ type meetingMinutesParticipant struct {
 }
 
 type meetingMinutesRenderInput struct {
-	Topic        string
-	StartAt      *time.Time
-	EndAt        *time.Time
-	Participants []meetingMinutesParticipant
-	Extraction   *insights.MeetingMinutesExtraction
-	Discussion   []string
-	OverBudget   bool
+	Topic                string
+	StartAt              *time.Time
+	EndAt                *time.Time
+	Participants         []meetingMinutesParticipant
+	Extraction           *insights.MeetingMinutesExtraction
+	Discussion           []string
+	UnverifiedDiscussion bool
+	OverBudget           bool
 }
 
 func cleanMeetingMinutesText(text string) string {
@@ -307,8 +308,8 @@ func renderMeetingMinutesDocument(input meetingMinutesRenderInput) (string, erro
 	out.WriteString("主题：" + topic + "\n")
 	out.WriteString("时间：" + formatMeetingMinutesTime(input.StartAt, input.EndAt) + "\n")
 	out.WriteString("参会：" + formatMeetingMinutesParticipants(input.Participants) + "\n")
-	if input.Discussion != nil {
-		writeMeetingDiscussion(&out, input.Discussion)
+	if input.Discussion != nil || input.UnverifiedDiscussion {
+		writeMeetingDiscussion(&out, input.Discussion, input.UnverifiedDiscussion)
 	}
 
 	if input.OverBudget {
@@ -350,8 +351,12 @@ func renderMeetingMinutesDocument(input meetingMinutesRenderInput) (string, erro
 
 const meetingDiscussionHeading = "\n## 讨论内容：\n"
 
-func writeMeetingDiscussion(out *strings.Builder, bodies []string) {
+func writeMeetingDiscussion(out *strings.Builder, bodies []string, unverified bool) {
 	out.WriteString(meetingDiscussionHeading)
+	if unverified {
+		out.WriteString("未记录（无法核实完整旧档转写）\n")
+		return
+	}
 	if len(bodies) == 0 {
 		out.WriteString("未记录\n")
 		return
@@ -364,6 +369,49 @@ func writeMeetingDiscussion(out *strings.Builder, bodies []string) {
 			out.WriteString("    " + line + "\n")
 		}
 	}
+}
+
+const legacyFullTranscriptHeading = "\n## 完整转写（UTC）\n\n"
+
+// The archive writer emits a final, EOF-terminated transcript section, one
+// timed speaker prefix per final, and one framing newline after each body.
+// All other lines in that section belong to the body, including headings.
+// This is separate from the historical provider input normalization below.
+func legacyDiscussionBodies(content string) ([]string, bool) {
+	_, section, found := strings.Cut(content, legacyFullTranscriptHeading)
+	if !found {
+		return nil, strings.Contains(content, "\n## 完整转写")
+	}
+	section, ended := strings.CutSuffix(section, "\n")
+	if !ended || !strings.HasPrefix(content, "# 会议纪要\n") {
+		return nil, true
+	}
+	var bodies []string
+	var body strings.Builder
+	for _, line := range strings.Split(section, "\n") {
+		if strings.HasPrefix(line, "[") && len(line) >= len("[00:00:00]") && line[9] == ']' {
+			if _, err := time.Parse("15:04:05", line[1:9]); err == nil {
+				_, text, prefixOK := strings.Cut(line[10:], ": ")
+				if !strings.HasPrefix(line[10:], " ") || !prefixOK {
+					return nil, true
+				}
+				if bodies != nil {
+					bodies[len(bodies)-1] = body.String()
+				}
+				bodies = append(bodies, "")
+				body.Reset()
+				body.WriteString(text)
+				continue
+			}
+		}
+		if bodies == nil {
+			return nil, true
+		}
+		body.WriteByte('\n')
+		body.WriteString(line)
+	}
+	bodies[len(bodies)-1] = body.String()
+	return bodies, false
 }
 
 func splitManagementMinutesLines(raw string) []string {

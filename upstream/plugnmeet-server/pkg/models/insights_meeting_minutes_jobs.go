@@ -118,25 +118,32 @@ func (record HistoryMeetingMinutesRecord) CachedDownload() string {
 	var out strings.Builder
 	out.WriteString(strings.TrimRight(content[:idx], "\n"))
 	out.WriteByte('\n')
-	var discussion []string
-	if transcript, _, ok := parseLegacyMeetingMinutesTranscript(record.OriginalContent); ok {
-		discussion = []string{transcript}
-	}
-	writeMeetingDiscussion(&out, discussion)
+	discussion, unverified := legacyDiscussionBodies(record.OriginalContent)
+	writeMeetingDiscussion(&out, discussion, unverified)
 	out.WriteString(content[idx:])
 	return out.String()
 }
 
 func legacyContentHasTranscript(content string) bool {
 	_, _, ok := parseLegacyMeetingMinutesTranscript(content)
-	return ok
+	if ok {
+		return true
+	}
+	bodies, _ := legacyDiscussionBodies(content)
+	for _, body := range bodies {
+		if meetingSummaryHasContent(body) {
+			return true
+		}
+	}
+	return false
 }
 
 type archivedMinutesSource struct {
-	Transcript    string // Bounded analysis input (<=32 KiB)
-	Participants  []meetingMinutesParticipant
-	TooLarge      bool     // Analysis budget exceeded
-	LiteralBodies []string // Full original text for export
+	Transcript           string // Bounded analysis input (<=32 KiB)
+	Participants         []meetingMinutesParticipant
+	TooLarge             bool     // Analysis budget exceeded
+	LiteralBodies        []string // Full original text for export
+	UnverifiedDiscussion bool
 }
 
 // loadArchivedMinutesSource extracts the verifiable final transcript from
@@ -206,17 +213,19 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 		}, nil
 	}
 
-	legacyTranscript, participants, ok := parseLegacyMeetingMinutesTranscript(legacyContent)
-	if !ok {
+	legacyTranscript, participants, hasAnalysis := parseLegacyMeetingMinutesTranscript(legacyContent)
+	literalBodies, unverified := legacyDiscussionBodies(legacyContent)
+	literalInput, literalOverBudget := meetingAnalysisTranscript(literalBodies)
+	if !hasAnalysis && literalInput == "" && !literalOverBudget {
 		return nil, nil
 	}
-	literalBodies = strings.Split(legacyTranscript, "\n")
-	transcript, overBudget := meetingAnalysisTranscript(literalBodies)
+	transcript, overBudget := meetingAnalysisTranscript(strings.Split(legacyTranscript, "\n"))
 	return &archivedMinutesSource{
-		Transcript:    transcript,
-		Participants:  participants,
-		TooLarge:      overBudget,
-		LiteralBodies: literalBodies,
+		Transcript:           transcript,
+		Participants:         participants,
+		TooLarge:             overBudget || literalOverBudget,
+		LiteralBodies:        literalBodies,
+		UnverifiedDiscussion: unverified,
 	}, nil
 }
 
@@ -312,6 +321,8 @@ func cacheUnifiedMeetingMinutes(db *gorm.DB, sid, content string) (string, error
 	if db == nil {
 		return "", ErrMinutesUnavailable
 	}
+	// Like the archive writer, never trace SQL carrying transcript text.
+	db = db.Session(&gorm.Session{Logger: logger.Discard})
 	now := time.Now().UTC()
 	res := db.Model(&dbmodels.MeetingMinutes{}).
 		Where("room_sid = ? AND (minutes_status IS NULL OR minutes_status <> ? OR minutes_status = '' OR minutes_content IS NULL OR minutes_content = '')",
@@ -325,11 +336,11 @@ func cacheUnifiedMeetingMinutes(db *gorm.DB, sid, content string) (string, error
 			"minutes_status_at":    now,
 		})
 	if res.Error != nil {
-		return "", res.Error
+		return "", ErrMinutesUnavailable
 	}
 	var doc dbmodels.MeetingMinutes
 	if err := db.Select("minutes_content").Where("room_sid = ?", sid).Take(&doc).Error; err != nil {
-		return "", err
+		return "", ErrMinutesUnavailable
 	}
 	if strings.TrimSpace(doc.MinutesContent) == "" {
 		return "", ErrMinutesUnavailable
@@ -411,8 +422,9 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 	content, err := renderMeetingMinutesDocument(meetingMinutesRenderInput{
 		Topic: metadata.Topic, StartAt: metadata.StartAt, EndAt: metadata.EndAt,
 		Participants: metadata.Participants, Extraction: extraction,
-		Discussion: source.LiteralBodies,
-		OverBudget: source.TooLarge,
+		Discussion:           source.LiteralBodies,
+		UnverifiedDiscussion: source.UnverifiedDiscussion,
+		OverBudget:           source.TooLarge,
 	})
 	if err != nil {
 		return "", classifyHistoryMinutesError(genCtx, err)
@@ -589,8 +601,9 @@ func (s *InsightsModel) StartProcessingMeetingMinutesJob(payload *insights.Meeti
 	content, err := renderMeetingMinutesDocument(meetingMinutesRenderInput{
 		Topic: metadataDoc.Topic, StartAt: metadataDoc.StartAt, EndAt: metadataDoc.EndAt,
 		Participants: metadataDoc.Participants, Extraction: extraction,
-		Discussion: source.LiteralBodies,
-		OverBudget: source.TooLarge,
+		Discussion:           source.LiteralBodies,
+		UnverifiedDiscussion: source.UnverifiedDiscussion,
+		OverBudget:           source.TooLarge,
 	})
 	if err != nil {
 		classified := classifyHistoryMinutesError(genCtx, err)

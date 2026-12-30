@@ -506,11 +506,19 @@ func TestGenerateMeetingSummaryNoTranscriptLimitsAndInstanceChecks(t *testing.T)
 	require.ErrorIs(t, err, ErrSummaryNoTranscript)
 	require.Zero(t, calls.Load(), "no final transcript must not call the upstream provider")
 
+	at := time.Now().UTC().Add(-time.Second)
+	punctuation := "？！"
+	f.addFencedFinal(punctuation, at)
+	f.addFencedFinal(" \t ", at)
+	_, err = f.model.GenerateMeetingSummary(f.ctx, f.roomID, f.sid, f.tableID)
+	require.ErrorIs(t, err, ErrSummaryNoTranscript)
+	require.Zero(t, calls.Load())
+
 	longFinal := strings.Repeat("长", meetingSummaryMaxBytes)
 	f.addFencedFinal(longFinal, time.Now().UTC())
 	content, err := f.model.GenerateMeetingSummary(f.ctx, f.roomID, f.sid, f.tableID)
 	require.NoError(t, err)
-	assertLiteralDiscussion(t, content, []string{longFinal})
+	assertLiteralDiscussion(t, content, []string{punctuation, " \t ", longFinal})
 	require.Contains(t, content, "转写超过 32 KiB 分析输入上限，分析未生成")
 	require.Zero(t, calls.Load())
 

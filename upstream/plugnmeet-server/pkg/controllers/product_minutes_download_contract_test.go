@@ -123,6 +123,7 @@ func TestHistoryMinutesDownloadContractStatesAndLegacyConversion(t *testing.T) {
 	}).Error)
 	requireNo(env.db.Create(&dbmodels.MeetingMinutes{
 		RoomID: rooms[5], RoomSID: "sid-" + rooms[5], RoomTableID: 2006, Finished: true,
+		Content:       largeLegacy,
 		MinutesStatus: dbmodels.MinutesStatusUnavailable, MinutesError: dbmodels.MinutesErrorTooLarge,
 	}).Error)
 	// Authorized legacy conversion returns the new unified template without

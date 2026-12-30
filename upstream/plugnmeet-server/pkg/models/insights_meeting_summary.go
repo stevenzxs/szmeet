@@ -158,7 +158,7 @@ func (s *InsightsModel) GenerateMeetingSummary(ctx context.Context, roomID, sid 
 		}
 		return "", ErrSummaryUnavailable
 	}
-	if len(capture.literalBodies) == 0 {
+	if capture.normalizedInput == "" && !capture.overBudget {
 		return "", ErrSummaryNoTranscript
 	}
 
