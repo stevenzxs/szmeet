@@ -113,6 +113,16 @@ test:
       description: "百炼 Qwen-ASR-Realtime 首帧契约与 pre-ready 1007（verify-bailian-asr-session.mjs；仅回环 WebSocket，纯 REST 回归跳过）"
       priority: ["P0"]
 
+    r8:
+      enabled: false
+      description: "第八轮（Owner 反馈 + UI v1.14/PR #76 + 后端 PR #78 + 前端 PR #77，已合入 main 11ce6a7 验收通过）：会中/历史两个 44×44 下载图标与权限，统一 Markdown（# 会议纪要 → 主题/时间/参会 → 讨论要点 → ✅ 决议 → 📌 待办【】事项｜负责人｜YYYY-MM-DD → ⚠️ 待跟进疑问 → 📅 下次会议；未决议题只入讨论要点不误列决议；未知用未记录不编造），多段合成会议真实数据；处理中仅禁用当前按钮及进度文案、无转写「暂无可用转写，无法生成会议纪要」、失败「会议纪要下载失败，请重试」、过期无纪要「暂无会议纪要」并刷新；#/home 历史仅保留下载移除查看与预览（AdminHistoryPage/录像下载不变）；历史 minutes_status（none/generating/ready/unavailable）与 has_minutes 一致、新归档异步 generating 下载 409 minutes_generating+Retry-After:5（code/error 同值）、旧完整转写 entries 缺失时按 ## 完整转写 按需转换并写独立缓存且原文 content 不改、仅阶段卡片归档 404 minutes_not_found、会管 risks 不映射待跟进疑问且疑问/下次会议写未记录；百炼严格 JSON 解析/真实模型语义质量仅记录未验证范围（未切换 provider；合成 fixture 只证明结构/契约/状态）（verify-round-eight.mjs；纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
+
+    coll:
+      enabled: false
+      description: "MariaDB 字符排序规则与 FK 回归（MariaDB Error 1267：历史会议列表 pnm_scheduled_meetings.room_id 与 pnm_recordings.room_id/pnm_room_artifacts.room_id JOIN；会后归档/历史纪要 pnm_room_info.sid 与 pnm_meeting_minutes.room_sid JOIN；pnm_recordings.room_sid FK 必须保留；覆盖真实历史列表、真实归档/历史纪要下载与 SQL 兼容性、当前 schema、install.sql 全新初始化与启动 AutoMigrate 覆盖；verify-mariadb-collation-regression.mjs；纯 REST 回归跳过）"
+      priority: ["P0"]
+
 notification:
   enabled: false
   trigger: "on_failure"

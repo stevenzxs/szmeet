@@ -906,7 +906,8 @@ async function downloadSummary(run) {
     page.on('download', onDownload);
     try {
       await download.click();
-      const prompt = page.getByText('暂无语音转写，无法生成会议总结', { exact: false }).filter({ visible: true }).first();
+      // R8 v1.14 取代旧无转写提示口径；同时允许前端通过一次请求取得后端 409 no_transcript 后再提示。
+      const prompt = page.getByText('暂无可用转写，无法生成会议纪要', { exact: false }).filter({ visible: true }).first();
       const promptVisible = await poll(async () => (await prompt.count()) > 0 && visible(prompt), 2500, 100);
       await page.waitForTimeout(600);
       run.note.noTranscript = {
@@ -915,8 +916,8 @@ async function downloadSummary(run) {
         downloaded,
         enabledAfter: await download.isEnabled().catch(() => false),
       };
-      run.check(Boolean(promptVisible), '无转写时未提示「暂无语音转写，无法生成会议总结」');
-      run.check(run.note.noTranscript.requestDelta === 0, '无转写时仍发起了会议总结生成请求');
+      run.check(Boolean(promptVisible), '无转写时未提示「暂无可用转写，无法生成会议纪要」');
+      run.check(run.note.noTranscript.requestDelta <= 1, '无转写时发起了多余的会议总结生成请求');
       run.check(!downloaded, '无转写时仍触发了下载');
     } finally {
       page.off('download', onDownload);
@@ -1195,6 +1196,8 @@ async function downloadSummary(run) {
   await negativeWithRetry(504, 'summary_timeout');
   run.note.titleGovernedBy = 'TC-R7-003';
   run.note.longMeetingCompletenessGovernedBy = 'TC-R7-004';
+  run.note.noTranscriptPromptGovernedBy = 'TC-R8-005';
+  run.note.downloadFormatGovernedBy = 'TC-R8-001/TC-R8-003';
   page.off('request', onRequest);
   } finally {
     if (guest) await guest.ctx.close().catch(() => {});

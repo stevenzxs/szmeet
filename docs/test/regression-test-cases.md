@@ -2189,6 +2189,67 @@
 
 ---
 
+## 十八、第八轮反馈本地浏览器回归 (R8)
+
+运行全部：`node docs/test/verify-round-eight.mjs`。单跑：`node docs/test/verify-round-eight.mjs --case TC-R8-001`。`--out-dir` 默认 `artifacts/test-reports/round8-latest`。退出码 `0` 表示选中用例全部通过，`1` 表示有失败断言或清理异常，`2` 表示只有未验证子项或参数错误。JSON（`round8-results.json`，失败断言与未验证子项分开）与截图均脱敏（遮蔽会议标题、会议号、密码/验证码输入）；仅访问回环可达的本地 `deploy/dev`，复用现有实例，仅使用脚本自建的临时账号/测试会议（`MI测试_r8*` 与临时普通/管理员账号）；**绝不使用现有真实会议 `077688461` / `014254317` 或生产环境**，不保存模型原始响应/他人转写，不输出 token、密码、密钥。
+**UI 口径对齐**：`PR #76`（`5d9f8ba`/`f39db71`，UI-20261228-02，交互文档 v1.14 `docs/ui/meeting-suite-20261228-round8-interactions.md`，设计 `-round8-design.md`）。v1.14 取代此前历史纪要查看/预览/下载格式规格。
+
+**Owner 第八轮统一 Markdown 口径（v1.14；UI PR #76 / 后端 PR #78 / 前端 PR #77 已合入 main `11ce6a7`）**：
+
+```
+# 会议纪要
+主题：〈可核实的主题〉
+时间：YYYY-MM-DD HH:mm–HH:mm
+参会：姓名（角色）
+
+## 讨论要点：
+## ✅ 决议：
+## 📌 待办：
+【】事项｜负责人｜YYYY-MM-DD
+## ⚠️ 待跟进疑问：
+## 📅 下次会议：
+时间：〈已确认的时间〉
+议题：〈已确认的议题〉
+```
+
+- 顺序固定：主题 → 时间 → 参会 → **讨论要点** → ✅ 决议 → 📌 待办 → ⚠️ 待跟进疑问 → 📅 下次会议（两个入口一致）。
+- 「讨论要点」只记录尚未形成决议或待办且有据可查的关键讨论；「决议」只记录明确结论，未决讨论不得误写为已选决议/已决议（例：讨论了方案甲/乙但未选定 → 只入讨论要点，不列入决议）。
+- 「📌 待办」每项一行，保留三列位置：`【】事项｜负责人｜YYYY-MM-DD`；未知负责人或日期用「未记录」；其他缺失字段可留空或「未记录」；无已确认内容的段落保留标题，不编造内容。
+- 参会人角色仅用可信记录，缺角色时仅输出已知姓名；进行中会议不把计划结束时间或生成时刻当实际结束时间，跨日补日期；下次会议时间/议题分别按已确认信息填写，不从讨论中推定。
+- 下载权限与状态（v1.14）：会中标题栏与 `#/home` 历史均 44×44 图标（`aria-label`/Tooltip 精确「下载会议纪要」）；仅主持人（房主）/房间管理员显示，普通在线参会者不渲染/不占位/无 Tooltip/不可聚焦；角色变化即时重判、权限撤回收起入口，服务端同样校验。处理中仅禁用当前按钮并显示进度（会中「正在生成会议纪要…」，历史「正在准备下载…」），防重复触发，完成后恢复。无转写：会中提示「暂无可用转写，无法生成会议纪要」，历史明知无纪要则隐藏；列表状态过期且服务端确认无纪要时提示「暂无会议纪要」并刷新可用性；均不下载空文件。失败：提示「会议纪要下载失败，请重试」，恢复按钮，不生成空文件或旧格式文件。旧数据：使用可核实存量信息输出同一模板、保留可确认字段、缺失字段不编造，不得下载旧版格式冒充新版；无法形成有效纪要按无纪要处理。
+- 范围边界：历史仅门户 `#/home` 会议历史移除「查看会议纪要」图标、预览、预览内下载和专用查看触发路径；**独立 `AdminHistoryPage` 与录像下载不变**（后续关联回归继续覆盖）。
+
+**基线阶段待对齐项（均已在 main `11ce6a7` 合入后关闭；实际 provider 语义质量/百炼严格解析未证实范围见 `test-report-20261228-*`）**：
+1. 会中/历史两个入口统一 v1.14 模板（含新增 `讨论要点` 与固定字段顺序）；当前基线均未实现。
+2. 历史下载当前走 `renderMinutesMarkdown` 旧档案（`# 会议纪要` + `## 小结`（有小结卡时）+ `## 完整转写（UTC）`），需后端统一为第八轮模板；且需把存量旧档案以可核实内容转换为同模板、缺失字段不编造（`TC-R8-003` 以本测试房受控旧档案数据验证）。
+3. `#/home` 历史当前仍渲染「查看会议纪要」图标与 `MinutesDetailDialog` 预览（`TC-R8-002` 基线失败），需前端仅保留下载并移除预览；独立 `AdminHistoryPage` 查看/预览与录像下载保持不变。
+4. 状态/反馈文案与行为（44×44 图标、处理中仅禁用当前按钮及进度文案、无转写/过期无纪要/失败提示、旧格式禁止）待前后端实现后按 `TC-R8-001/002/005` 验收；角色变化实时重判因无稳定在线角色切换入口按未验证记录。
+5. UI/前端/后端修复 PR 合入并统一重建后，再复跑本套件与关联回归；本基线不修改源码、不提交、不合并、不覆盖已有报告。
+
+| 编号 | 优先级 | 操作与预期 |
+| --- | --- | --- |
+| `TC-R8-001` | P0 | 会中右侧纪要栏标题下载 v1.14 统一 Markdown + 多段合成会议真实数据 + 44×44 权限/处理中/失败：临时房主创建测试会议并播放 5 段合成语音（早段决议：消防演练星期五下午；中段决议：降噪耳机/鸡腿擀面团购预算通过；未决讨论：上线方案甲/乙尚未选定；晚段待办：备用电池｜仓库管理员王强｜2026-12-31；未知：待办二负责人/期限未定、下次会议时间/议题暂未定）。断言：下载按钮 44×44 纯图标、`aria-label`/Tooltip「下载会议纪要」；处理中（拦截延迟）仅禁用当前下载按钮并显示「正在生成会议纪要…」、重复点击不重复请求、完成后恢复；普通在线参会者纪要标题栏仅「会议纪要」且无下载入口/占位/可聚焦控件/无 Tooltip、直接调用接口返回 403 `summary_forbidden`；点击下载 `.md` 满足统一模板与固定顺序（`# 会议纪要`；主题/时间/参会；`讨论要点` 含上线方案甲/乙且 `✅ 决议` 不将其误写为已选方案；`✅ 决议` 含早/中段决议；`📌 待办` 每条【】事项｜负责人｜YYYY-MM-DD，已知负责人（王强/仓库管理员）行期限应为严格 `2026-12-31` 或按严格校验写「未记录/待定」（真实 noisy ASR 下管理平台 provider 是否输出严格日期属语义能力，分别记录）；未知不编造不出现未确认日期；`⚠️ 待跟进疑问`；`📅 下次会议` 未知时留空/待定/未记录且不编造日期/时间/星期）；不得为旧格式/旧档案 `## 完整转写`/`## 小结 (` 或原始转写拼接；拦截 502 时提示「会议纪要下载失败，请重试」、不下载文件、按钮恢复。 |
+| `TC-R8-002` | P0 | `#/home` 会议历史仅保留下载并移除查看与预览 + 历史下载 v1.14 行为：临时房主真实多段合成会议结束且 `has_minutes=true` 后登录门户会议历史。断言：历史卡片下载按钮为 44×44 图标、`aria-label`/Tooltip「下载会议纪要」，处理中（拦截延迟）仅禁用当前按钮并显示「正在准备下载…」、重复点击不重复请求、完成后恢复；点击真实下载 `.md` 且内容满足 v1.14 统一模板/顺序/讨论要点/决议/待办/未知不编造；**不渲染**「查看会议纪要」图标/按钮/可聚焦控件/文案/Tooltip，点击卡片或下载不打开任何纪要预览/详情弹窗（`MinutesDetailDialog`）；拦截 502 时提示「会议纪要下载失败，请重试」、不下载、按钮恢复；非属主普通用户看不到该会议历史且直接调用历史下载接口被拒绝（403/404）；独立 `AdminHistoryPage`（临时管理员 `#/manager?section=history`）仍保留其查看入口与预览弹窗不变（录像下载为既有独立能力，不在本次移除范围，后续关联回归覆盖）。 |
+| `TC-R8-003` | P0 | 历史下载统一 Markdown + 异步/旧档案缓存/仅阶段卡片（PR #78 已合入）：多段合成会议（同 `TC-R8-001` 5 段）结束后断言历史列表 `minutes_status`（none/generating/ready/unavailable）与 `has_minutes === (minutes_status === "ready")` 一致；自然/受控 generating 状态下载 409 `minutes_generating`（`code`/`error` 同值、`msg=会议纪要正在生成中，请稍后重试`、`Retry-After: 5`）；ready 后下载 v1.14 统一模板/顺序/讨论要点/决议/待办/未知不编造。随后删除本测试房 entries 并写入受控旧档案（`## 小结` + `## 完整转写（UTC）`，含消防演练决议、备用电池｜仓库管理员王强｜2026-12-31、张三/李四），断言 fallback 按需转换为统一模板且保留可核实主题/时间/参会人/早段决议/已知负责人与严格期限 `2026-12-31`、未知字段不编造；原 `pnm_meeting_minutes.content` 前后完全不变；独立缓存 `minutes_content/minutes_status=ready/minutes_format=2` 写入且二次下载内容一致。最后改为仅阶段小结卡片归档（无 final、无完整转写）：历史 `minutes_status=none/has_minutes=false`，下载 404 `{code:minutes_not_found,error:minutes_not_found,msg:暂无会议纪要}`。清理仅作用于本测试房。 |
+| `TC-R8-004` | P0 | 统一 Markdown 未知信息不编造专项：另一场 4 段合成会议（早段决议：消防演练星期五下午；已知待办：备用电池｜仓库管理员王强｜2026-12-31；部分未知待办：培训安排｜小李｜完成时间未定；全未知待办：这个问题｜负责人与完成时间均未定；**全程未提及下次会议**）。会中下载断言：v1.14 统一模板/顺序（讨论要点章节保留可空）；早段决议入 `✅ 决议`；已知待办含王强/仓库管理员，期限按严格校验为 `2026-12-31` 或 `未记录/待定`；完成时间未知待办不得编造日期且带未知标识（待定/未确定/未记录等）；负责人/期限全未知待办不得编造人名/日期；`📅 下次会议` 章节存在但留空/未提及/未记录/待定，不编造时间、日期、星期或议题；待办不得出现未确认日期；记录 `providerContract`（会管 summary→讨论要点、risks 不映射、下次会议未记录；百炼严格解析未切换 provider 黑盒未验证）。 |
+| `TC-R8-005` | P0 | 下载状态与权限（v1.14）：临时房主创建无语音合成会议并打开纪要面板（无 ASR 定稿）。断言：点击会中标题栏下载至多发起 1 次请求（可经 409 `no_transcript` 再由前端提示）、不下载文件、提示「暂无可用转写，无法生成会议纪要」、按钮恢复；直接调用接口返回 409 `no_transcript`。结束会议后历史记录 `minutes_status=none/has_minutes=false`、直接下载返回 404 `{code:minutes_not_found,error:minutes_not_found,msg:暂无会议纪要}`；门户历史卡片不显示下载入口（明知无纪要隐藏，不下载空文件）。注入列表状态过期（`has_minutes=true/minutes_status=ready`）后历史卡片显示下载入口，点击由服务端确认无纪要（404）：提示「暂无会议纪要」并刷新可用性（入口隐藏），不下载空文件。 |
+
+> **PR #78（fb14e74，已随 `7017975` 合入 main `11ce6a7`）契约核对与测试增量补充**：对照 `docs/backend/meeting-summary.md` 补充并验收：
+> - `TC-R8-003`：历史列表 `minutes_status`（none/generating/ready/unavailable）与 `has_minutes === (minutes_status === "ready")` 一致性；新归档异步 generating 期间下载 409 `minutes_generating`（响应同时含 `code`/`error` 同值、`msg=会议纪要正在生成中，请稍后重试`、`Retry-After: 5`）；以本测试房受控数据验证强制 generating 409；旧档案在 entries 缺失时按 `## 完整转写（UTC）` fallback 按需转换为统一模板、原 `pnm_meeting_minutes.content` 保持不变、独立缓存 `minutes_content/minutes_status=ready/minutes_format=2` 写入且二次下载命中一致；仅阶段小结卡片归档（无 final、无完整转写）历史项 `minutes_status=none/has_minutes=false`，下载返回 404 `{code:minutes_not_found,error:minutes_not_found,msg:暂无会议纪要}`；错误响应 `code` 与 `error` 同值。
+> - `TC-R8-001/003/004`：按当前 provider 条件断言会管字段缺口——`minutes.summary` 归一化进 `讨论要点`、`decisions`→`✅ 决议`、`todos`→`📌 待办`；`risks` **不映射** `⚠️ 待跟进疑问`（该栏仅 `未记录`）；`下次会议` 始终 `时间：未记录/议题：未记录`；provider title 不作为主题/H1（主题来自房间/历史真实记录）。`TC-R8-005` 增加无纪要历史下载 404 `minutes_not_found` 错误形状断言。
+> - **百炼严格 JSON 解析**：属后端 provider 契约（PR #78 `ParseMeetingMinutesExtraction` 严格对象/未知字段/类型/尾随数据/代码围栏拒绝，失败 502 不落旧/空文件）。当前本地 `meeting_notes_config.provider=management-platform`，本轮不切换真实系统设置，黑盒仅记录 `bailianStrictParsing.verifiedByBlackBox=false` 与原因（未验证范围），待百炼环境或后端单测覆盖。
+> - **合成 fixture 能证明 vs 未证实范围**：能证明——多段合成 TTS→ASR 定稿进入下载、模板结构/顺序/字段映射/未记录占位/讨论要点与决议分栏/待办三列、未知不编造、权限/状态文案/409/404/缓存/旧档案 fallback 等契约；**不能证明**——真实嘈杂长会议/多说话人下管理平台或百炼 provider 的语义抽取准确性/召回率、真实历史旧档案转换的语义质量、真实模型是否遗漏或改写议题（仅验证受控合成数据与结构契约，未访问真实会议）。实测还观察到：真实管理平台 provider 对 noisy ASR 的日期期限返回非严格格式，后端按 PR #78 严格校验落为「未记录」；对重复合成音频的相邻小结窗口曾返回相同文本（MI-004 记录为 provider 语义，不判卡片替换）。
+
+> **关联旧用例口径（R6/R7/MI 已按第八轮调整测试资产，仅测试资产）**：
+> - `TC-R6-001` 已由 `TC-R7-001/002` 取代；`TC-R6-005` 标题/长会议完整性由 `TC-R7-003/004` 扩展，下载格式由 `TC-R8-001/003` 取代；其无转写提示已改为 v1.14「暂无可用转写，无法生成会议纪要」，允许至多 1 次请求取得 409 `no_transcript` 后再提示；保留 44×44/权限/处理中防重复/429/502/504 重试等关联断言。
+> - `TC-MI-014` 旧口径断言「完整转写」章节/原始转写片段/小结片段已被 R8 取代，测试资产更新为：等待 `minutes_status=ready/has_minutes=true`，下载文件须为统一模板/固定顺序/无旧 `完整转写`/`小结` 章节/非原始转写拼接（真实历史下载与旧断言口径明确记录）。
+> - `TC-R7-003`（一级标题固定 `# 会议纪要`）与 `TC-R7-004`（长会议早/晚话题覆盖、非原始转写）仍有效，未修改旧断言，在 main `11ce6a7` 上复跑通过。
+> - `TC-MI-004`：相邻周期卡片在重复合成音频下可能由 provider 返回相同文本；测试不再以文本相同直接判「替换」，改由卡片数≥2、首卡文本稳定、时间顺序与独立折叠证明保留两张卡片，重复文本仅记录为 provider 语义输出（属未证实的真实模型质量范围）。
+
+**状态（main `11ce6a7` 合入验收，2026-12-28 18:24 CST）**：✅ `TC-R8-001~005` **5/5 通过**（`artifacts/test-reports/round8-green-20261228-1814/`），`TC-R7-001~004` **4/4 通过**（`r7-round8-20261228-1757/`），`TC-R6-001~005` **5/5 通过**（`r6-round8-20261228-1801/`），`MI` 全量 14/15（`mi-round8-20261228-1804/`，`TC-MI-004` 首次因 provider 相邻窗口文本相同，调整测侧断言后单跑通过 `mi-round8-20261228-1804-004/`；`TC-MI-014` 已按 R8 统一模板通过）。本地验证：前端 `dist` 重建（`index.D9jV3Uua.js`/`portal.BbY2ZFl3.js`），`plugnmeet-api`+`caddy` 重建 healthy/healthCheck 200；MySQL（MariaDB 12.3 兼容）AutoMigrate 新增 `minutes_status/minutes_error/minutes_content/minutes_format/minutes_generated_at/minutes_status_at` 列，NATS `pnm-meeting-minutes-jobs` stream/consumer 创建；清理后本轮临时账号/预定/运行中测试房/纪要转写行均为 0，真实房间 `077688461`/`014254317` 未触碰，系统设置保持 `enabled=true/provider=management-platform`；报告 `docs/test/reports/test-report-20261228-1824.md`，未提交/未合并/未部署服务器、未改产品源码；百炼严格解析与真实 provider 语义质量未由合成 fixture 证明（详见报告第四节）。
+
+---
+
 ## 十九、系统设置凭证 DI 密钥修复与安全重新录入 (CRED)
 
 **故障现象（v0.3.10 / tenxun-175，2026-12-28 04:50 UTC 纪要失败）**：`failed to read meeting notes runtime config: cipher: message authentication failed`。本地不访问生产即可复现：后台保存的会议纪要凭据由管理后台控制器使用的 `ProductAdminSystemSettingsModel` 加密，而 `InsightsModel`/`JanitorModel` 运行时手动构造的 model 用 `Client.Secret` 解密，GCM 认证失败。
@@ -2261,3 +2322,27 @@
 - **步骤及预期**：捕获真实 Go adapter 的首个 `session.update`，验证事件包络、`pcm`、整数 `16000`、嵌套 `language=zh` 和合法 VAD。按客户端事件文档的字段验证时，模拟 `session.updated` 后客户端应发出 `session_started`。第二个 mock 加入“要求 `session.modalities=["text"]`”假设：缺省时返回真实 WebSocket 1007 帧，客户端应在 ready 前发出 `error` 和 `session_stopped`。对照仅在 mock 的验证输入中补 `modalities`，其他字段不变，应收到 `session.updated` 并进入 ready。
 - **真实链路对照**：在现有 deploy/dev 已使用百炼时，直接复跑 `TC-R6-005`，核对 ASR 日志中的有效模型、脱敏端点、`session.created`/`session.updated`、转写定稿以及小结、Markdown 下载。若实际日志走会管服务，只能验证产品流程，不能验证百炼。
 - **状态**：2026-12-30，本地三组协议 mock 断言通过；真实 deploy/dev 的同类百炼请求也收到 `session.updated`，转写、小结和下载通过。线上仅修正模型配置后的观察窗口记录到 1 次 `session.updated`、0 次参数解析错误，用户确认网页功能恢复。mock 的 1007 用于验证客户端错误处理。
+
+---
+
+## 二十二、MariaDB 字符排序规则与 FK 回归 (COLL)
+
+运行全部：`node docs/test/verify-mariadb-collation-regression.mjs`；单跑：`node docs/test/verify-mariadb-collation-regression.mjs --case TC-COLL-001`（或 `TC-COLL-002`/`TC-COLL-003`）；`--out-dir` 默认 `artifacts/test-reports/coll-latest`。退出码 `0` 全通过、`1` 有失败、`2` 参数错误/本地环境不可用或只有未验证项。仅访问本地 deploy/dev；JSON 脱敏并保留截图；仅使用自建临时用户/合成语音测试会议/临时 probe 数据库，`finally` 清理自建数据。
+
+**故障与口径**：MariaDB 12.3 数据库默认 `utf8mb4_uca1400_ai_ci` 与 install.sql 的 `utf8mb4_unicode_ci` 混用时，跨表 JOIN 会报 MariaDB Error 1267（`illegal mix of collations`）。
+- 历史会议列表原故障：`pnm_scheduled_meetings.room_id` 与 `pnm_recordings.room_id`、`pnm_room_artifacts.room_id` 的 JOIN/EXISTS；
+- 会后归档/历史纪要原故障：`pnm_room_info.sid` 与 `pnm_meeting_minutes.room_sid` 的 JOIN；
+- `pnm_recordings.room_sid` 指向 `pnm_room_info.sid` 的 FK 必须保留；
+- **不把生产手工 ALTER 当作永久修复**：本套件同时校验当前库 schema/真实接口、install.sql 的显式 collation/FK（本地临时 uca1400 库实化验证全新安装）与应用启动 AutoMigrate 对产品表（scheduled/meeting_minutes/entries）的排序规则对齐；并记录 AutoMigrate 不会自动转换既有错误 collation 的房间表，因此巡检验证当前兼容 + 全新安装永久定义。
+
+| 编号 | 优先级 | 操作与预期 |
+| --- | --- | --- |
+| `TC-COLL-001` | P0 | 历史会议列表排序规则 JOIN：临时用户+测试会议插入 `pnm_recordings`/`pnm_room_artifacts` 真实记录；校验相关表/列均为 `utf8mb4_unicode_ci`；执行 recordings/room_artifacts 的 EXISTS/JOIN 与 recordings↔room_info FK JOIN SQL 探针；调用真实 `GET /api/v1/meetings/history` 断言 HTTP 200 且 `has_recording=true`、`has_summary=true`；真实浏览器门户「会议历史」显示该测试会议及「已录制」并截图；清理自建行/账号并核对残留 0。 |
+| `TC-COLL-002` | P0 | 会后归档/历史纪要下载 + FK 保留：创建临时合成语音会议→打开纪要面板→播放合成语音取得 ASR final→结束会议；等待历史项 `status=ended`、`minutes_status=ready`、`has_minutes=true`；校验 room_info.sid 与 meeting_minutes.room_sid/entries.room_sid 为 `utf8mb4_unicode_ci`；执行与 `finalizeEndedMeetingMinutes` 同形的 `EXISTS (room_info.sid = meeting_minutes.room_sid)` JOIN 及直接 JOIN 探针；断言 `pnm_recordings.room_sid -> pnm_room_info.sid` FK 存在（信息模式 + SHOW CREATE）且 JOIN 探针成功；调用真实历史纪要下载接口断言 200 且含 `# 会议纪要` 统一模板章节；清理自建会议/纪要/账号并核对残留 0。 |
+| `TC-COLL-003` | P0 | 永久机制与 SQL 兼容巡检：断言当前库目标表/列均为 `utf8mb4_unicode_ci`、记录库默认 collation（本地为 `utf8mb4_uca1400_ai_ci`）、当前 `pnm_recordings.room_sid` FK 存在且无孤立记录；读取仓库 `install.sql` 断言三张房间表显式声明 `COLLATE=utf8mb4_unicode_ci` 且含 room_sid FK；在本地临时 probe 数据库（显式默认 `utf8mb4_uca1400_ai_ci`）实化 install.sql 房间表 DDL 并插入合成行，验证新装表/列 unicode_ci、FK 与 recordings/artifacts JOIN 正常（finally DROP 临时库）；检查启动 `alignProductTableCollations` 覆盖 scheduled/meeting_minutes/entries（记录其不自动转换既有错误 collation 的房间表）。 |
+
+> **与 CRED 的关系（避免重复）**：`origin/main` PR #79 已入库 `TC-CRED-001`、`docs/test/verify-settings-credential-reentry-ui.mjs`、`docs/test/config.yaml` 的 `cred` 模块及回归文档第十九节（本地工作区亦包含同范围）；本轮不重复新增 CRED 用例/脚本，只补齐 MariaDB collation/FK 的正式用例、配置模块与脚本。CRED 巡检命令：`node docs/test/verify-settings-credential-reentry-ui.mjs [--case TC-CRED-001] [--out-dir ...]`。
+
+**以后巡检如何执行**：本地 deploy/dev 健康（db/redis/nats/api/caddy）后在仓库根目录运行全量 `node docs/test/verify-mariadb-collation-regression.mjs`，或按 `--case TC-COLL-001|TC-COLL-002|TC-COLL-003` 单跑；建议在 MariaDB/DB 镜像升级、全新安装/恢复、数据库迁移或发布前执行。查看 `mariadb-collation-results.json` 中的 `error`（Error 1267/1265）、表列 collation、FK、HTTP/下载及清理状态；只使用本地临时数据，不触碰其他工作区改动与生产数据。
+
+**状态**：✅ 本地全量 3/3 通过，证据 `artifacts/test-reports/coll-green-20261229-1324/`（脱敏 JSON + 2 张截图）；报告 `docs/test/reports/test-report-20261229-1324.md`。本轮仅修改 docs/test 测试资产，未 commit/PR/合并/生产变更。
