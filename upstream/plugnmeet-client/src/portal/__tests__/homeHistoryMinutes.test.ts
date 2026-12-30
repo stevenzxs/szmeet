@@ -4,6 +4,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '../../components/ui/tooltip';
+import { minutesMarkdown, transcriptTail } from '../../helpers/__tests__/fixtures/minutesMarkdown';
 import HomePage from '../pages/HomePage';
 import { ToastViewport } from '../toast';
 
@@ -14,29 +15,7 @@ const minutesFixture = {
   room_id: ownerRoom,
   title: '合成测试会议：发布与验收',
   filename: 'meeting-minutes-000000001.md',
-  content: [
-    '# 会议纪要',
-    '',
-    '主题：合成测试会议：发布与验收',
-    '时间：2026-12-28 05:36–06:01（UTC）',
-    '参会：测试主持人、测试参会人',
-    '',
-    '## 讨论要点：',
-    '- 核对发布与验收流程',
-    '',
-    '## ✅ 决议：',
-    '- 通过合成验收',
-    '',
-    '## 📌 待办：',
-    '【】准备发布说明｜测试主持人｜2026-12-30',
-    '',
-    '## ⚠️ 待跟进疑问：',
-    '- 发布窗口待确认',
-    '',
-    '## 📅 下次会议：',
-    '待定',
-    '',
-  ].join('\r\n'),
+  content: minutesMarkdown,
 };
 const history = [
   {
@@ -249,7 +228,9 @@ describe('Home meeting history minutes', () => {
         reader.onerror = () => reject(reader.error);
         reader.readAsText(blob!);
       });
-      expect(savedContent).toBe(minutesFixture.content);
+      expect(savedContent).toContain('## 讨论内容：');
+      expect(savedContent.endsWith(`${transcriptTail}\r\n`)).toBe(true);
+      expect(savedContent).toBe(minutesMarkdown);
     },
   );
 

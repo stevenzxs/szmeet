@@ -96,15 +96,14 @@ const MinutesPanel = ({
     (state) => state.session.currentUser?.metadata?.isAdmin === true,
   );
   const summaryCardTitle = t('productRoom.minutes.summaryCardTitle', '小结');
-  const summaryFooterLabel = t('productRoom.minutes.summaryFooterLabel', '会中总结');
-  const summaryRunningText = t('productRoom.minutes.summaryRunning', '停止');
-  const summaryStoppedText = t('productRoom.minutes.summaryStopped', '启动');
+  const summaryFooterLabel = t('productRoom.minutes.summaryFooterLabel', '会中小结');
+  const summaryRunningText = t('productRoom.minutes.summaryRunning', '启动');
+  const summaryStoppedText = t('productRoom.minutes.summaryStopped', '停止');
   const onText = t('productRoom.minutes.stateOn', '开');
   const offText = t('productRoom.minutes.stateOff', '关');
-  const flags = optimistic ?? actual;
-  const summaryRunning = flags.summarization_enabled;
-  const summaryLabel = summaryRunning ? '停止会中总结' : '启动会中总结';
-  const SummaryIcon = summaryRunning ? PlayerStop : PlayerPlay;
+  const summaryRequested = (optimistic ?? actual).summarization_enabled;
+  const summaryLabel = summaryRequested ? '停止会中总结' : '启动会中总结';
+  const SummaryIcon = summaryRequested ? PlayerStop : PlayerPlay;
   const downloadStatusId = useId();
   const downloadLabel = t('productRoom.minutes.downloadMeetingSummary', '下载会议纪要');
   const downloadStatus = summaryDownload.pending
@@ -408,7 +407,7 @@ const MinutesPanel = ({
             <span className="inline-flex shrink-0 items-center text-[15px] font-bold leading-none text-suite-text dark:text-suite-text-dark">
               <span data-minutes-summary-label>{summaryFooterLabel}</span>
               <span data-minutes-summary-status>
-                {summaryRunning ? summaryRunningText : summaryStoppedText}
+                {actual.summarization_enabled ? summaryRunningText : summaryStoppedText}
               </span>
             </span>
             <Tooltip>
