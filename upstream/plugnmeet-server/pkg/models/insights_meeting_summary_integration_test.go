@@ -825,7 +825,7 @@ func TestGenerateMeetingSummaryFullDiscussionOverBudget(t *testing.T) {
 		} else {
 			discussionEnd += discussionStart
 		}
-		discussionSection := strings.TrimSpace(got.content[discussionStart:discussionEnd])
+		discussionSection := got.content[discussionStart:discussionEnd]
 
 		// Each body should appear exactly once, indented
 		for _, body := range wantBodies {
