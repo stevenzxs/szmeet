@@ -97,25 +97,24 @@ func looksLikeUnifiedMeetingMinutes(content string) bool {
 // upgradeOldCachedMinutes adds the missing discussion section to old cached content.
 // Returns the upgraded content if the input was old-format unified minutes, or empty string otherwise.
 func upgradeOldCachedMinutes(content string) string {
-	trimmed := strings.TrimSpace(content)
-	if !strings.HasPrefix(trimmed, "# 会议纪要") {
+	if !strings.HasPrefix(content, "# 会议纪要") {
 		return ""
 	}
-	if strings.Contains(trimmed, "## 讨论内容：") {
+	if strings.Contains(content, "## 讨论内容：") {
 		return "" // Already has discussion section
 	}
 	// Find the first section after the header
-	idx := strings.Index(trimmed, "\n\n## 讨论要点：\n")
+	idx := strings.Index(content, "\n\n## 讨论要点：\n")
 	if idx < 0 {
-		idx = strings.Index(trimmed, "\n\n## ✅ 决议：\n")
+		idx = strings.Index(content, "\n\n## ✅ 决议：\n")
 	}
 	if idx < 0 {
-		idx = strings.Index(trimmed, "\n\n## 📌 待办：\n")
+		idx = strings.Index(content, "\n\n## 📌 待办：\n")
 	}
 	if idx < 0 {
 		return "" // No recognizable section to insert before
 	}
-	return trimmed[:idx] + "\n\n## 讨论内容：\n未记录" + trimmed[idx:]
+	return content[:idx] + "\n\n## 讨论内容：\n未记录" + content[idx:]
 }
 
 func legacyContentHasTranscript(content string) bool {
