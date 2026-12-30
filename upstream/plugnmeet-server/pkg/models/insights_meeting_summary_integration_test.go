@@ -70,7 +70,16 @@ func newMeetingSummaryFixture(t *testing.T, minutesURL string, mutate func(*plug
 		t.Skip("requires disposable JetStream and Redis fixtures (TEST_NATS_URL and TEST_REDIS_HOST)")
 	}
 	ctx := t.Context()
-	nc, err := nats.Connect(natsURL, nats.Timeout(2*time.Second))
+	var opts []nats.Option
+	opts = append(opts, nats.Timeout(2*time.Second))
+	if nkey := os.Getenv("TEST_NATS_NKEY"); nkey != "" {
+		seedFile := t.TempDir() + "/nats.nk"
+		require.NoError(t, os.WriteFile(seedFile, []byte(nkey), 0600))
+		nkeyOpt, err := nats.NkeyOptionFromSeed(seedFile)
+		require.NoError(t, err)
+		opts = append(opts, nkeyOpt)
+	}
+	nc, err := nats.Connect(natsURL, opts...)
 	require.NoError(t, err)
 	t.Cleanup(nc.Close)
 	js, err := jetstream.New(nc)
