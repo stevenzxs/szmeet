@@ -115,7 +115,7 @@ func upgradeOldCachedMinutes(content string) string {
 	if idx < 0 {
 		return "" // No recognizable section to insert before
 	}
-	return trimmed[:idx] + "\n\n## 讨论内容：\n未记录\n" + trimmed[idx:]
+	return trimmed[:idx] + "\n\n## 讨论内容：\n未记录" + trimmed[idx:]
 }
 
 func legacyContentHasTranscript(content string) bool {
