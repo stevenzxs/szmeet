@@ -289,11 +289,14 @@ func writeMeetingMinutesBulletSection(out *strings.Builder, heading string, item
 func renderMeetingMinutesDocument(input meetingMinutesRenderInput) (string, error) {
 	ext := &insights.MeetingMinutesExtraction{}
 	if !input.OverBudget {
-		var err error
-		ext, err = normalizeMeetingMinutesExtraction(input.Extraction)
-		if err != nil {
-			return "", err
+		if input.Extraction != nil {
+			var err error
+			ext, err = normalizeMeetingMinutesExtraction(input.Extraction)
+			if err != nil {
+				return "", err
+			}
 		}
+		// If extraction is nil, use empty extraction (no AI analysis available)
 	}
 	topic := cleanMeetingMinutesText(input.Topic)
 	if topic == "" {
