@@ -462,19 +462,27 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 
 	genCtx, cancel := context.WithTimeout(ctx, meetingSummaryTimeout)
 	defer cancel()
+	fmt.Printf("DEBUG: calling buildHistoryMinutesMetadata\n")
 	metadata, err := buildHistoryMinutesMetadata(genCtx, s.db, record.RoomID, record.RoomSID, record.RoomTableID, source.Participants, record.Title)
 	if err != nil {
+		fmt.Printf("DEBUG: buildHistoryMinutesMetadata failed: %v\n", err)
 		return "", classifyHistoryMinutesError(genCtx, err)
 	}
+	fmt.Printf("DEBUG: buildHistoryMinutesMetadata succeeded: %+v\n", metadata)
 
 	var extraction *insights.MeetingMinutesExtraction
 	if s.appConfig != nil && !source.TooLarge && source.Transcript != "" {
+		fmt.Printf("DEBUG: calling extractMinutesForArchive\n")
 		extraction, err = s.extractMinutesForArchive(genCtx, record.RoomTableID, source.Transcript)
 		if err != nil {
+			fmt.Printf("DEBUG: extractMinutesForArchive failed: %v\n", err)
 			return "", classifyHistoryMinutesError(genCtx, err)
 		}
+	} else {
+		fmt.Printf("DEBUG: skipping extractMinutesForArchive (appConfig=%v, TooLarge=%v, Transcript=%q)\n", s.appConfig != nil, source.TooLarge, source.Transcript)
 	}
 
+	fmt.Printf("DEBUG: calling renderMeetingMinutesDocument\n")
 	content, err := renderMeetingMinutesDocument(meetingMinutesRenderInput{
 		Topic: metadata.Topic, StartAt: metadata.StartAt, EndAt: metadata.EndAt,
 		Participants: metadata.Participants, Extraction: extraction,
@@ -482,8 +490,10 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 		OverBudget: source.TooLarge,
 	})
 	if err != nil {
+		fmt.Printf("DEBUG: renderMeetingMinutesDocument failed: %v\n", err)
 		return "", classifyHistoryMinutesError(genCtx, err)
 	}
+	fmt.Printf("DEBUG: renderMeetingMinutesDocument succeeded, content length: %d\n", len(content))
 	content = strings.TrimSpace(content) + "\n"
 	
 	// If regenerating from OriginalContent for an already-Ready record, return generated content
