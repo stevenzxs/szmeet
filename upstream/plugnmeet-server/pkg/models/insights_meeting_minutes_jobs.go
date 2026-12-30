@@ -90,6 +90,7 @@ func resolveMinutesAvailability(record *HistoryMeetingMinutesRecord, hasFinalSou
 func looksLikeUnifiedMeetingMinutes(content string) bool {
 	trimmed := strings.TrimSpace(content)
 	return strings.HasPrefix(trimmed, "# 会议纪要") &&
+		strings.Contains(trimmed, "## 讨论内容：") &&
 		(strings.Contains(trimmed, "## 讨论要点：") || strings.Contains(trimmed, "## ✅ 决议：") || strings.Contains(trimmed, "## 📌 待办："))
 }
 
