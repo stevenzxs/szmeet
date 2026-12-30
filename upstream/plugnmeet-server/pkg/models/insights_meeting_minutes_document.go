@@ -7,7 +7,6 @@ import (
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/management"
-	"github.com/sirupsen/logrus"
 )
 
 const meetingMinutesMissingValue = "未记录"
