@@ -411,7 +411,7 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 			return upgraded, nil
 		}
 	}
-	if s == nil || s.db == nil || s.appConfig == nil {
+	if s == nil || s.db == nil {
 		return "", ErrMinutesUnavailable
 	}
 	source, err := loadArchivedMinutesSource(ctx, s.db, record.RoomSID, record.OriginalContent)
@@ -459,7 +459,7 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 	}
 
 	var extraction *insights.MeetingMinutesExtraction
-	if !source.TooLarge && source.Transcript != "" {
+	if s.appConfig != nil && !source.TooLarge && source.Transcript != "" {
 		extraction, err = s.extractMinutesForArchive(genCtx, record.RoomTableID, source.Transcript)
 		if err != nil {
 			return "", classifyHistoryMinutesError(genCtx, err)
