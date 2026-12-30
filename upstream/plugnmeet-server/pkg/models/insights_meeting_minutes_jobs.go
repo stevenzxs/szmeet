@@ -388,6 +388,10 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 		}
 		return "", ErrMinutesUnavailable
 	case dbmodels.MinutesStatusReady:
+		// If there's original content to verify against, regenerate instead of using cache
+		if strings.TrimSpace(record.OriginalContent) != "" {
+			break // Fall through to regeneration
+		}
 		if looksLikeUnifiedMeetingMinutes(record.MinutesContent) {
 			return record.MinutesContent, nil
 		}
@@ -400,9 +404,12 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 	if strings.TrimSpace(record.MinutesContent) != "" && looksLikeUnifiedMeetingMinutes(record.MinutesContent) {
 		return record.MinutesContent, nil
 	}
-	// Try to upgrade old cached content by adding missing discussion section
-	if upgraded := upgradeOldCachedMinutes(record.MinutesContent); upgraded != "" {
-		return upgraded, nil
+	// If there's original content to verify against, regenerate instead of using cache
+	if strings.TrimSpace(record.OriginalContent) == "" {
+		// Try to upgrade old cached content by adding missing discussion section
+		if upgraded := upgradeOldCachedMinutes(record.MinutesContent); upgraded != "" {
+			return upgraded, nil
+		}
 	}
 	if s == nil || s.db == nil || s.appConfig == nil {
 		return "", ErrMinutesUnavailable
