@@ -139,6 +139,30 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 	if db == nil || sid == "" {
 		return nil, nil
 	}
+	
+	// If legacyContent is provided, use it exclusively to ensure verifiable archived source
+	if strings.TrimSpace(legacyContent) != "" {
+		transcript, legacyParticipants, ok := parseLegacyMeetingMinutesTranscript(legacyContent)
+		if !ok {
+			return nil, nil
+		}
+		overBudget := len(transcript) > meetingSummaryMaxBytes
+		if overBudget {
+			// Legacy content over budget: preserve for export but skip analysis
+			return &archivedMinutesSource{
+				Transcript:    "",
+				Participants:  legacyParticipants,
+				TooLarge:      true,
+				LiteralBodies: []string{transcript},
+			}, nil
+		}
+		return &archivedMinutesSource{
+			Transcript:    transcript,
+			Participants:  legacyParticipants,
+			LiteralBodies: []string{transcript},
+		}, nil
+	}
+	
 	var rows []struct {
 		SpeakerID   string
 		SpeakerName string
@@ -214,25 +238,8 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 		}, nil
 	}
 
-	transcript, legacyParticipants, ok := parseLegacyMeetingMinutesTranscript(legacyContent)
-	if !ok {
-		return nil, nil
-	}
-	overBudget := len(transcript) > meetingSummaryMaxBytes
-	if overBudget {
-		// Legacy content over budget: preserve for export but skip analysis
-		return &archivedMinutesSource{
-			Transcript:    "",
-			Participants:  legacyParticipants,
-			TooLarge:      true,
-			LiteralBodies: []string{transcript},
-		}, nil
-	}
-	return &archivedMinutesSource{
-		Transcript:    transcript,
-		Participants:  legacyParticipants,
-		LiteralBodies: []string{transcript},
-	}, nil
+	// No database entries and no legacy content
+	return nil, nil
 }
 
 func (s *InsightsModel) acquireMinutesGenerationLock(ctx context.Context, sid string) (string, error) {
