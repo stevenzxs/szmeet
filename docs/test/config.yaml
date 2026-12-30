@@ -108,6 +108,10 @@ test:
       enabled: false
       description: "系统设置凭证 DI 密钥修复与安全重新录入（v0.3.10 main.go fx.Supply(configFile) 的路径字符串被注入 NewProductAdminSystemSettingsModel 的 secretKey，后台保存用配置路径加密而 Insights 运行时用 Client.Secret 解密导致 cipher: message authentication failed；修复为统一注入 *config.AppConfig；旧错误密钥密文仅标记 needsReentry 并提示管理员重新录入，不尝试破解；浏览器验证旧密文提示→重录→持久清除且不泄露，SMTP 遗留标记独立保留，设置快照精确恢复；verify-settings-credential-reentry-ui.mjs；纯 REST 回归跳过）"
       priority: ["P0"]
+    asr:
+      enabled: false
+      description: "百炼 Qwen-ASR-Realtime 首帧契约与 pre-ready 1007（verify-bailian-asr-session.mjs；仅回环 WebSocket，纯 REST 回归跳过）"
+      priority: ["P0"]
 
 notification:
   enabled: false

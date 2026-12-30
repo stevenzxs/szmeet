@@ -2248,3 +2248,16 @@
 - 外部 `hashchange` 到 `#/home?tab=history` / `#/home?tab=scheduled` 时标签与列表内容同步切换
 
 **状态**: ✅ 通过（2026-12-29 D4 演练本地执行：定向 2 文件/15 项与全量 90 文件/924 项 Vitest 通过；`pnpm lint`、`pnpm run build`、根 `npm test` 89 项、四个 `verify-*`、`git diff --check` 均通过；本地 Docker 未运行，未跑浏览器 smoke，报告见 `docs/test/reports/test-report-20261229-1410-home-tab-url-sync.md`）
+
+---
+
+## 二十一、百炼实时语音识别首帧协议回归（ASR）
+
+### TC-ASR-001: 百炼 `session.update` 请求契约及 pre-ready 1007
+
+**优先级**：P0。故障基线：SZMeet v0.3.11 连接成功后，`session.update(language="zh")` 立即被关闭，原因 `1007 invalid payload data: parse parameters failed`；四次连接尝试均失败。
+
+- **命令**：`node docs/test/verify-bailian-asr-session.mjs --case TC-ASR-001 [--out-dir 目录]`。日志默认写入 `artifacts/test-reports/bailian-asr-latest/`。Go 测试通过 overlay 加载，使用回环 WebSocket、合成配置、无音频，无需 Docker 或百炼凭据。退出 `0` 表示本地断言通过；`1` 表示测试失败；`2` 表示参数或进程启动错误。
+- **步骤及预期**：捕获真实 Go adapter 的首个 `session.update`，验证事件包络、`pcm`、整数 `16000`、嵌套 `language=zh` 和合法 VAD。按客户端事件文档的字段验证时，模拟 `session.updated` 后客户端应发出 `session_started`。第二个 mock 加入“要求 `session.modalities=["text"]`”假设：缺省时返回真实 WebSocket 1007 帧，客户端应在 ready 前发出 `error` 和 `session_stopped`。对照仅在 mock 的验证输入中补 `modalities`，其他字段不变，应收到 `session.updated` 并进入 ready。
+- **真实链路对照**：在现有 deploy/dev 已使用百炼时，直接复跑 `TC-R6-005`，核对 ASR 日志中的有效模型、脱敏端点、`session.created`/`session.updated`、转写定稿以及小结、Markdown 下载。若实际日志走会管服务，只能验证产品流程，不能验证百炼。
+- **状态**：2026-12-30，本地三组协议 mock 断言通过；真实 deploy/dev 的同类百炼请求也收到 `session.updated`，转写、小结和下载通过。线上仅修正模型配置后的观察窗口记录到 1 次 `session.updated`、0 次参数解析错误，用户确认网页功能恢复。mock 的 1007 用于验证客户端错误处理。
