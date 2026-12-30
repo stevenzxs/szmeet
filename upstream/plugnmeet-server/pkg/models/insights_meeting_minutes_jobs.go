@@ -447,16 +447,18 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 	defer s.releaseMinutesGenerationLock(record.RoomSID, token)
 	fmt.Printf("DEBUG: acquired lock, token=%q\n", token)
 
-	if fresh, err := loadHistoryMinutesRecord(ctx, s.db, record.RoomSID); err == nil {
-		fmt.Printf("DEBUG: loaded fresh record: status=%q, hasUnifiedFormat=%v\n", fresh.MinutesStatus, looksLikeUnifiedMeetingMinutes(fresh.MinutesContent))
-		switch strings.TrimSpace(fresh.MinutesStatus) {
-		case dbmodels.MinutesStatusReady:
-			if looksLikeUnifiedMeetingMinutes(fresh.MinutesContent) {
-				fmt.Printf("DEBUG: returning fresh cached content\n")
-				return fresh.MinutesContent, nil
-			}
-			fmt.Printf("DEBUG: fresh content doesn't look unified, returning ErrMinutesUnavailable\n")
-			return "", ErrMinutesUnavailable
+	// Skip fresh-record check when regenerating from OriginalContent
+	if strings.TrimSpace(record.OriginalContent) == "" {
+		if fresh, err := loadHistoryMinutesRecord(ctx, s.db, record.RoomSID); err == nil {
+			fmt.Printf("DEBUG: loaded fresh record: status=%q, hasUnifiedFormat=%v\n", fresh.MinutesStatus, looksLikeUnifiedMeetingMinutes(fresh.MinutesContent))
+			switch strings.TrimSpace(fresh.MinutesStatus) {
+			case dbmodels.MinutesStatusReady:
+				if looksLikeUnifiedMeetingMinutes(fresh.MinutesContent) {
+					fmt.Printf("DEBUG: returning fresh cached content\n")
+					return fresh.MinutesContent, nil
+				}
+				fmt.Printf("DEBUG: fresh content doesn't look unified, returning ErrMinutesUnavailable\n")
+				return "", ErrMinutesUnavailable
 		case dbmodels.MinutesStatusGenerating:
 			return "", ErrMinutesGenerating
 		case dbmodels.MinutesStatusUnavailable:
@@ -468,6 +470,9 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 		if strings.TrimSpace(fresh.MinutesContent) != "" && looksLikeUnifiedMeetingMinutes(fresh.MinutesContent) {
 			return fresh.MinutesContent, nil
 		}
+		}
+	} else {
+		fmt.Printf("DEBUG: skipping fresh-record check because OriginalContent is set\n")
 	}
 
 	genCtx, cancel := context.WithTimeout(ctx, meetingSummaryTimeout)
