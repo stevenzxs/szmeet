@@ -9,6 +9,17 @@
 
 ## 条目索引（最新在前）
 
+### UI-20261230-01 · 会中小结状态与纪要完整转写（待实现）
+
+设计 [PR #84](https://github.com/stevenzxs/szmeet/pull/84)；交付：`docs/ui/meeting-suite-20261230-minutes.fig`、`docs/ui/meeting-suite-20261230-minutes-design.md`、`docs/ui/meeting-suite-20261230-minutes-interactions.md`（v1.15）。
+
+| 位置 | 改前 | 改后及验收标准 |
+| --- | --- | --- |
+| 会中右侧纪要页脚 | 会中总结文案 | 实际运行显示「会中小结启动」，实际停止显示「会中小结停止」；点击仍切换。 |
+| 会中与历史纪要下载 | 参会后直接进入讨论要点 | 参会后、讨论要点前新增 `## 讨论内容：`，按顺序保留完整转写；其余标题和内容规则沿用。 |
+
+范围外：字幕开关、权限、下载入口与交互、后台预览及部署。
+
 ### UI-20261228-02 · 第八轮会议纪要下载（待实现）
 
 设计 [PR #76](https://github.com/stevenzxs/szmeet/pull/76)；设计稿 `docs/ui/meeting-suite-20261228-round8.fig`；设计 `docs/ui/meeting-suite-20261228-round8-design.md`；交互 `docs/ui/meeting-suite-20261228-round8-interactions.md`（v1.14）。第八轮交互优先于以往的历史查看、预览及下载格式说明。
