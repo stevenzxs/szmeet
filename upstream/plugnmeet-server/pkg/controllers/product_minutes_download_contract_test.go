@@ -78,7 +78,7 @@ func TestHistoryMinutesDownloadContractStatesAndLegacyConversion(t *testing.T) {
 	admin := mustRegister(t, env, "minutescadmin", "minutescadmin@example.com")
 	owner := mustRegister(t, env, "minutescowner", "minutescowner@example.com")
 	other := mustRegister(t, env, "minutescother", "minutescother@example.com")
-	rooms := mustScheduleN(t, env, owner, 5, "契约验收")
+	rooms := mustScheduleN(t, env, owner, 6, "契约验收")
 	for i, roomID := range rooms {
 		if err := env.db.Model(&dbmodels.ScheduledMeeting{}).Where("room_id = ?", roomID).Updates(map[string]any{
 			"room_sid": "sid-" + roomID, "status": dbmodels.MeetingStatusEnded,
@@ -114,10 +114,16 @@ func TestHistoryMinutesDownloadContractStatesAndLegacyConversion(t *testing.T) {
 		RoomID: rooms[3], RoomSID: "sid-" + rooms[3], RoomTableID: 2004, Finished: true,
 		Content: "# 会议纪要\n\n## 小结 (05:36:00–05:41:00)\n\n只有卡片。\n",
 	}).Error)
-	largeLegacy := "# 会议纪要\n\n## 完整转写（UTC）\n\n[05:37:03] 测试甲(u-1): " + strings.Repeat("长", 12000) + "\n"
+	longBody := "首段" + strings.Repeat("长", 12000)
+	const finalBody = "末尾定稿。"
+	largeLegacy := "# 会议纪要\n\n## 完整转写（UTC）\n\n[05:37:03] 测试甲(u-1): " + longBody + "\n[05:55:00] 测试乙(u-2): " + finalBody + "\n"
 	requireNo(env.db.Create(&dbmodels.MeetingMinutes{
 		RoomID: rooms[4], RoomSID: "sid-" + rooms[4], RoomTableID: 2005, Finished: true,
 		Content: largeLegacy,
+	}).Error)
+	requireNo(env.db.Create(&dbmodels.MeetingMinutes{
+		RoomID: rooms[5], RoomSID: "sid-" + rooms[5], RoomTableID: 2006, Finished: true,
+		MinutesStatus: dbmodels.MinutesStatusUnavailable, MinutesError: dbmodels.MinutesErrorTooLarge,
 	}).Error)
 	// Authorized legacy conversion returns the new unified template without
 	// touching the original archive content.
@@ -152,6 +158,21 @@ func TestHistoryMinutesDownloadContractStatesAndLegacyConversion(t *testing.T) {
 		t.Fatalf("original archive must remain untouched and cache separate: %+v", stored)
 	}
 
+	beforeLongDownload := calls.Load()
+	resp, body = doJSON(env.app, http.MethodGet, "/api/v1/meetings/"+rooms[4]+"/minutes-download", owner, nil)
+	if resp.StatusCode != http.StatusOK || body["status"] != true {
+		t.Fatalf("over-budget download: wanted 200, got %d", resp.StatusCode)
+	}
+	longContent, _ := body["content"].(string)
+	_, discussion, hasHeading := strings.Cut(longContent, "\n## 讨论内容：\n")
+	discussion, _, hasAnalysis := strings.Cut(discussion, "\n\n## 讨论要点：\n")
+	if !hasHeading || !hasAnalysis || discussion != "    "+longBody+"\n    "+finalBody {
+		t.Fatal("over-budget download did not return the complete ordered transcript through the final entry")
+	}
+	if !strings.Contains(longContent, "转写超过 32 KiB 分析输入上限，分析未生成") || calls.Load() != beforeLongDownload {
+		t.Fatal("over-budget download must explain and skip analysis")
+	}
+
 	// Admin/owner permission matrix; non-owner gets the same no-minutes shape.
 	for _, tc := range []struct {
 		roomID, token string
@@ -163,7 +184,7 @@ func TestHistoryMinutesDownloadContractStatesAndLegacyConversion(t *testing.T) {
 		{rooms[1], owner, 409},
 		{rooms[2], owner, 503},
 		{rooms[3], owner, 404},
-		{rooms[4], owner, 422},
+		{rooms[5], owner, 422},
 		{"missing-room", owner, 404},
 		{"missing-room", admin, 404},
 	} {
@@ -237,7 +258,8 @@ func TestHistoryMinutesDownloadContractStatesAndLegacyConversion(t *testing.T) {
 			rooms[1]: {false, dbmodels.MinutesStatusGenerating},
 			rooms[2]: {false, dbmodels.MinutesStatusUnavailable},
 			rooms[3]: {false, "none"},
-			rooms[4]: {false, dbmodels.MinutesStatusUnavailable},
+			rooms[4]: {true, dbmodels.MinutesStatusReady},
+			rooms[5]: {false, dbmodels.MinutesStatusUnavailable},
 		}
 		for roomID, want := range checks {
 			item, ok := statusByRoom[roomID]
@@ -252,10 +274,11 @@ func TestHistoryMinutesDownloadContractStatesAndLegacyConversion(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("expected exactly one provider conversion call, got %d", calls.Load())
 	}
-	// The too-large conversion failure persisted deterministic unavailable state.
+	// Successful conversion freezes the full output in a separate cache.
 	stored = dbmodels.MeetingMinutes{}
 	requireNo(env.db.First(&stored, "room_sid = ?", "sid-"+rooms[4]).Error)
-	if stored.MinutesStatus != dbmodels.MinutesStatusUnavailable || stored.MinutesError != dbmodels.MinutesErrorTooLarge {
-		t.Fatalf("too-large status not persisted: %+v", stored)
+	if stored.MinutesStatus != dbmodels.MinutesStatusReady || stored.MinutesError != "" ||
+		stored.Content != largeLegacy || stored.MinutesContent != longContent {
+		t.Fatal("over-budget download did not freeze the complete output separately from its original archive")
 	}
 }

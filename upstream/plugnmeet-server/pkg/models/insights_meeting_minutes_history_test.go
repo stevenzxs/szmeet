@@ -132,7 +132,8 @@ func TestHistoryReadyCacheUsesOnlyVerifiableArchivedOriginal(t *testing.T) {
 	require.NoError(t, db.Create(&dbmodels.MeetingMinutesEntry{
 		RoomSID: sid, EntryKey: uuid.NewString(), At: time.Now().UTC(), Text: "当前明细不属于旧快照",
 	}).Error)
-	model := &InsightsModel{db: db}
+	var calls atomic.Int32
+	model := newHistoryMinutesProviderModel(t, db, nil, &calls)
 	record, err := loadHistoryMinutesRecord(t.Context(), db, sid)
 	require.NoError(t, err)
 	content, err := model.ResolveHistoryMeetingMinutes(t.Context(), *record)
@@ -143,6 +144,9 @@ func TestHistoryReadyCacheUsesOnlyVerifiableArchivedOriginal(t *testing.T) {
 	content, err = model.ResolveHistoryMeetingMinutes(t.Context(), *record)
 	require.NoError(t, err)
 	assertLiteralDiscussion(t, content, []string{" 原文。  "})
+	require.Contains(t, content, "## 讨论要点：\n- 已存摘要\n")
+	require.NotContains(t, content, "当前明细不属于旧快照")
+	require.Zero(t, calls.Load())
 	stored, err := loadHistoryMinutesRecord(t.Context(), db, sid)
 	require.NoError(t, err)
 	require.Equal(t, cached, stored.MinutesContent)
@@ -218,6 +222,7 @@ func TestResolveHistoryMinutesUsesArchivedEntriesAndCardsOnlyIsNoMinutes(t *test
 	content, err := model.ResolveHistoryMeetingMinutes(context.Background(), *record)
 	require.NoError(t, err)
 	require.Contains(t, content, "## ✅ 决议：")
+	assertLiteralDiscussion(t, content, []string{"早期讨论了降噪耳机采购。", "后期讨论了ISO27001审核。"})
 	require.NotContains(t, content, "旧转写。")
 
 	// Cards-only legacy archive cannot produce a valid unified document.
@@ -246,6 +251,9 @@ func TestResolveHistoryMinutesFailureRetryAndTooLarge(t *testing.T) {
 	model := newHistoryMinutesProviderModel(t, db, nil, &calls)
 	record, err := loadHistoryMinutesRecord(context.Background(), db, sid)
 	require.NoError(t, err)
+	withoutProvider := &InsightsModel{db: db}
+	_, err = withoutProvider.ResolveHistoryMeetingMinutes(context.Background(), *record)
+	require.ErrorIs(t, err, ErrMinutesUnavailable)
 	_, err = model.ResolveHistoryMeetingMinutes(context.Background(), *record)
 	require.ErrorIs(t, err, ErrSummaryGeneration)
 	require.EqualValues(t, 1, calls.Load())
@@ -263,22 +271,28 @@ func TestResolveHistoryMinutesFailureRetryAndTooLarge(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, content, "## ✅ 决议：")
 
-	// Over 32KiB is rejected explicitly, never silently truncated.
+	// Over 32 KiB skips analysis and still caches the complete legacy transcript.
 	largeSID := "large-sid"
+	largeBodies := []string{"首段" + strings.Repeat("长", 12000), "最后定稿。"}
+	largeLegacy := "# 会议纪要\n\n## 完整转写（UTC）\n\n[05:37:03] 张三(u-1): " + largeBodies[0] + "\n[05:37:04] 张三(u-1): " + largeBodies[1] + "\n"
 	require.NoError(t, db.Create(&dbmodels.MeetingMinutes{
 		RoomSID: largeSID, RoomID: "000000005", RoomTableID: 641, Finished: true,
-		Content: "# 会议纪要\n\n## 完整转写（UTC）\n\n[05:37:03] 张三(u-1): " + strings.Repeat("长", 12000) + "\n",
+		Content: largeLegacy,
 	}).Error)
 	largeRecord, err := loadHistoryMinutesRecord(context.Background(), db, largeSID)
 	require.NoError(t, err)
 	before := calls.Load()
-	_, err = successModel.ResolveHistoryMeetingMinutes(context.Background(), *largeRecord)
-	require.ErrorIs(t, err, ErrMinutesTooLarge)
+	content, err = successModel.ResolveHistoryMeetingMinutes(context.Background(), *largeRecord)
+	require.NoError(t, err)
+	assertLiteralDiscussion(t, content, largeBodies)
+	require.Contains(t, content, "转写超过 32 KiB 分析输入上限，分析未生成")
 	require.Equal(t, before, calls.Load())
 	stored = dbmodels.MeetingMinutes{}
 	require.NoError(t, db.First(&stored, "room_sid = ?", largeSID).Error)
-	require.Equal(t, dbmodels.MinutesStatusUnavailable, stored.MinutesStatus)
-	require.Equal(t, dbmodels.MinutesErrorTooLarge, stored.MinutesError)
+	require.Equal(t, dbmodels.MinutesStatusReady, stored.MinutesStatus)
+	require.Empty(t, stored.MinutesError)
+	require.Equal(t, largeLegacy, stored.Content)
+	require.Equal(t, content, stored.MinutesContent)
 }
 
 func TestStartProcessingMeetingMinutesJobAsyncIdempotentAndRecovery(t *testing.T) {
@@ -377,21 +391,26 @@ func TestStartProcessingMeetingMinutesJobAsyncIdempotentAndRecovery(t *testing.T
 	})
 	require.ErrorIs(t, err, ErrMinutesUnavailable)
 
-	// Too large async archive is marked unavailable without calling provider.
+	// An over-budget legacy archive becomes ready without calling the provider.
 	largeSID := "async-large-sid"
+	largeBodies := []string{"首段" + strings.Repeat("长", 12000), "最后定稿。"}
+	largeLegacy := "# 会议纪要\n\n## 完整转写（UTC）\n\n[05:37:03] 张三(u-1): " + largeBodies[0] + "\n[05:37:04] 张三(u-1): " + largeBodies[1] + "\n"
 	require.NoError(t, db.Create(&dbmodels.MeetingMinutes{
 		RoomSID: largeSID, RoomID: "000000008", RoomTableID: 644, Finished: true,
-		Content:       "# 会议纪要\n\n## 完整转写（UTC）\n\n[05:37:03] 张三(u-1): " + strings.Repeat("长", 12000) + "\n",
+		Content:       largeLegacy,
 		MinutesStatus: dbmodels.MinutesStatusGenerating,
 	}).Error)
 	before = calls.Load()
 	err = model.StartProcessingMeetingMinutesJob(&insights.MeetingMinutesJobPayload{RoomID: "000000008", RoomSID: largeSID, RoomTableID: 644}, meta)
-	require.ErrorIs(t, err, insights.ErrMeetingMinutesJobTerminal)
+	require.NoError(t, err)
 	require.Equal(t, before, calls.Load())
 	stored = dbmodels.MeetingMinutes{}
 	require.NoError(t, db.First(&stored, "room_sid = ?", largeSID).Error)
-	require.Equal(t, dbmodels.MinutesStatusUnavailable, stored.MinutesStatus)
-	require.Equal(t, dbmodels.MinutesErrorTooLarge, stored.MinutesError)
+	require.Equal(t, dbmodels.MinutesStatusReady, stored.MinutesStatus)
+	require.Empty(t, stored.MinutesError)
+	require.Equal(t, largeLegacy, stored.Content)
+	assertLiteralDiscussion(t, stored.MinutesContent, largeBodies)
+	require.Contains(t, stored.MinutesContent, "转写超过 32 KiB 分析输入上限，分析未生成")
 }
 
 func sliceTexts(entries []dbmodels.MeetingMinutesEntry) []string {

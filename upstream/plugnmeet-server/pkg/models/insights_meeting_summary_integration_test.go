@@ -506,9 +506,12 @@ func TestGenerateMeetingSummaryNoTranscriptLimitsAndInstanceChecks(t *testing.T)
 	require.ErrorIs(t, err, ErrSummaryNoTranscript)
 	require.Zero(t, calls.Load(), "no final transcript must not call the upstream provider")
 
-	f.addFencedFinal(strings.Repeat("长", meetingSummaryMaxBytes), time.Now().UTC())
-	_, err = f.model.GenerateMeetingSummary(f.ctx, f.roomID, f.sid, f.tableID)
-	require.ErrorIs(t, err, ErrSummaryTooLarge)
+	longFinal := strings.Repeat("长", meetingSummaryMaxBytes)
+	f.addFencedFinal(longFinal, time.Now().UTC())
+	content, err := f.model.GenerateMeetingSummary(f.ctx, f.roomID, f.sid, f.tableID)
+	require.NoError(t, err)
+	assertLiteralDiscussion(t, content, []string{longFinal})
+	require.Contains(t, content, "转写超过 32 KiB 分析输入上限，分析未生成")
 	require.Zero(t, calls.Load())
 
 	_, err = f.model.GenerateMeetingSummary(f.ctx, f.roomID, "other-session", f.tableID)
@@ -559,6 +562,7 @@ func TestGenerateMeetingSummaryExportsLongSnapshotWithPendingTail(t *testing.T) 
 	case got := <-results:
 		require.NoError(t, got.err)
 		assertLiteralDiscussion(t, got.content, want)
+		require.NotContains(t, got.content, "这一句在截点后")
 		require.Contains(t, got.content, "转写超过 32 KiB 分析输入上限，分析未生成")
 		require.Zero(t, calls.Load())
 	case <-time.After(5 * time.Second):

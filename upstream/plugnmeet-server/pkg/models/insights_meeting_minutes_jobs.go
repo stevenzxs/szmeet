@@ -90,31 +90,41 @@ func resolveMinutesAvailability(record *HistoryMeetingMinutesRecord, hasFinalSou
 func looksLikeUnifiedMeetingMinutes(content string) bool {
 	trimmed := strings.TrimSpace(content)
 	return strings.HasPrefix(trimmed, "# 会议纪要") &&
-		strings.Contains(trimmed, "## 讨论内容：") &&
-		(strings.Contains(trimmed, "## 讨论要点：") || strings.Contains(trimmed, "## ✅ 决议：") || strings.Contains(trimmed, "## 📌 待办："))
+		meetingMinutesAnalysisStart(trimmed) >= 0
 }
 
-// upgradeOldCachedMinutes adds the missing discussion section to old cached content.
-// Returns the upgraded content if the input was old-format unified minutes, or empty string otherwise.
-func upgradeOldCachedMinutes(content string) string {
-	if !strings.HasPrefix(content, "# 会议纪要") {
+func meetingMinutesAnalysisStart(content string) int {
+	first := -1
+	for _, heading := range []string{"\n## 讨论要点：", "\n## ✅ 决议：", "\n## 📌 待办："} {
+		if idx := strings.Index(content, heading); idx >= 0 && (first < 0 || idx < first) {
+			first = idx
+		}
+	}
+	return first
+}
+
+// CachedDownload returns the frozen analysis and adds a missing discussion
+// section from the saved original only. It never reads mutable entries or
+// writes back to the archive.
+func (record HistoryMeetingMinutesRecord) CachedDownload() string {
+	content := record.MinutesContent
+	if !looksLikeUnifiedMeetingMinutes(content) {
 		return ""
 	}
-	if strings.Contains(content, "## 讨论内容：") {
-		return "" // Already has discussion section
+	if strings.Contains(content, meetingDiscussionHeading) {
+		return content
 	}
-	// Find the first section after the header
-	idx := strings.Index(content, "\n\n## 讨论要点：\n")
-	if idx < 0 {
-		idx = strings.Index(content, "\n\n## ✅ 决议：\n")
+	idx := meetingMinutesAnalysisStart(content)
+	var out strings.Builder
+	out.WriteString(strings.TrimRight(content[:idx], "\n"))
+	out.WriteByte('\n')
+	var discussion []string
+	if transcript, _, ok := parseLegacyMeetingMinutesTranscript(record.OriginalContent); ok {
+		discussion = []string{transcript}
 	}
-	if idx < 0 {
-		idx = strings.Index(content, "\n\n## 📌 待办：\n")
-	}
-	if idx < 0 {
-		return "" // No recognizable section to insert before
-	}
-	return content[:idx] + "\n\n## 讨论内容：\n未记录" + content[idx:]
+	writeMeetingDiscussion(&out, discussion)
+	out.WriteString(content[idx:])
+	return out.String()
 }
 
 func legacyContentHasTranscript(content string) bool {
@@ -140,29 +150,6 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 		return nil, nil
 	}
 
-	// If legacyContent is provided, use it exclusively to ensure verifiable archived source
-	if strings.TrimSpace(legacyContent) != "" {
-		transcript, legacyParticipants, ok := parseLegacyMeetingMinutesTranscript(legacyContent)
-		if !ok {
-			return nil, nil
-		}
-		overBudget := len(transcript) > meetingSummaryMaxBytes
-		if overBudget {
-			// Legacy content over budget: preserve for export but skip analysis
-			return &archivedMinutesSource{
-				Transcript:    "",
-				Participants:  legacyParticipants,
-				TooLarge:      true,
-				LiteralBodies: []string{transcript},
-			}, nil
-		}
-		return &archivedMinutesSource{
-			Transcript:    transcript,
-			Participants:  legacyParticipants,
-			LiteralBodies: []string{transcript},
-		}, nil
-	}
-
 	var rows []struct {
 		SpeakerID   string
 		SpeakerName string
@@ -179,30 +166,17 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 		rows = nil
 	}
 	var (
-		builder       strings.Builder
 		literalBodies []string
 		participants  []meetingMinutesParticipant
 		seenNames     = make(map[string]struct{})
 		seenIDs       = make(map[string]struct{})
 	)
 	for _, row := range rows {
+		literalBodies = append(literalBodies, row.Body)
 		body := strings.TrimSpace(row.Body)
 		if body == "" || !meetingSummaryHasContent(body) {
 			continue
 		}
-		// Always capture literal body for export
-		literalBodies = append(literalBodies, row.Body)
-
-		// Try to add to bounded analysis input
-		if builder.Len() > 0 {
-			if builder.Len()+1+len(body) <= meetingSummaryMaxBytes {
-				builder.WriteByte('\n')
-				builder.WriteString(body)
-			}
-		} else if len(body) <= meetingSummaryMaxBytes {
-			builder.WriteString(body)
-		}
-
 		id := strings.TrimSpace(row.SpeakerID)
 		name := strings.TrimSpace(row.SpeakerName)
 		if name == "" {
@@ -223,13 +197,7 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 		seenNames[name] = struct{}{}
 		participants = append(participants, meetingMinutesParticipant{Name: name})
 	}
-	if len(literalBodies) > 0 {
-		transcript := builder.String()
-		overBudget := false
-		if transcript == "" || len(transcript) > meetingSummaryMaxBytes {
-			overBudget = true
-			transcript = ""
-		}
+	if transcript, overBudget := meetingAnalysisTranscript(literalBodies); transcript != "" || overBudget {
 		return &archivedMinutesSource{
 			Transcript:    transcript,
 			Participants:  participants,
@@ -238,8 +206,18 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 		}, nil
 	}
 
-	// No database entries and no legacy content
-	return nil, nil
+	legacyTranscript, participants, ok := parseLegacyMeetingMinutesTranscript(legacyContent)
+	if !ok {
+		return nil, nil
+	}
+	literalBodies = strings.Split(legacyTranscript, "\n")
+	transcript, overBudget := meetingAnalysisTranscript(literalBodies)
+	return &archivedMinutesSource{
+		Transcript:    transcript,
+		Participants:  participants,
+		TooLarge:      overBudget,
+		LiteralBodies: literalBodies,
+	}, nil
 }
 
 func (s *InsightsModel) acquireMinutesGenerationLock(ctx context.Context, sid string) (string, error) {
@@ -268,6 +246,9 @@ func (s *InsightsModel) releaseMinutesGenerationLock(sid, token string) {
 }
 
 func (s *InsightsModel) extractMinutesForArchive(ctx context.Context, tableID uint64, transcript string) (*insights.MeetingMinutesExtraction, error) {
+	if s.appConfig == nil || s.appConfig.Insights == nil {
+		return nil, ErrMinutesUnavailable
+	}
 	extractor, err := s.prepareMeetingMinutesExtractor(ctx, tableID)
 	if err != nil {
 		return nil, err
@@ -383,40 +364,8 @@ func loadHistoryMinutesRecord(ctx context.Context, db *gorm.DB, sid string) (*Hi
 // provider failures leave the legacy record retryable and never return the old
 // format or an empty document.
 func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record HistoryMeetingMinutesRecord) (string, error) {
-	if !record.Finished {
-		return "", ErrMinutesNotFound
-	}
-	switch strings.TrimSpace(record.MinutesStatus) {
-	case dbmodels.MinutesStatusGenerating:
-		return "", ErrMinutesGenerating
-	case dbmodels.MinutesStatusUnavailable:
-		if record.MinutesError == dbmodels.MinutesErrorTooLarge {
-			return "", ErrMinutesTooLarge
-		}
-		return "", ErrMinutesUnavailable
-	case dbmodels.MinutesStatusReady:
-		// If there's original content to verify against, regenerate instead of using cache
-		if strings.TrimSpace(record.OriginalContent) != "" {
-			break // Fall through to regeneration
-		}
-		if looksLikeUnifiedMeetingMinutes(record.MinutesContent) {
-			return record.MinutesContent, nil
-		}
-		// Try to upgrade old cached content by adding missing discussion section
-		if upgraded := upgradeOldCachedMinutes(record.MinutesContent); upgraded != "" {
-			return upgraded, nil
-		}
-		return "", ErrMinutesUnavailable
-	}
-	if strings.TrimSpace(record.MinutesContent) != "" && looksLikeUnifiedMeetingMinutes(record.MinutesContent) {
-		return record.MinutesContent, nil
-	}
-	// If there's original content to verify against, regenerate instead of using cache
-	if strings.TrimSpace(record.OriginalContent) == "" {
-		// Try to upgrade old cached content by adding missing discussion section
-		if upgraded := upgradeOldCachedMinutes(record.MinutesContent); upgraded != "" {
-			return upgraded, nil
-		}
+	if content, err := record.cachedDownloadState(); content != "" || err != nil {
+		return content, err
 	}
 	if s == nil || s.db == nil {
 		return "", ErrMinutesUnavailable
@@ -438,29 +387,10 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 	}
 	defer s.releaseMinutesGenerationLock(record.RoomSID, token)
 
-	// Skip fresh-record check when regenerating from OriginalContent
-	if strings.TrimSpace(record.OriginalContent) == "" {
-		if fresh, err := loadHistoryMinutesRecord(ctx, s.db, record.RoomSID); err == nil {
-			switch strings.TrimSpace(fresh.MinutesStatus) {
-			case dbmodels.MinutesStatusReady:
-				if looksLikeUnifiedMeetingMinutes(fresh.MinutesContent) {
-					return fresh.MinutesContent, nil
-				}
-				return "", ErrMinutesUnavailable
-		case dbmodels.MinutesStatusGenerating:
-			return "", ErrMinutesGenerating
-		case dbmodels.MinutesStatusUnavailable:
-			if fresh.MinutesError == dbmodels.MinutesErrorTooLarge {
-				return "", ErrMinutesTooLarge
-			}
-			return "", ErrMinutesUnavailable
+	if fresh, err := loadHistoryMinutesRecord(ctx, s.db, record.RoomSID); err == nil {
+		if content, err := fresh.cachedDownloadState(); content != "" || err != nil {
+			return content, err
 		}
-		if strings.TrimSpace(fresh.MinutesContent) != "" && looksLikeUnifiedMeetingMinutes(fresh.MinutesContent) {
-			return fresh.MinutesContent, nil
-		}
-		}
-	} else {
-		// When OriginalContent is set, skip fresh-record check and proceed with regeneration
 	}
 
 	genCtx, cancel := context.WithTimeout(ctx, meetingSummaryTimeout)
@@ -471,7 +401,7 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 	}
 
 	var extraction *insights.MeetingMinutesExtraction
-	if s.appConfig != nil && !source.TooLarge && source.Transcript != "" {
+	if !source.TooLarge && source.Transcript != "" {
 		extraction, err = s.extractMinutesForArchive(genCtx, record.RoomTableID, source.Transcript)
 		if err != nil {
 			return "", classifyHistoryMinutesError(genCtx, err)
@@ -489,17 +419,32 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 	}
 	content = strings.TrimSpace(content) + "\n"
 
-	// If regenerating from OriginalContent for an already-Ready record, return generated content
-	// without caching (caching would fail to update and return stale content)
-	if strings.TrimSpace(record.MinutesStatus) == dbmodels.MinutesStatusReady && strings.TrimSpace(record.OriginalContent) != "" {
-		return content, nil
-	}
-
 	cached, err := cacheUnifiedMeetingMinutes(s.db, record.RoomSID, content)
 	if err != nil {
 		return "", ErrMinutesUnavailable
 	}
 	return cached, nil
+}
+
+func (record HistoryMeetingMinutesRecord) cachedDownloadState() (string, error) {
+	if !record.Finished {
+		return "", ErrMinutesNotFound
+	}
+	switch strings.TrimSpace(record.MinutesStatus) {
+	case dbmodels.MinutesStatusGenerating:
+		return "", ErrMinutesGenerating
+	case dbmodels.MinutesStatusUnavailable:
+		if record.MinutesError == dbmodels.MinutesErrorTooLarge {
+			return "", ErrMinutesTooLarge
+		}
+		return "", ErrMinutesUnavailable
+	case dbmodels.MinutesStatusReady:
+		if content := record.CachedDownload(); content != "" {
+			return content, nil
+		}
+		return "", ErrMinutesUnavailable
+	}
+	return record.CachedDownload(), nil
 }
 
 func scheduleMeetingMinutesJob(
