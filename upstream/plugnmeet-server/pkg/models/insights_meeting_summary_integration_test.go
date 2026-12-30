@@ -794,7 +794,11 @@ func TestGenerateMeetingSummaryFullDiscussionOverBudget(t *testing.T) {
 		for i, want := range wantBodies {
 			// Each line should be indented with 4 spaces
 			indented := "    " + strings.ReplaceAll(want, "\n", "\n    ")
-			require.Contains(t, got.content, indented, "missing body %d: %s", i, want[:50])
+			preview := want
+			if len(want) > 50 {
+				preview = want[:50]
+			}
+			require.Contains(t, got.content, indented, "missing body %d: %s", i, preview)
 		}
 
 		// Verify pre-cutoff entries are included
