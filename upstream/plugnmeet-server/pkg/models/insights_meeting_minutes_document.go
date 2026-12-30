@@ -346,7 +346,7 @@ func renderMeetingMinutesDocument(input meetingMinutesRenderInput) (string, erro
 	return out.String(), nil
 }
 
-const meetingDiscussionHeading = "\n## 讨论内容：\n\n"
+const meetingDiscussionHeading = "\n## 讨论内容：\n"
 
 func writeMeetingDiscussion(out *strings.Builder, bodies []string) {
 	out.WriteString(meetingDiscussionHeading)
