@@ -89,6 +89,66 @@ func newHistoryMinutesProviderModel(t *testing.T, db *gorm.DB, response *string,
 
 const historyProviderSuccess = `{"code":0,"message":"success","minutes":{"title":"上游标题","summary":"早期讨论了降噪耳机采购\n后期讨论了ISO27001审核","decisions":"周五发布 1.0 版本\nISO27001资料仅提供资产清单","risks":"风险X不能写成疑问"},"todos":[{"content":"准备发布说明","owner":"测试主持人","due":"2026-12-30"},{"content":"确认机房设备清单","owner":"","due":"周五","priority":1}]}`
 
+func TestHistoryJobFreezesCompleteLongDiscussion(t *testing.T) {
+	db := newHistoryMinutesUnitDB(t)
+	const roomID, sid, tableID = "000000171", "long-history-sid", uint64(171)
+	seedHistoryMinutesMetadata(t, db, roomID, sid, tableID)
+	archive := minutesArchive{db, roomID, tableID, sid}
+	at := time.Now().UTC()
+	want := []string{"首段" + strings.Repeat("甲", 9000), "中段" + strings.Repeat("乙", 9000), "末段" + strings.Repeat("丙", 9000)}
+	for _, text := range want {
+		require.NoError(t, archive.addFinal(t.Context(), insights.MinutesFinalEvent{At: at, Text: text}))
+	}
+	require.NoError(t, archive.finish(t.Context()))
+	before, err := loadHistoryMinutesRecord(t.Context(), db, sid)
+	require.NoError(t, err)
+	var calls atomic.Int32
+	model := newHistoryMinutesProviderModel(t, db, nil, &calls)
+	require.NoError(t, model.StartProcessingMeetingMinutesJob(&insights.MeetingMinutesJobPayload{RoomID: roomID, RoomSID: sid, RoomTableID: tableID}, nil))
+	stored, err := loadHistoryMinutesRecord(t.Context(), db, sid)
+	require.NoError(t, err)
+	require.Equal(t, before.OriginalContent, stored.OriginalContent)
+	require.Equal(t, dbmodels.MinutesStatusReady, stored.MinutesStatus)
+	assertLiteralDiscussion(t, stored.MinutesContent, want)
+	require.Contains(t, stored.MinutesContent, "转写超过 32 KiB 分析输入上限，分析未生成")
+	require.NoError(t, archive.addFinal(t.Context(), insights.MinutesFinalEvent{At: at, Text: "生成后迟到的文字"}))
+	reader := &InsightsModel{db: db}
+	loaded, err := loadHistoryMinutesRecord(t.Context(), db, sid)
+	require.NoError(t, err)
+	download, err := reader.ResolveHistoryMeetingMinutes(t.Context(), *loaded)
+	require.NoError(t, err)
+	require.Equal(t, stored.MinutesContent, download)
+	require.Zero(t, calls.Load())
+}
+
+func TestHistoryReadyCacheUsesOnlyVerifiableArchivedOriginal(t *testing.T) {
+	db := newHistoryMinutesUnitDB(t)
+	const sid = "old-ready-sid"
+	const cached = "# 会议纪要\n主题：合成旧档\n时间：未记录\n参会：未记录\n\n## 讨论要点：\n- 已存摘要\n"
+	require.NoError(t, db.Create(&dbmodels.MeetingMinutes{
+		RoomSID: sid, RoomID: "000000172", RoomTableID: 172, Finished: true,
+		MinutesFormat: 2, MinutesStatus: dbmodels.MinutesStatusReady, MinutesContent: cached,
+	}).Error)
+	require.NoError(t, db.Create(&dbmodels.MeetingMinutesEntry{
+		RoomSID: sid, EntryKey: uuid.NewString(), At: time.Now().UTC(), Text: "当前明细不属于旧快照",
+	}).Error)
+	model := &InsightsModel{db: db}
+	record, err := loadHistoryMinutesRecord(t.Context(), db, sid)
+	require.NoError(t, err)
+	content, err := model.ResolveHistoryMeetingMinutes(t.Context(), *record)
+	require.NoError(t, err)
+	require.Contains(t, content, "\n## 讨论内容：\n\n未记录\n\n## 讨论要点：\n- 已存摘要\n")
+	require.NotContains(t, content, "当前明细不属于旧快照")
+	record.OriginalContent = "# 会议纪要\n\n## 完整转写（UTC）\n\n[05:37:03] 张三(u-1):  原文。  \n"
+	content, err = model.ResolveHistoryMeetingMinutes(t.Context(), *record)
+	require.NoError(t, err)
+	assertLiteralDiscussion(t, content, []string{" 原文。  "})
+	stored, err := loadHistoryMinutesRecord(t.Context(), db, sid)
+	require.NoError(t, err)
+	require.Equal(t, cached, stored.MinutesContent)
+	require.Empty(t, stored.OriginalContent)
+}
+
 func TestResolveHistoryMinutesConvertsLegacyAndCachesSeparately(t *testing.T) {
 	db := newHistoryMinutesUnitDB(t)
 	const roomID, sid, tableID = "000000001", "history-sid", uint64(637)

@@ -22,6 +22,8 @@ type meetingMinutesRenderInput struct {
 	EndAt        *time.Time
 	Participants []meetingMinutesParticipant
 	Extraction   *insights.MeetingMinutesExtraction
+	Discussion   []string
+	OverBudget   bool
 }
 
 func cleanMeetingMinutesText(text string) string {
@@ -284,9 +286,13 @@ func writeMeetingMinutesBulletSection(out *strings.Builder, heading string, item
 }
 
 func renderMeetingMinutesDocument(input meetingMinutesRenderInput) (string, error) {
-	ext, err := normalizeMeetingMinutesExtraction(input.Extraction)
-	if err != nil {
-		return "", err
+	ext := &insights.MeetingMinutesExtraction{}
+	if !input.OverBudget {
+		var err error
+		ext, err = normalizeMeetingMinutesExtraction(input.Extraction)
+		if err != nil {
+			return "", err
+		}
 	}
 	topic := cleanMeetingMinutesText(input.Topic)
 	if topic == "" {
@@ -298,8 +304,15 @@ func renderMeetingMinutesDocument(input meetingMinutesRenderInput) (string, erro
 	out.WriteString("主题：" + topic + "\n")
 	out.WriteString("时间：" + formatMeetingMinutesTime(input.StartAt, input.EndAt) + "\n")
 	out.WriteString("参会：" + formatMeetingMinutesParticipants(input.Participants) + "\n")
+	if input.Discussion != nil {
+		writeMeetingDiscussion(&out, input.Discussion)
+	}
 
-	writeMeetingMinutesBulletSection(&out, "讨论要点", ext.DiscussionPoints)
+	if input.OverBudget {
+		out.WriteString("\n## 讨论要点：\n转写超过 32 KiB 分析输入上限，分析未生成。\n")
+	} else {
+		writeMeetingMinutesBulletSection(&out, "讨论要点", ext.DiscussionPoints)
+	}
 	writeMeetingMinutesBulletSection(&out, "✅ 决议", ext.Decisions)
 	out.WriteString("\n## 📌 待办：\n")
 	if len(ext.Todos) == 0 {
@@ -330,6 +343,23 @@ func renderMeetingMinutesDocument(input meetingMinutesRenderInput) (string, erro
 	out.WriteString("时间：" + nextTime + "\n")
 	out.WriteString("议题：" + nextAgenda + "\n")
 	return out.String(), nil
+}
+
+const meetingDiscussionHeading = "\n## 讨论内容：\n\n"
+
+func writeMeetingDiscussion(out *strings.Builder, bodies []string) {
+	out.WriteString(meetingDiscussionHeading)
+	if len(bodies) == 0 {
+		out.WriteString("未记录\n")
+		return
+	}
+	// Indentation keeps original transcript text from becoming headings, links,
+	// HTML, or closing fences. Do not normalize, deduplicate, or filter speech.
+	for _, body := range bodies {
+		for _, line := range strings.Split(body, "\n") {
+			out.WriteString("    " + line + "\n")
+		}
+	}
 }
 
 func splitManagementMinutesLines(raw string) []string {

@@ -148,11 +148,8 @@ func (s *InsightsModel) GenerateMeetingSummary(ctx context.Context, roomID, sid 
 		return "", ErrSummaryUnavailable
 	}
 
-	transcript, entries, err := snapshot.transcriptSnapshot(requestCtx, cutoff)
+	capture, err := snapshot.transcriptCapture(requestCtx, cutoff)
 	if err != nil {
-		if errors.Is(err, ErrSummaryTooLarge) {
-			return "", ErrSummaryTooLarge
-		}
 		if errors.Is(requestCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 			return "", ErrSummaryTimeout
 		}
@@ -161,8 +158,20 @@ func (s *InsightsModel) GenerateMeetingSummary(ctx context.Context, roomID, sid 
 		}
 		return "", ErrSummaryUnavailable
 	}
-	if strings.TrimSpace(transcript) == "" {
+	if len(capture.literalBodies) == 0 {
 		return "", ErrSummaryNoTranscript
+	}
+
+	// Extract entries for participant metadata (preserve existing behavior)
+	entries, err := snapshot.transcriptSnapshot(requestCtx, cutoff)
+	if err != nil {
+		if errors.Is(requestCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+			return "", ErrSummaryTimeout
+		}
+		if errors.Is(requestCtx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
+			return "", context.Canceled
+		}
+		return "", ErrSummaryUnavailable
 	}
 
 	metadata, err := buildInMeetingMinutesMetadata(requestCtx, s.db, meta, info, entries, s.natsService)
@@ -176,19 +185,19 @@ func (s *InsightsModel) GenerateMeetingSummary(ctx context.Context, roomID, sid 
 		return "", ErrSummaryUnavailable
 	}
 
-	extractor, err := s.prepareMeetingMinutesExtractor(requestCtx, tableID)
-	if err != nil {
-		if errors.Is(requestCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
-			return "", ErrSummaryTimeout
+	var extraction *insights.MeetingMinutesExtraction
+	if !capture.overBudget && capture.normalizedInput != "" {
+		extractor, err := s.prepareMeetingMinutesExtractor(requestCtx, tableID)
+		if err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				return "", ErrSummaryTimeout
+			}
+			return "", meetingSummaryDependencyError(requestCtx)
 		}
-		if errors.Is(requestCtx.Err(), context.Canceled) {
-			return "", context.Canceled
+		extraction, err = extractor(requestCtx, capture.normalizedInput)
+		if err != nil {
+			return "", classifyMeetingSummaryError(requestCtx, err)
 		}
-		return "", ErrSummaryUnavailable
-	}
-	extraction, err := extractor(requestCtx, transcript)
-	if err != nil {
-		return "", classifyMeetingSummaryError(requestCtx, err)
 	}
 	content, err := renderMeetingMinutesDocument(meetingMinutesRenderInput{
 		Topic:        metadata.Topic,
@@ -196,6 +205,8 @@ func (s *InsightsModel) GenerateMeetingSummary(ctx context.Context, roomID, sid 
 		EndAt:        metadata.EndAt,
 		Participants: metadata.Participants,
 		Extraction:   extraction,
+		Discussion:   capture.literalBodies,
+		OverBudget:   capture.overBudget,
 	})
 	if err != nil {
 		return "", classifyMeetingSummaryError(requestCtx, err)

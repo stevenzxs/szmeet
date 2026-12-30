@@ -99,15 +99,18 @@ func legacyContentHasTranscript(content string) bool {
 }
 
 type archivedMinutesSource struct {
-	Transcript   string
-	Participants []meetingMinutesParticipant
-	TooLarge     bool
+	Transcript    string // Bounded analysis input (<=32 KiB)
+	Participants  []meetingMinutesParticipant
+	TooLarge      bool     // Analysis budget exceeded
+	LiteralBodies []string // Full original text for export
 }
 
 // loadArchivedMinutesSource extracts the verifiable final transcript from
 // archived entries, falling back to a reliably parsed legacy full-transcript
 // block when entries are unavailable (old archives). It never returns cards or
-// unfinalized summary text as transcript.
+// unfinalized summary text as transcript. When full transcript exceeds the
+// analysis budget, TooLarge is true, Transcript is empty, but LiteralBodies
+// contains the complete ordered text for export.
 func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyContent string) (*archivedMinutesSource, error) {
 	if db == nil || sid == "" {
 		return nil, nil
@@ -128,25 +131,30 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 		rows = nil
 	}
 	var (
-		builder      strings.Builder
-		participants []meetingMinutesParticipant
-		seenNames    = make(map[string]struct{})
-		seenIDs      = make(map[string]struct{})
+		builder       strings.Builder
+		literalBodies []string
+		participants  []meetingMinutesParticipant
+		seenNames     = make(map[string]struct{})
+		seenIDs       = make(map[string]struct{})
 	)
 	for _, row := range rows {
 		body := strings.TrimSpace(row.Body)
 		if body == "" || !meetingSummaryHasContent(body) {
 			continue
 		}
+		// Always capture literal body for export
+		literalBodies = append(literalBodies, row.Body)
+
+		// Try to add to bounded analysis input
 		if builder.Len() > 0 {
-			if builder.Len()+1+len(body) > meetingSummaryMaxBytes {
-				return &archivedMinutesSource{TooLarge: true}, nil
+			if builder.Len()+1+len(body) <= meetingSummaryMaxBytes {
+				builder.WriteByte('\n')
+				builder.WriteString(body)
 			}
-			builder.WriteByte('\n')
-		} else if len(body) > meetingSummaryMaxBytes {
-			return &archivedMinutesSource{TooLarge: true}, nil
+		} else if len(body) <= meetingSummaryMaxBytes {
+			builder.WriteString(body)
 		}
-		builder.WriteString(body)
+
 		id := strings.TrimSpace(row.SpeakerID)
 		name := strings.TrimSpace(row.SpeakerName)
 		if name == "" {
@@ -167,18 +175,40 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 		seenNames[name] = struct{}{}
 		participants = append(participants, meetingMinutesParticipant{Name: name})
 	}
-	if builder.Len() > 0 {
-		return &archivedMinutesSource{Transcript: builder.String(), Participants: participants}, nil
+	if len(literalBodies) > 0 {
+		transcript := builder.String()
+		overBudget := false
+		if transcript == "" || len(transcript) > meetingSummaryMaxBytes {
+			overBudget = true
+			transcript = ""
+		}
+		return &archivedMinutesSource{
+			Transcript:    transcript,
+			Participants:  participants,
+			TooLarge:      overBudget,
+			LiteralBodies: literalBodies,
+		}, nil
 	}
 
 	transcript, legacyParticipants, ok := parseLegacyMeetingMinutesTranscript(legacyContent)
 	if !ok {
 		return nil, nil
 	}
-	if len(transcript) > meetingSummaryMaxBytes {
-		return &archivedMinutesSource{TooLarge: true}, nil
+	overBudget := len(transcript) > meetingSummaryMaxBytes
+	if overBudget {
+		// Legacy content over budget: preserve for export but skip analysis
+		return &archivedMinutesSource{
+			Transcript:    "",
+			Participants:  legacyParticipants,
+			TooLarge:      true,
+			LiteralBodies: []string{transcript},
+		}, nil
 	}
-	return &archivedMinutesSource{Transcript: transcript, Participants: legacyParticipants}, nil
+	return &archivedMinutesSource{
+		Transcript:    transcript,
+		Participants:  legacyParticipants,
+		LiteralBodies: []string{transcript},
+	}, nil
 }
 
 func (s *InsightsModel) acquireMinutesGenerationLock(ctx context.Context, sid string) (string, error) {
@@ -352,10 +382,6 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 	if source == nil {
 		return "", ErrMinutesNotFound
 	}
-	if source.TooLarge {
-		_ = markMinutesUnavailable(s.db, record.RoomSID, dbmodels.MinutesErrorTooLarge)
-		return "", ErrMinutesTooLarge
-	}
 
 	token, err := s.acquireMinutesGenerationLock(ctx, record.RoomSID)
 	if err != nil {
@@ -392,13 +418,20 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 	if err != nil {
 		return "", classifyHistoryMinutesError(genCtx, err)
 	}
-	extraction, err := s.extractMinutesForArchive(genCtx, record.RoomTableID, source.Transcript)
-	if err != nil {
-		return "", classifyHistoryMinutesError(genCtx, err)
+
+	var extraction *insights.MeetingMinutesExtraction
+	if !source.TooLarge && source.Transcript != "" {
+		extraction, err = s.extractMinutesForArchive(genCtx, record.RoomTableID, source.Transcript)
+		if err != nil {
+			return "", classifyHistoryMinutesError(genCtx, err)
+		}
 	}
+
 	content, err := renderMeetingMinutesDocument(meetingMinutesRenderInput{
 		Topic: metadata.Topic, StartAt: metadata.StartAt, EndAt: metadata.EndAt,
 		Participants: metadata.Participants, Extraction: extraction,
+		Discussion: source.LiteralBodies,
+		OverBudget: source.TooLarge,
 	})
 	if err != nil {
 		return "", classifyHistoryMinutesError(genCtx, err)
@@ -524,10 +557,6 @@ func (s *InsightsModel) StartProcessingMeetingMinutesJob(payload *insights.Meeti
 		_ = markMinutesUnavailable(s.db, payload.RoomSID, dbmodels.MinutesErrorNoSource)
 		return insights.ErrMeetingMinutesJobTerminal
 	}
-	if source.TooLarge {
-		_ = markMinutesUnavailable(s.db, payload.RoomSID, dbmodels.MinutesErrorTooLarge)
-		return insights.ErrMeetingMinutesJobTerminal
-	}
 
 	genCtx, cancel := context.WithTimeout(context.WithoutCancel(baseCtx), meetingSummaryTimeout)
 	defer cancel()
@@ -540,18 +569,25 @@ func (s *InsightsModel) StartProcessingMeetingMinutesJob(payload *insights.Meeti
 		}
 		return classified
 	}
-	extraction, err := s.extractMinutesForArchive(genCtx, payload.RoomTableID, source.Transcript)
-	if err != nil {
-		classified := classifyHistoryMinutesError(genCtx, err)
-		if maxDelivered {
-			_ = markMinutesUnavailable(s.db, payload.RoomSID, minutesFailureCode(classified))
-			return fmt.Errorf("%w: %v", insights.ErrMeetingMinutesJobTerminal, classified)
+
+	var extraction *insights.MeetingMinutesExtraction
+	if !source.TooLarge && source.Transcript != "" {
+		extraction, err = s.extractMinutesForArchive(genCtx, payload.RoomTableID, source.Transcript)
+		if err != nil {
+			classified := classifyHistoryMinutesError(genCtx, err)
+			if maxDelivered {
+				_ = markMinutesUnavailable(s.db, payload.RoomSID, minutesFailureCode(classified))
+				return fmt.Errorf("%w: %v", insights.ErrMeetingMinutesJobTerminal, classified)
+			}
+			return classified
 		}
-		return classified
 	}
+
 	content, err := renderMeetingMinutesDocument(meetingMinutesRenderInput{
 		Topic: metadataDoc.Topic, StartAt: metadataDoc.StartAt, EndAt: metadataDoc.EndAt,
 		Participants: metadataDoc.Participants, Extraction: extraction,
+		Discussion: source.LiteralBodies,
+		OverBudget: source.TooLarge,
 	})
 	if err != nil {
 		classified := classifyHistoryMinutesError(genCtx, err)

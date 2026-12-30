@@ -516,6 +516,63 @@ func TestGenerateMeetingSummaryNoTranscriptLimitsAndInstanceChecks(t *testing.T)
 	require.Zero(t, calls.Load())
 }
 
+func TestGenerateMeetingSummaryExportsLongSnapshotWithPendingTail(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	f := newMeetingSummaryFixture(t, srv.URL, nil)
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	want := []string{"  首段" + strings.Repeat("甲", 7500), "中段" + strings.Repeat("乙", 7500), "## 假标题\n  保留原始空格  ", "？！", "末段原文"}
+	for _, text := range want[:len(want)-1] {
+		f.addFencedFinal(text, at)
+	}
+	tail, cutoffBefore := f.rawFencedFinal(want[len(want)-1], at.Add(time.Second))
+	type result struct {
+		content string
+		err     error
+	}
+	results := make(chan result, 1)
+	go func() {
+		content, err := f.model.GenerateMeetingSummary(f.ctx, f.roomID, f.sid, f.tableID)
+		results <- result{content, err}
+	}()
+	require.Eventually(t, func() bool {
+		clock, _ := f.rds.Get(f.ctx, f.snapshot().key("clock")).Int64()
+		return clock > cutoffBefore
+	}, 3*time.Second, 5*time.Millisecond)
+	later, _ := f.rawFencedFinal("这一句在截点后", at)
+	f.commitRawFinal(later)
+	f.commitRawFinal(tail)
+	select {
+	case got := <-results:
+		require.NoError(t, got.err)
+		assertLiteralDiscussion(t, got.content, want)
+		require.Contains(t, got.content, "转写超过 32 KiB 分析输入上限，分析未生成")
+		require.Zero(t, calls.Load())
+	case <-time.After(5 * time.Second):
+		t.Fatal("summary did not wait for and resolve the pending tail")
+	}
+}
+
+func assertLiteralDiscussion(t *testing.T, doc string, want []string) {
+	t.Helper()
+	before, rest, found := strings.Cut(doc, "\n## 讨论内容：\n\n")
+	require.True(t, found, "missing discussion section")
+	require.Contains(t, before, "\n参会：")
+	block, _, found := strings.Cut(rest, "\n\n## 讨论要点：\n")
+	require.True(t, found, "missing discussion points after transcript")
+	lines := strings.Split(block, "\n")
+	for i, line := range lines {
+		literal, ok := strings.CutPrefix(line, "    ")
+		require.True(t, ok, "non-literal transcript line %d", i)
+		lines[i] = literal
+	}
+	require.Equal(t, strings.Join(want, "\n"), strings.Join(lines, "\n"))
+}
+
 func TestGenerateMeetingSummaryFeatureGates(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -627,4 +684,146 @@ func TestGenerateMeetingSummaryTimeoutDoesNotWriteHistoryOrLeakBusyLock(t *testi
 	content, err := f.model.GenerateMeetingSummary(f.ctx, f.roomID, f.sid, f.tableID)
 	require.NoError(t, err)
 	require.Contains(t, content, "摘要")
+}
+
+func TestGenerateMeetingSummaryFullDiscussionOverBudget(t *testing.T) {
+	var providerCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		providerCalls.Add(1)
+		http.Error(w, "should not be called", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	f := newMeetingSummaryFixture(t, srv.URL+"/v1/ai/minutes", nil)
+	start := time.Now().UTC().Add(-30 * time.Minute)
+	require.NoError(t, f.db.Create(&dbmodels.MeetingMinutes{RoomSID: f.sid, RoomID: f.roomID, RoomTableID: f.tableID}).Error)
+
+	// Generate >32768 UTF-8 bytes AND >10000 Chinese characters.
+	// Each entry ~100 Chinese chars = ~300 bytes UTF-8.
+	// 350 entries × 100 chars = 35,000 chars, ~105 KiB UTF-8.
+	var entries []dbmodels.MeetingMinutesEntry
+	var wantBodies []string
+	seq := int64(2000)
+	for i := 0; i < 350; i++ {
+		at := start.Add(time.Duration(i) * 5 * time.Second)
+		// Generate ~100 Chinese characters per entry
+		text := fmt.Sprintf("会议讨论第%03d条：关于产品功能优化、用户体验提升、技术架构演进、团队协作流程、项目交付质量、安全合规要求、性能监控指标、成本控制策略、市场推广方案、客户反馈处理等多个维度的深入分析与决策讨论。", i)
+		value := seq
+		seq++
+		entries = append(entries, dbmodels.MeetingMinutesEntry{
+			RoomSID: f.sid, EntryKey: uuid.NewString(), At: at, AcceptedSeq: &value, Text: text,
+		})
+		wantBodies = append(wantBodies, text)
+	}
+	require.NoError(t, f.db.CreateInBatches(entries, 100).Error)
+
+	// Verify test data meets requirements
+	allText := strings.Join(wantBodies, "\n")
+	runeCount := len([]rune(allText))
+	byteCount := len(allText)
+	require.Greater(t, byteCount, 32768, "test data must exceed 32 KiB")
+	require.Greater(t, runeCount, 10000, "test data must exceed 10,000 Chinese characters")
+	t.Logf("Test data: %d UTF-8 bytes, %d characters", byteCount, runeCount)
+
+	// Accepted before the request starts
+	f.addFencedFinal("请求前已定稿。", start.Add(29*time.Minute))
+	wantBodies = append(wantBodies, "请求前已定稿。")
+
+	// Pre-cutoff pending entry (should be included after commit)
+	tailEntry, _ := f.rawFencedFinal("请求前已接纳但仍在途。", start.Add(29*time.Minute+30*time.Second))
+	wantBodies = append(wantBodies, "请求前已接纳但仍在途。")
+
+	clockBefore, err := f.rds.Get(f.ctx, f.snapshot().key("clock")).Int64()
+	require.NoError(t, err)
+
+	type result struct {
+		content string
+		err     error
+	}
+	results := make(chan result, 1)
+	requestCtx, cancel := context.WithTimeout(f.ctx, 15*time.Second)
+	defer cancel()
+	go func() {
+		content, err := f.model.GenerateMeetingSummary(requestCtx, f.roomID, f.sid, f.tableID)
+		results <- result{content, err}
+	}()
+
+	// Wait for cutoff
+	var cutoff int64
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		value, err := f.rds.Get(f.ctx, f.snapshot().key("clock")).Int64()
+		if err == nil && value > clockBefore {
+			cutoff = value
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("request did not establish a snapshot cutoff")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// Post-cutoff entry (should be excluded)
+	postEntry, seqAfter := f.rawFencedFinal("请求后定稿不应进入。", start.Add(30*time.Minute))
+	require.Greater(t, seqAfter, cutoff)
+	f.commitRawFinal(postEntry)
+
+	// Commit the pending tail entry
+	f.commitRawFinal(tailEntry)
+
+	select {
+	case got := <-results:
+		require.NoError(t, got.err)
+		require.True(t, strings.HasPrefix(got.content, "# 会议纪要\n"))
+		require.Equal(t, 1, countLevelOneHeadings(got.content))
+
+		// Verify section structure
+		require.Contains(t, got.content, "参会：")
+		require.Contains(t, got.content, "\n## 讨论内容：\n")
+		require.Contains(t, got.content, "\n## 讨论要点：")
+
+		// Verify discussion section appears BEFORE analysis points
+		discussionIdx := strings.Index(got.content, "\n## 讨论内容：\n")
+		pointsIdx := strings.Index(got.content, "\n## 讨论要点：")
+		require.Greater(t, pointsIdx, discussionIdx, "讨论内容 must appear before 讨论要点")
+
+		// Verify over-budget message in analysis section
+		require.Contains(t, got.content, "## 讨论要点：\n转写超过 32 KiB 分析输入上限，分析未生成。\n")
+
+		// Verify full discussion content is preserved with indentation
+		for i, want := range wantBodies {
+			// Each line should be indented with 4 spaces
+			indented := "    " + strings.ReplaceAll(want, "\n", "\n    ")
+			require.Contains(t, got.content, indented, "missing body %d: %s", i, want[:50])
+		}
+
+		// Verify pre-cutoff entries are included
+		require.Contains(t, got.content, "请求前已定稿")
+		require.Contains(t, got.content, "请求前已接纳但仍在途")
+
+		// Verify post-cutoff entry is excluded
+		require.NotContains(t, got.content, "请求后定稿不应进入")
+
+		// Verify complete section equality
+		discussionStart := strings.Index(got.content, "\n## 讨论内容：\n") + len("\n## 讨论内容：\n")
+		discussionEnd := strings.Index(got.content[discussionStart:], "\n## ")
+		if discussionEnd < 0 {
+			discussionEnd = len(got.content)
+		} else {
+			discussionEnd += discussionStart
+		}
+		discussionSection := strings.TrimSpace(got.content[discussionStart:discussionEnd])
+
+		// Each body should appear exactly once, indented
+		for _, body := range wantBodies {
+			indented := "    " + strings.ReplaceAll(body, "\n", "\n    ")
+			require.Contains(t, discussionSection, indented)
+		}
+
+	case <-time.After(10 * time.Second):
+		t.Fatal("meeting summary request did not finish")
+	}
+
+	// Verify zero provider calls (over budget)
+	require.EqualValues(t, 0, providerCalls.Load(), "provider should not be called when over budget")
 }
