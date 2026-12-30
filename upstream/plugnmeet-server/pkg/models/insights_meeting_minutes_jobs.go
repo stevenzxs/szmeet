@@ -162,7 +162,7 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 			LiteralBodies: []string{transcript},
 		}, nil
 	}
-	
+
 	var rows []struct {
 		SpeakerID   string
 		SpeakerName string
@@ -488,13 +488,13 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 		return "", classifyHistoryMinutesError(genCtx, err)
 	}
 	content = strings.TrimSpace(content) + "\n"
-	
+
 	// If regenerating from OriginalContent for an already-Ready record, return generated content
 	// without caching (caching would fail to update and return stale content)
 	if strings.TrimSpace(record.MinutesStatus) == dbmodels.MinutesStatusReady && strings.TrimSpace(record.OriginalContent) != "" {
 		return content, nil
 	}
-	
+
 	cached, err := cacheUnifiedMeetingMinutes(s.db, record.RoomSID, content)
 	if err != nil {
 		return "", ErrMinutesUnavailable
