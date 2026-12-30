@@ -357,27 +357,12 @@ func writeMeetingDiscussion(out *strings.Builder, bodies []string) {
 		out.WriteString("未记录\n")
 		return
 	}
-	// DEBUG: Log first few bodies to diagnose indentation issue
-	if len(bodies) > 0 {
-		logrus.Infof("writeMeetingDiscussion: total bodies=%d", len(bodies))
-		for i := 0; i < 3 && i < len(bodies); i++ {
-			preview := bodies[i]
-			if len(preview) > 50 {
-				preview = preview[:50]
-			}
-			logrus.Infof("  body[%d]: %q", i, preview)
-		}
-	}
 	// Indentation keeps original transcript text from becoming headings, links,
 	// HTML, or closing fences. Do not normalize, deduplicate, or filter speech.
-	for idx, body := range bodies {
+	for _, body := range bodies {
 		lines := strings.Split(body, "\n")
-		for lineIdx, line := range lines {
-			toWrite := "    " + line + "\n"
-			if idx < 3 && lineIdx < 2 {
-				logrus.Infof("  Writing body[%d] line[%d]: %q", idx, lineIdx, toWrite)
-			}
-			out.WriteString(toWrite)
+		for _, line := range lines {
+			out.WriteString("    " + line + "\n")
 		}
 	}
 }

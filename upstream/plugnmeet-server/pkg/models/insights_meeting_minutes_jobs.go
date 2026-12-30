@@ -144,10 +144,8 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 	if strings.TrimSpace(legacyContent) != "" {
 		transcript, legacyParticipants, ok := parseLegacyMeetingMinutesTranscript(legacyContent)
 		if !ok {
-			fmt.Printf("DEBUG: parseLegacyMeetingMinutesTranscript returned false for content: %q\n", legacyContent)
 			return nil, nil
 		}
-		fmt.Printf("DEBUG: parsed legacy content successfully, transcript: %q, participants: %v\n", transcript, legacyParticipants)
 		overBudget := len(transcript) > meetingSummaryMaxBytes
 		if overBudget {
 			// Legacy content over budget: preserve for export but skip analysis
@@ -158,7 +156,6 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 				LiteralBodies: []string{transcript},
 			}, nil
 		}
-		fmt.Printf("DEBUG: creating archivedMinutesSource with LiteralBodies: %q\n", []string{transcript})
 		return &archivedMinutesSource{
 			Transcript:    transcript,
 			Participants:  legacyParticipants,
@@ -422,43 +419,33 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 		}
 	}
 	if s == nil || s.db == nil {
-		fmt.Printf("DEBUG: s or s.db is nil\n")
 		return "", ErrMinutesUnavailable
 	}
-	fmt.Printf("DEBUG: calling loadArchivedMinutesSource with OriginalContent: %q\n", record.OriginalContent)
 	source, err := loadArchivedMinutesSource(ctx, s.db, record.RoomSID, record.OriginalContent)
 	if err != nil {
-		fmt.Printf("DEBUG: loadArchivedMinutesSource returned error: %v\n", err)
 		return "", ErrMinutesUnavailable
 	}
 	if source == nil {
-		fmt.Printf("DEBUG: loadArchivedMinutesSource returned nil source\n")
 		return "", ErrMinutesNotFound
 	}
-	fmt.Printf("DEBUG: loadArchivedMinutesSource succeeded: TooLarge=%v, Transcript=%q, LiteralBodies=%v\n", source.TooLarge, source.Transcript, len(source.LiteralBodies))
 
 	token, err := s.acquireMinutesGenerationLock(ctx, record.RoomSID)
 	if err != nil {
-		fmt.Printf("DEBUG: acquireMinutesGenerationLock failed: %v\n", err)
 		if errors.Is(err, errMinutesLockBusy) {
 			return "", ErrMinutesGenerating
 		}
 		return "", ErrMinutesUnavailable
 	}
 	defer s.releaseMinutesGenerationLock(record.RoomSID, token)
-	fmt.Printf("DEBUG: acquired lock, token=%q\n", token)
 
 	// Skip fresh-record check when regenerating from OriginalContent
 	if strings.TrimSpace(record.OriginalContent) == "" {
 		if fresh, err := loadHistoryMinutesRecord(ctx, s.db, record.RoomSID); err == nil {
-			fmt.Printf("DEBUG: loaded fresh record: status=%q, hasUnifiedFormat=%v\n", fresh.MinutesStatus, looksLikeUnifiedMeetingMinutes(fresh.MinutesContent))
 			switch strings.TrimSpace(fresh.MinutesStatus) {
 			case dbmodels.MinutesStatusReady:
 				if looksLikeUnifiedMeetingMinutes(fresh.MinutesContent) {
-					fmt.Printf("DEBUG: returning fresh cached content\n")
 					return fresh.MinutesContent, nil
 				}
-				fmt.Printf("DEBUG: fresh content doesn't look unified, returning ErrMinutesUnavailable\n")
 				return "", ErrMinutesUnavailable
 		case dbmodels.MinutesStatusGenerating:
 			return "", ErrMinutesGenerating
@@ -473,32 +460,24 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 		}
 		}
 	} else {
-		fmt.Printf("DEBUG: skipping fresh-record check because OriginalContent is set\n")
+		// When OriginalContent is set, skip fresh-record check and proceed with regeneration
 	}
 
 	genCtx, cancel := context.WithTimeout(ctx, meetingSummaryTimeout)
 	defer cancel()
-	fmt.Printf("DEBUG: calling buildHistoryMinutesMetadata\n")
 	metadata, err := buildHistoryMinutesMetadata(genCtx, s.db, record.RoomID, record.RoomSID, record.RoomTableID, source.Participants, record.Title)
 	if err != nil {
-		fmt.Printf("DEBUG: buildHistoryMinutesMetadata failed: %v\n", err)
 		return "", classifyHistoryMinutesError(genCtx, err)
 	}
-	fmt.Printf("DEBUG: buildHistoryMinutesMetadata succeeded: %+v\n", metadata)
 
 	var extraction *insights.MeetingMinutesExtraction
 	if s.appConfig != nil && !source.TooLarge && source.Transcript != "" {
-		fmt.Printf("DEBUG: calling extractMinutesForArchive\n")
 		extraction, err = s.extractMinutesForArchive(genCtx, record.RoomTableID, source.Transcript)
 		if err != nil {
-			fmt.Printf("DEBUG: extractMinutesForArchive failed: %v\n", err)
 			return "", classifyHistoryMinutesError(genCtx, err)
 		}
-	} else {
-		fmt.Printf("DEBUG: skipping extractMinutesForArchive (appConfig=%v, TooLarge=%v, Transcript=%q)\n", s.appConfig != nil, source.TooLarge, source.Transcript)
 	}
 
-	fmt.Printf("DEBUG: calling renderMeetingMinutesDocument\n")
 	content, err := renderMeetingMinutesDocument(meetingMinutesRenderInput{
 		Topic: metadata.Topic, StartAt: metadata.StartAt, EndAt: metadata.EndAt,
 		Participants: metadata.Participants, Extraction: extraction,
@@ -506,10 +485,8 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 		OverBudget: source.TooLarge,
 	})
 	if err != nil {
-		fmt.Printf("DEBUG: renderMeetingMinutesDocument failed: %v\n", err)
 		return "", classifyHistoryMinutesError(genCtx, err)
 	}
-	fmt.Printf("DEBUG: renderMeetingMinutesDocument succeeded, content length: %d\n", len(content))
 	content = strings.TrimSpace(content) + "\n"
 	
 	// If regenerating from OriginalContent for an already-Ready record, return generated content
