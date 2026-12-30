@@ -144,13 +144,10 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 	if strings.TrimSpace(legacyContent) != "" {
 		transcript, legacyParticipants, ok := parseLegacyMeetingMinutesTranscript(legacyContent)
 		if !ok {
-			log.WithField("legacyContent", legacyContent).Warn("loadArchivedMinutesSource: parseLegacyMeetingMinutesTranscript returned false")
+			fmt.Printf("DEBUG: parseLegacyMeetingMinutesTranscript returned false for content: %q\n", legacyContent)
 			return nil, nil
 		}
-		log.WithFields(log.Fields{
-			"transcript": transcript,
-			"participants": legacyParticipants,
-		}).Info("loadArchivedMinutesSource: parsed legacy content successfully")
+		fmt.Printf("DEBUG: parsed legacy content successfully, transcript: %q, participants: %v\n", transcript, legacyParticipants)
 		overBudget := len(transcript) > meetingSummaryMaxBytes
 		if overBudget {
 			// Legacy content over budget: preserve for export but skip analysis
