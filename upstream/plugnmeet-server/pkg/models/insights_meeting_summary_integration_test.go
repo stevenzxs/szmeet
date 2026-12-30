@@ -568,7 +568,7 @@ func TestGenerateMeetingSummaryExportsLongSnapshotWithPendingTail(t *testing.T) 
 
 func assertLiteralDiscussion(t *testing.T, doc string, want []string) {
 	t.Helper()
-	before, rest, found := strings.Cut(doc, "\n## 讨论内容：\n\n")
+	before, rest, found := strings.Cut(doc, "\n## 讨论内容：\n")
 	require.True(t, found, "missing discussion section")
 	require.Contains(t, before, "\n参会：")
 	block, _, found := strings.Cut(rest, "\n\n## 讨论要点：\n")

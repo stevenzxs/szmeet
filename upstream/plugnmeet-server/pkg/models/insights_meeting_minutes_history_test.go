@@ -137,7 +137,7 @@ func TestHistoryReadyCacheUsesOnlyVerifiableArchivedOriginal(t *testing.T) {
 	require.NoError(t, err)
 	content, err := model.ResolveHistoryMeetingMinutes(t.Context(), *record)
 	require.NoError(t, err)
-	require.Contains(t, content, "\n## 讨论内容：\n\n未记录\n\n## 讨论要点：\n- 已存摘要\n")
+	require.Contains(t, content, "\n## 讨论内容：\n未记录\n\n## 讨论要点：\n- 已存摘要\n")
 	require.NotContains(t, content, "当前明细不属于旧快照")
 	record.OriginalContent = "# 会议纪要\n\n## 完整转写（UTC）\n\n[05:37:03] 张三(u-1):  原文。  \n"
 	content, err = model.ResolveHistoryMeetingMinutes(t.Context(), *record)
