@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -356,13 +357,34 @@ func writeMeetingDiscussion(out *strings.Builder, bodies []string) {
 		out.WriteString("未记录\n")
 		return
 	}
+	// DEBUG: Log the first few bodies and their output
+	fmt.Printf("DEBUG writeMeetingDiscussion: total bodies=%d\n", len(bodies))
 	// Indentation keeps original transcript text from becoming headings, links,
 	// HTML, or closing fences. Do not normalize, deduplicate, or filter speech.
-	for _, body := range bodies {
+	for idx, body := range bodies {
+		if idx < 3 {
+			fmt.Printf("DEBUG body[%d]=%q\n", idx, body)
+		}
 		lines := strings.Split(body, "\n")
-		for _, line := range lines {
+		if idx < 3 {
+			fmt.Printf("DEBUG body[%d] split into %d lines\n", idx, len(lines))
+		}
+		for lineIdx, line := range lines {
+			if idx < 3 && lineIdx < 3 {
+				fmt.Printf("DEBUG body[%d] line[%d]=%q, writing: %q\n", idx, lineIdx, line, "    "+line+"\n")
+			}
 			out.WriteString("    " + line + "\n")
 		}
+	}
+	// DEBUG: Show first 500 chars of output
+	s := out.String()
+	discussionStart := strings.Index(s, "## 讨论内容：")
+	if discussionStart >= 0 {
+		excerpt := s[discussionStart:]
+		if len(excerpt) > 500 {
+			excerpt = excerpt[:500]
+		}
+		fmt.Printf("DEBUG output excerpt starting from discussion:\n%s\n", excerpt)
 	}
 }
 
