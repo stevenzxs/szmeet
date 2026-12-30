@@ -94,6 +94,30 @@ func looksLikeUnifiedMeetingMinutes(content string) bool {
 		(strings.Contains(trimmed, "## 讨论要点：") || strings.Contains(trimmed, "## ✅ 决议：") || strings.Contains(trimmed, "## 📌 待办："))
 }
 
+// upgradeOldCachedMinutes adds the missing discussion section to old cached content.
+// Returns the upgraded content if the input was old-format unified minutes, or empty string otherwise.
+func upgradeOldCachedMinutes(content string) string {
+	trimmed := strings.TrimSpace(content)
+	if !strings.HasPrefix(trimmed, "# 会议纪要") {
+		return ""
+	}
+	if strings.Contains(trimmed, "## 讨论内容：") {
+		return "" // Already has discussion section
+	}
+	// Find the first section after the header
+	idx := strings.Index(trimmed, "\n\n## 讨论要点：\n")
+	if idx < 0 {
+		idx = strings.Index(trimmed, "\n\n## ✅ 决议：\n")
+	}
+	if idx < 0 {
+		idx = strings.Index(trimmed, "\n\n## 📌 待办：\n")
+	}
+	if idx < 0 {
+		return "" // No recognizable section to insert before
+	}
+	return trimmed[:idx] + "\n\n## 讨论内容：\n未记录\n" + trimmed[idx:]
+}
+
 func legacyContentHasTranscript(content string) bool {
 	_, _, ok := parseLegacyMeetingMinutesTranscript(content)
 	return ok
@@ -368,10 +392,18 @@ func (s *InsightsModel) ResolveHistoryMeetingMinutes(ctx context.Context, record
 		if looksLikeUnifiedMeetingMinutes(record.MinutesContent) {
 			return record.MinutesContent, nil
 		}
+		// Try to upgrade old cached content by adding missing discussion section
+		if upgraded := upgradeOldCachedMinutes(record.MinutesContent); upgraded != "" {
+			return upgraded, nil
+		}
 		return "", ErrMinutesUnavailable
 	}
 	if strings.TrimSpace(record.MinutesContent) != "" && looksLikeUnifiedMeetingMinutes(record.MinutesContent) {
 		return record.MinutesContent, nil
+	}
+	// Try to upgrade old cached content by adding missing discussion section
+	if upgraded := upgradeOldCachedMinutes(record.MinutesContent); upgraded != "" {
+		return upgraded, nil
 	}
 	if s == nil || s.db == nil || s.appConfig == nil {
 		return "", ErrMinutesUnavailable
