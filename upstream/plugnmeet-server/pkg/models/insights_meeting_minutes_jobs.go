@@ -158,6 +158,7 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 				LiteralBodies: []string{transcript},
 			}, nil
 		}
+		fmt.Printf("DEBUG: creating archivedMinutesSource with LiteralBodies: %q\n", []string{transcript})
 		return &archivedMinutesSource{
 			Transcript:    transcript,
 			Participants:  legacyParticipants,
