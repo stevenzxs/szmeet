@@ -139,7 +139,7 @@ func loadArchivedMinutesSource(ctx context.Context, db *gorm.DB, sid, legacyCont
 	if db == nil || sid == "" {
 		return nil, nil
 	}
-	
+
 	// If legacyContent is provided, use it exclusively to ensure verifiable archived source
 	if strings.TrimSpace(legacyContent) != "" {
 		transcript, legacyParticipants, ok := parseLegacyMeetingMinutesTranscript(legacyContent)
