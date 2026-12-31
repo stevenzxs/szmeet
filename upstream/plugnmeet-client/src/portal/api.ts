@@ -1,3 +1,5 @@
+import { extractRetryAfterSecondsFromBody, parseRetryAfterSeconds } from './retryAfter';
+
 export interface PortalUser {
   id: number;
   username: string;
@@ -25,6 +27,7 @@ export class ApiError extends Error {
     status: number,
     message: string,
     public readonly code?: string,
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.status = status;
@@ -102,6 +105,8 @@ export async function apiRequest<T>(
       res.status,
       data?.msg || `request failed (${res.status})`,
       data?.code ?? data?.error,
+      parseRetryAfterSeconds(res.headers?.get('Retry-After')) ??
+        extractRetryAfterSecondsFromBody(data),
     );
   }
   return data;
