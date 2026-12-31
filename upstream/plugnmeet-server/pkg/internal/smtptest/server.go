@@ -27,6 +27,7 @@ type Server struct {
 
 	mu         sync.Mutex
 	rejectRcpt bool
+	dataReply  string
 	messages   []Message
 }
 
@@ -56,6 +57,12 @@ func (s *Server) Close() error {
 func (s *Server) SetRejectRcpt(reject bool) {
 	s.mu.Lock()
 	s.rejectRcpt = reject
+	s.mu.Unlock()
+}
+
+func (s *Server) SetDataReply(reply string) {
+	s.mu.Lock()
+	s.dataReply = reply
 	s.mu.Unlock()
 }
 
@@ -106,10 +113,14 @@ func (s *Server) handle(conn net.Conn) {
 				inData = false
 				msg.Data = strings.Join(dataLines, "\r\n")
 				s.mu.Lock()
-				s.messages = append(s.messages, msg)
+				reply := s.dataReply
+				if reply == "" {
+					s.messages = append(s.messages, msg)
+					reply = "250 OK"
+				}
 				s.mu.Unlock()
 				dataLines = nil
-				if !write("250 OK") {
+				if !write(reply) {
 					return
 				}
 				continue

@@ -17,6 +17,7 @@ import (
 	systemsettingsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
 	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 const (
@@ -56,7 +57,8 @@ type ProductEmailCodeModel struct {
 func NewProductEmailCodeModel(db *gorm.DB, m mailer.Mailer, app *config.AppConfig, logger *logrus.Logger) *ProductEmailCodeModel {
 	var settings *systemsettingsservice.ProductAdminSystemSettingsModel
 	if db != nil && logger != nil {
-		settings = systemsettingsservice.NewProductAdminSystemSettingsModel(db, app, logger)
+		// Registration diagnostics omit SQL, parameters and raw database errors.
+		settings = systemsettingsservice.NewProductAdminSystemSettingsModel(db.Session(&gorm.Session{Logger: gormlogger.Discard}), app, logger)
 	}
 	return &ProductEmailCodeModel{
 		db:       db,
@@ -88,7 +90,8 @@ func (m *ProductEmailCodeModel) SendCode(ctx context.Context, email string) (str
 	}
 
 	var latest dbmodels.EmailVerificationCode
-	err := m.db.WithContext(ctx).Where("email = ?", email).Order("id DESC").First(&latest).Error
+	db := m.db.Session(&gorm.Session{Context: ctx, Logger: gormlogger.Discard})
+	err := db.Where("email = ?", email).Order("id DESC").First(&latest).Error
 	if err == nil {
 		if elapsed := time.Since(latest.CreatedAt); elapsed < emailCodeCooldown {
 			remaining := emailCodeCooldown - elapsed
@@ -99,11 +102,13 @@ func (m *ProductEmailCodeModel) SendCode(ctx context.Context, email string) (str
 		}
 	}
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		m.logSendCodeFailure("precheck", "database_error", 0)
 		return "", err
 	}
 
 	code, err := generateSixDigitCode()
 	if err != nil {
+		m.logSendCodeFailure("generate", "random_source_error", 0)
 		return "", err
 	}
 	usedDBSMTP, err := m.sendVerificationCode(ctx, email, code)
@@ -117,7 +122,8 @@ func (m *ProductEmailCodeModel) SendCode(ctx context.Context, email string) (str
 		CodeHash:  hashEmailCode(email, code),
 		ExpiresAt: time.Now().Add(emailCodeTTL),
 	}
-	if err := m.db.WithContext(ctx).Create(rec).Error; err != nil {
+	if err := db.Create(rec).Error; err != nil {
+		m.logSendCodeFailure("persist", "database_error", 0)
 		return "", err
 	}
 	if !usedDBSMTP && m.app != nil && m.app.ProductAuth != nil &&
@@ -125,6 +131,14 @@ func (m *ProductEmailCodeModel) SendCode(ctx context.Context, email string) (str
 		return code, nil
 	}
 	return "", nil
+}
+
+func (m *ProductEmailCodeModel) logSendCodeFailure(stage, category string, smtpStatus int) {
+	fields := logrus.Fields{"stage": stage, "error_category": category}
+	if smtpStatus != 0 {
+		fields["smtp_status"] = smtpStatus
+	}
+	m.logger.WithFields(fields).Warn("registration email code send failed")
 }
 
 // sendVerificationCode prefers the admin-saved SMTP configuration. When saved
@@ -138,18 +152,31 @@ func (m *ProductEmailCodeModel) sendVerificationCode(ctx context.Context, email,
 			if err := mailer.SendSMTPMessage(*smtpCfg, email, "Verification Code",
 				fmt.Sprintf("Your verification code is: %s (valid for 10 minutes)", code),
 				10*time.Second); err != nil {
+				m.logSendCodeFailure(mailer.SMTPFailureDetails(err))
 				return true, err
 			}
 			return true, nil
 		}
 		if !errors.Is(err, systemsettingsservice.ErrSMTPNotConfigured) {
+			switch {
+			case errors.Is(err, systemsettingsservice.ErrInvalidSMTPConfig):
+				m.logSendCodeFailure("smtp_config_validate", "invalid_config", 0)
+			case errors.Is(err, systemsettingsservice.ErrServerSecretMissing):
+				m.logSendCodeFailure("smtp_config_validate", "credential_secret_missing", 0)
+			case errors.Is(err, systemsettingsservice.ErrSecretNeedsReentry):
+				m.logSendCodeFailure("smtp_config_validate", "credential_decryption_failed", 0)
+			default:
+				m.logSendCodeFailure("smtp_config_read", "database_error", 0)
+			}
 			return false, err
 		}
 	}
 	if m.mailer == nil {
+		m.logSendCodeFailure("smtp_config_validate", "mailer_not_configured", 0)
 		return false, errors.New("mailer is not configured")
 	}
 	if err := m.mailer.SendVerificationCode(ctx, email, code); err != nil {
+		m.logSendCodeFailure(mailer.SMTPFailureDetails(err))
 		return false, err
 	}
 	return false, nil
