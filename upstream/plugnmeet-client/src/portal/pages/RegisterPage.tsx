@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest, setSessionToken } from '../api';
+import { classifyEmailCodeFailure, EMAIL_CODE_COOLDOWN_SECONDS } from '../emailCode';
 import {
   probeRegisterMode,
   registerModeCopy,
@@ -22,6 +23,7 @@ const RegisterPage: React.FC = () => {
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(false);
+  const sendingRef = useRef(false);
 
   const runProbe = useCallback(async () => {
     const requestId = ++probeRequestRef.current;
@@ -45,12 +47,14 @@ const RegisterPage: React.FC = () => {
   }, [countdown]);
 
   const sendCode = async () => {
+    if (sendingRef.current || countdown > 0) return;
     setError('');
     setDevCodeHint('');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
       setError('请输入有效的邮箱地址');
       return;
     }
+    sendingRef.current = true;
     setSending(true);
     try {
       const res = await apiRequest<{ status: boolean; dev_code?: string }>(
@@ -60,11 +64,16 @@ const RegisterPage: React.FC = () => {
           body: { email: email.trim() },
         },
       );
-      setCountdown(60);
+      setCountdown(EMAIL_CODE_COOLDOWN_SECONDS);
       if (res.dev_code) setDevCodeHint(`开发模式验证码：${res.dev_code}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '验证码发送失败');
+      const failure = classifyEmailCodeFailure(err);
+      setError(failure.message);
+      if (failure.kind === 'rate-limit') {
+        setCountdown((current) => Math.max(current, failure.cooldownSeconds));
+      }
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
