@@ -139,6 +139,18 @@ func (m *WebhookModel) roomFinished(event *livekit.WebhookEvent) {
 			}
 		}
 
+		// Scheduled product meetings are protected time boxes. If LiveKit closes
+		// the room before the scheduled end (for example after an early test
+		// exit), keep the meeting and its session data intact so the host can
+		// still join at the scheduled time; the expiry janitor owns the end.
+		if m.productSchedule != nil {
+			if mtg, sErr := m.productSchedule.GetByRoomID(m.ctx, rInfo.RoomId); sErr == nil &&
+				ShouldPreserveScheduledMeetingForReentry(mtg, time.Now().UTC()) {
+				log.Infoln("room closed by LiveKit before scheduled end — preserving scheduled meeting for re-entry")
+				return
+			}
+		}
+
 		// This means the room was ended directly by LiveKit (e.g., empty timeout),
 		// not through the plugNmeet API. We need to trigger our cleanup flow.
 		log.Warnln("room was not ended via API, triggering plugNmeet EndRoom flow")

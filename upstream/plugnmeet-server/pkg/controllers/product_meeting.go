@@ -3,6 +3,7 @@ package controllers
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -89,7 +90,7 @@ func (mc *ProductMeetingController) HandleQuickMeeting(c fiber.Ctx) error {
 		nickname = truncateRunes(user.Username, 64)
 	}
 
-	room, err := mc.allocateRoomID(c.RequestCtx(), title)
+	room, err := mc.allocateRoomID(c.RequestCtx(), title, true)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to create meeting room"})
 	}
@@ -129,6 +130,11 @@ func (mc *ProductMeetingController) HandleJoinMeeting(c fiber.Ctx) error {
 			if mtg.Status == dbmodels.MeetingStatusEnded {
 				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": models.ErrMeetingEnded.Error()})
 			}
+			// Hard deadline: no join credential may be issued at or after the
+			// scheduled end, even before the janitor flips the row to ended.
+			if models.ScheduledMeetingWindowExpired(mtg, time.Now().UTC()) {
+				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": models.ErrMeetingEnded.Error()})
+			}
 			if req.HostKey != "" {
 				if !mc.schedule.VerifyHostKey(mtg, req.HostKey) {
 					return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": models.ErrInvalidHostKey.Error()})
@@ -145,11 +151,12 @@ func (mc *ProductMeetingController) HandleJoinMeeting(c fiber.Ctx) error {
 
 	active, _, _ := mc.rooms.IsRoomActive(&plugnmeet.IsRoomActiveReq{RoomId: roomID})
 	if active == nil || !active.GetIsActive() {
-		// Only the host (via host key or owning account) can start a scheduled room.
-		if scheduled == nil || !isHost {
+		// Quick meetings can only be rejoined while active. Their meeting row may
+		// still be active while the room's timeout cleanup is running.
+		if scheduled == nil || scheduled.Kind == dbmodels.MeetingKindQuick || !isHost {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"status": false, "msg": "room is not active"})
 		}
-		room, err := mc.createRoom(c.RequestCtx(), roomID, scheduled.Title)
+		room, err := mc.createRoom(c.RequestCtx(), roomID, scheduled.Title, false, &scheduled.StartTime, &scheduled.DurationMinutes)
 		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to start scheduled meeting"})
 		}
@@ -241,8 +248,8 @@ func truncateRunes(s string, max int) string {
 	return string(r[:max])
 }
 
-func (mc *ProductMeetingController) createRoom(ctx context.Context, roomID, title string) (*plugnmeet.ActiveRoomInfo, error) {
-	return mc.rooms.CreateRoom(ctx, &plugnmeet.CreateRoomReq{
+func (mc *ProductMeetingController) createRoom(ctx context.Context, roomID, title string, isQuickMeeting bool, scheduledStartTime *time.Time, durationMinutes *int) (*plugnmeet.ActiveRoomInfo, error) {
+	req := &plugnmeet.CreateRoomReq{
 		RoomId: roomID,
 		Metadata: &plugnmeet.RoomMetadata{
 			RoomTitle:   title,
@@ -255,10 +262,34 @@ func (mc *ProductMeetingController) createRoom(ctx context.Context, roomID, titl
 				RoomDuration:            new(uint64(0)),
 			},
 		},
-	})
+	}
+	// Quick meetings use a fixed 5-minute empty timeout.
+	if isQuickMeeting {
+		emptyTimeout := uint32(300) // 5 minutes
+		req.EmptyTimeout = &emptyTimeout
+		log.Printf("[EMPTY_TIMEOUT_VERIFICATION] Room %s: isQuickMeeting=true, EmptyTimeout=%d seconds (5 minutes)", roomID, emptyTimeout)
+	} else if scheduledStartTime != nil && durationMinutes != nil {
+		// Scheduled meetings: empty_timeout = max(300, (scheduledEndTime - now) + 300)
+		// This keeps the room alive until 5 minutes after the scheduled end time.
+		scheduledEndTime := scheduledStartTime.Add(time.Duration(*durationMinutes) * time.Minute)
+		remainingSeconds := int(scheduledEndTime.Sub(time.Now()).Seconds())
+		emptyTimeoutSeconds := remainingSeconds + 300 // Add 5-minute buffer
+		if emptyTimeoutSeconds < 300 {
+			emptyTimeoutSeconds = 300 // Minimum 5 minutes
+		}
+		emptyTimeout := uint32(emptyTimeoutSeconds)
+		req.EmptyTimeout = &emptyTimeout
+		log.Printf("[EMPTY_TIMEOUT_VERIFICATION] Room %s: isQuickMeeting=false, scheduledStartTime=%v, durationMinutes=%d, EmptyTimeout=%d seconds (%.1f minutes)",
+			roomID, scheduledStartTime.Format("2006-01-02 15:04:05"), *durationMinutes, emptyTimeout, float64(emptyTimeout)/60.0)
+	} else {
+		log.Printf("[EMPTY_TIMEOUT_VERIFICATION] Room %s: isQuickMeeting=false, no scheduled time info, EmptyTimeout=nil (will use default 1800 seconds)", roomID)
+	}
+	// If neither quick nor scheduled with time info, EmptyTimeout remains nil
+	// and the application-layer default (1800 seconds / 30 minutes) will be used.
+	return mc.rooms.CreateRoom(ctx, req)
 }
 
-func (mc *ProductMeetingController) allocateRoomID(ctx context.Context, title string) (*plugnmeet.ActiveRoomInfo, error) {
+func (mc *ProductMeetingController) allocateRoomID(ctx context.Context, title string, isQuickMeeting bool) (*plugnmeet.ActiveRoomInfo, error) {
 	for attempt := 0; attempt < 5; attempt++ {
 		roomID := newProductRoomID()
 		active, _, _ := mc.rooms.IsRoomActive(&plugnmeet.IsRoomActiveReq{RoomId: roomID})
@@ -270,7 +301,7 @@ func (mc *ProductMeetingController) allocateRoomID(ctx context.Context, title st
 				continue
 			}
 		}
-		return mc.createRoom(ctx, roomID, title)
+		return mc.createRoom(ctx, roomID, title, isQuickMeeting, nil, nil)
 	}
 	return nil, fmt.Errorf("could not allocate unique room id")
 }

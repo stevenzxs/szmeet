@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mynaparrot/plugnmeet-protocol/auth"
+	"github.com/livekit/protocol/livekit"
 	"github.com/mynaparrot/plugnmeet-protocol/plugnmeet"
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	natsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/nats"
@@ -169,7 +169,14 @@ func (m *NatsModel) HandleMediaServerInfo(roomId, userId string, broadcast bool)
 		canSubscribe = true
 	}
 
-	token, err := auth.GenerateLivekitAccessToken(m.app.LivekitInfo.ApiKey, m.app.LivekitInfo.Secret, *m.app.Client.TokenValidity, c, canPublish, canSubscribe, "")
+	var roomConfig *livekit.RoomConfiguration
+	if rInfo, err := m.natsService.GetRoomInfo(roomId); err != nil {
+		log.WithError(err).Warnln("failed to get room info for livekit room configuration")
+	} else if rInfo != nil {
+		roomConfig = livekitRoomConfig(rInfo.EmptyTimeout)
+	}
+
+	token, err := generateLivekitAccessToken(m.app.LivekitInfo.ApiKey, m.app.LivekitInfo.Secret, *m.app.Client.TokenValidity, c, canPublish, canSubscribe, "", roomConfig)
 	if err != nil {
 		log.WithError(err).Errorln("failed to generate livekit token")
 		_ = m.natsService.NotifyErrorMsg(roomId, err.Error(), &userId)
@@ -190,7 +197,7 @@ func (m *NatsModel) HandleMediaServerInfo(roomId, userId string, broadcast bool)
 			UserId:  config.GetNativeTwinIdentity(userInfo.UserId),
 			IsAdmin: userInfo.IsAdmin,
 		}
-		nativeToken, err := auth.GenerateLivekitAccessToken(m.app.LivekitInfo.ApiKey, m.app.LivekitInfo.Secret, *m.app.Client.TokenValidity, nativeClaims, true, false, userInfo.UserId)
+		nativeToken, err := generateLivekitAccessToken(m.app.LivekitInfo.ApiKey, m.app.LivekitInfo.Secret, *m.app.Client.TokenValidity, nativeClaims, true, false, userInfo.UserId, roomConfig)
 		if err != nil {
 			log.WithError(err).Errorln("failed to generate native livekit token")
 			_ = m.natsService.NotifyErrorMsg(roomId, err.Error(), &userId)
