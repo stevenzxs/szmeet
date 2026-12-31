@@ -55,6 +55,12 @@ test:
       enabled: true
       description: "管理员功能"
       priority: ["P1"]
+    email-code:
+      enabled: true
+      description: "邮箱验证码功能（SMTP 配置、邮件发送、开发模式降级）"
+      method: "SCRIPT"
+      script: "docs/test/verify-email-code.mjs"
+      priority: ["P0"]
     ui:
       enabled: false
       description: "前端界面（浏览器功能回归由 test bot 在 UI 回归任务中执行，纯 REST 回归默认跳过）"

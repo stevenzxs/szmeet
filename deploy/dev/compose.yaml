@@ -66,13 +66,13 @@ services:
     volumes:
       - ../../upstream/plugnmeet-server:/src:ro
       - .rendered/plugnmeet.yaml:/config.yaml:ro
-      - ../../upstream/plugnmeet-client/dist:/app/client/dist:ro
+      - D:/docker-dir/plugnmeet/client-dist:/app/client/dist:ro
       - plugnmeet-go-mod-cache:/go/pkg/mod
       - plugnmeet-go-build-cache:/root/.cache/go-build
-      - server-log:/app/log
-      - server-upload:/app/upload
-      - recording-files:/app/recording_files
-      - server-artifacts:/app/artifacts
+      - D:/docker-dir/plugnmeet/log:/app/log
+      - D:/docker-dir/plugnmeet/upload:/app/upload
+      - D:/docker-dir/plugnmeet/recording:/app/recording_files
+      - D:/docker-dir/plugnmeet/artifacts:/app/artifacts
     environment:
       SPEECHSDK_ROOT: /opt/speechsdk
       LD_LIBRARY_PATH: /opt/speechsdk/lib/x64
@@ -106,8 +106,8 @@ services:
       DEV_PUBLIC_DOMAIN: ${DEV_PUBLIC_DOMAIN:-lan-meet.whclaw.top}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ../../upstream/plugnmeet-client/dist:/srv/client:ro
-      - ./.rendered/certs:/certs:ro
+      - D:/docker-dir/plugnmeet/client-dist:/srv/client:ro
+      - D:/docker-dir/plugnmeet/certs:/certs:ro
     networks:
       default:
         aliases:
@@ -115,7 +115,7 @@ services:
           - "${DEV_PUBLIC_DOMAIN:-lan-meet.whclaw.top}"
     depends_on:
       plugnmeet-api:
-        condition: service_started
+        condition: service_healthy
 
   recorder:
     build:

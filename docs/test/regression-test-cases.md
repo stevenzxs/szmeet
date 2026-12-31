@@ -96,6 +96,74 @@
 
 ---
 
+### TC-AUTH-005: 发送邮箱验证码（普通用户注册）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+
+**前置条件**:
+- 运行中的 API 启动配置 `product_auth.email.provider: smtp`、`return_dev_code: false`，且同一段的 SMTP 地址、端口、发件人及必要凭据有效。
+- 已明确授权本次使用一个可查收的专用测试收件箱。后台「系统设置 → SMTP」保存的配置和测试邮件是独立链路，不能替代注册发信验收。
+
+**请求**:
+- 方法: POST
+- 端点: /api/v1/auth/email-code
+- 请求头: Content-Type: application/json
+- 请求体:
+```json
+{"email":"<已授权测试邮箱>"}
+```
+
+**预期**:
+- **SMTP 接受**：运行配置确认是 SMTP；注册接口返回 HTTP 200、`status: true`，且完全不含 `dev_code`。成功响应来自同步 SMTP 调用；记录为接受通过。
+- **实际送达**：在发起请求后 1 分钟内，独立检查已授权收件箱，确认本次注册验证码邮件到达、主题为验证码、正文含 6 位验证码。只有同时满足 SMTP 接受、响应无 `dev_code`、实际收件才判用例通过。
+- 未检查收件箱或无授权时记「未验证」；已检查且超时未见本次邮件时，送达记「失败」。记录 UTC 请求/收件时间和脱敏证据，禁止记录验证码、邮箱原值、凭据、令牌或明文邮件。
+
+**验证方式**:
+- 方法: SCRIPT + 独立收件箱核验。运行 `node docs/test/verify-email-code.mjs --case TC-AUTH-005`；由授权方通过环境变量 `TEST_EMAIL` 提供地址、`TEST_EMAIL_AUTHORIZED=1` 显式确认。脚本只判 SMTP 接受，收件核验填入报告。
+
+**状态**: ⬜ 未测
+
+**备注**:
+- 不自动生成地址，不发送给猜测的地址；复测使用同一授权地址应遵守验证码冷却时间。
+
+---
+
+### TC-AUTH-006: 显式 log provider 的开发模式行为
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P1 |
+
+**前置条件**:
+- 确认本机 API 的启动配置为 `product_auth.email.provider: log`，并读取实际 `return_dev_code`；SMTP 出错不应判定为自动切换到 `log`。
+
+**请求**:
+- 方法: POST
+- 端点: /api/v1/auth/email-code
+- 请求头: Content-Type: application/json
+- 请求体:
+```json
+{"email":"qa-email-code-<UUID>@example.invalid"}
+```
+
+**预期**:
+- HTTP状态码: 200
+- 响应包含 `status: true`。
+- 容器日志须有本次唯一测试请求对应的开发验证码条目。脚本只输出是否匹配。
+- `return_dev_code: true` 时响应含六位开发验证码；`false` 时不得含 `dev_code`。脚本只输出字段存在与否。
+
+**验证方式**:
+- 方法: 运行 `node docs/test/verify-email-code.mjs --case TC-AUTH-006`，检查响应和当次新日志。
+
+**状态**: ⬜ 未测
+
+**备注**:
+- 通过仅代表日志模式，不计为 SMTP 接受或实际送达。生产环境不应启用日志模式或开发验证码。
+
+---
+
 ## 二、系统设置模块 (SETTINGS)
 
 ### TC-SETTINGS-001: 获取系统设置
