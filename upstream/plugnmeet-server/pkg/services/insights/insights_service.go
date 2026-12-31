@@ -6,7 +6,6 @@ import (
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights"
-	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/azure"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/bailian"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/google"
 	"github.com/mynaparrot/plugnmeet-server/pkg/insights/providers/management"
@@ -34,8 +33,6 @@ func NewProvider(args *ProviderArgs) (insights.Provider, error) {
 		"provider": args.ProviderType,
 	})
 	switch args.ProviderType {
-	case config.ProviderAzure:
-		return azure.NewProvider(args.ProviderAccount, args.ServiceConfig, log)
 	case config.ProviderGoogle:
 		return google.NewProvider(args.Ctx, args.ProviderAccount, args.ServiceConfig, log)
 	case config.ProviderOpenAI:

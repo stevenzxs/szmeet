@@ -216,7 +216,7 @@ func TestApplyMeetingNotesRuntimeCredentials_UnknownProvider(t *testing.T) {
 	account := &config.ProviderAccount{ID: "system-settings-bailian"}
 	runtimeCfg := &systemsettingstypes.MeetingNotesRuntimeConfig{
 		Enabled:  true,
-		Provider: "azure",
+		Provider: "google",
 	}
 
 	got, provider, err := applyMeetingNotesRuntimeCredentials(runtimeCfg, account, config.ProviderBailian)
@@ -230,19 +230,18 @@ func TestApplyMeetingNotesRuntimeCredentials_UnknownProvider(t *testing.T) {
 func TestApplySystemSettingsCredentialsForService_SkipsNonBailian(t *testing.T) {
 	model := &InsightsModel{}
 	account := &config.ProviderAccount{
-		ID: "azure-default",
+		ID: "google-default",
 		Credentials: config.CredentialsConfig{
-			APIKey: "azure-key",
-			Region: "eastus",
+			APIKey: "google-key",
 		},
 	}
-	serviceConfig := &config.ServiceConfig{Provider: config.ProviderAzure, ID: "azure-default"}
+	serviceConfig := &config.ServiceConfig{Provider: config.ProviderGoogle, ID: "google-default"}
 
 	got, provider, err := model.applySystemSettingsCredentialsForService(context.Background(), serviceConfig, account)
 	assert.NoError(t, err)
 	assert.Same(t, account, got)
-	assert.Equal(t, config.ProviderAzure, provider)
-	assert.Equal(t, "azure-key", got.Credentials.APIKey)
+	assert.Equal(t, config.ProviderGoogle, provider)
+	assert.Equal(t, "google-key", got.Credentials.APIKey)
 }
 
 // TestApplySystemSettingsCredentials_DoesNotAffectOtherProviders verifies that
@@ -261,10 +260,9 @@ func TestApplySystemSettingsCredentials_DoesNotAffectOtherProviders(t *testing.T
 
 	// Mock verification
 	originalAccount := &config.ProviderAccount{
-		ID: "azure-default",
+		ID: "google-default",
 		Credentials: config.CredentialsConfig{
-			APIKey: "azure-key",
-			Region: "eastus",
+			APIKey: "google-key",
 		},
 		Options: map[string]interface{}{
 			"language": "en-US",
@@ -272,8 +270,8 @@ func TestApplySystemSettingsCredentials_DoesNotAffectOtherProviders(t *testing.T
 	}
 
 	// The bridge should return the original account unchanged for non-bailian/non-mgmt providers
-	assert.Equal(t, "azure-default", originalAccount.ID)
-	assert.Equal(t, "azure-key", originalAccount.Credentials.APIKey)
+	assert.Equal(t, "google-default", originalAccount.ID)
+	assert.Equal(t, "google-key", originalAccount.Credentials.APIKey)
 }
 
 // TestGetMeetingNotesRuntimeConfig_OnlySelectedProviderDecrypted verifies that
@@ -350,7 +348,7 @@ func TestConfigurationBridge_Scenarios(t *testing.T) {
 		{
 			name:                "unknown provider - no override",
 			meetingNotesEnabled: true,
-			provider:            "azure",
+			provider:            "google",
 			expectedResult:      "no-override",
 		},
 	}

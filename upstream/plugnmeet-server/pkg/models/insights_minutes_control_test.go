@@ -38,7 +38,7 @@ func TestMinutesTranscriptionControl(t *testing.T) {
 	roomID, ttl := "minutes-"+uuid.NewString(), time.Minute
 	app := &config.AppConfig{
 		Insights: newTestInsightsConfig(map[insights.ServiceType]*config.ServiceConfig{
-			insights.ServiceTypeTranscription: {Provider: config.ProviderAzure, ID: "azure-default"},
+			insights.ServiceTypeTranscription: {Provider: config.ProviderBailian, ID: "system-settings-bailian"},
 		}),
 		NatsInfo:  config.NatsInfo{DefaultTTL: &ttl, RoomStreamName: roomID, Subjects: config.NatsSubjects{SystemPublic: "test.public"}},
 		RedisInfo: config.RedisInfo{DefaultTTL: &ttl},

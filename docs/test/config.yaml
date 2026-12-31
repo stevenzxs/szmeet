@@ -129,6 +129,11 @@ test:
       description: "MariaDB 字符排序规则与 FK 回归（MariaDB Error 1267：历史会议列表 pnm_scheduled_meetings.room_id 与 pnm_recordings.room_id/pnm_room_artifacts.room_id JOIN；会后归档/历史纪要 pnm_room_info.sid 与 pnm_meeting_minutes.room_sid JOIN；pnm_recordings.room_sid FK 必须保留；覆盖真实历史列表、真实归档/历史纪要下载与 SQL 兼容性、当前 schema、install.sql 全新初始化与启动 AutoMigrate 覆盖；verify-mariadb-collation-regression.mjs；纯 REST 回归跳过）"
       priority: ["P0"]
 
+    ecr:
+      enabled: false
+      description: "邮箱验证码发送 429/发送失败回归（用户反馈自动收录；单次发送不误 429、发送失败不占用 60 秒冷却、429 提示为中文可理解文案、反代后限流不共享同一 IP 桶、真实 Chromium 注册页发送验证码失败提示中文化；由 test bot 通过 docs/test/verify-email-code-rate-limit.mjs 与 docs/test/verify-email-code-register-ui.mjs 执行，纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
+
 notification:
   enabled: false
   trigger: "on_failure"

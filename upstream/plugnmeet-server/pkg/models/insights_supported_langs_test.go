@@ -18,10 +18,10 @@ func newTestInsightsConfig(services map[insights.ServiceType]*config.ServiceConf
 			config.ProviderBailian: {
 				{ID: "system-settings-bailian"},
 			},
-			config.ProviderAzure: {
+			config.ProviderOpenAI: {
 				{
-					ID:          "azure-default",
-					Credentials: config.CredentialsConfig{APIKey: "test-key", Region: "eastus"},
+					ID:          "openai-default",
+					Credentials: config.CredentialsConfig{APIKey: "test-key"},
 				},
 			},
 		},
@@ -66,13 +66,13 @@ func TestGetSupportedLanguagesForService_InsightsNotConfigured_ReturnsError(t *t
 }
 
 // TestGetSupportedLanguagesForService_ConfiguredService_ReturnsLanguages verifies the
-// happy path for a configured service (Azure has an offline, hard-coded language map and
+// happy path for a configured service (OpenAI has an offline, hard-coded language map and
 // skips the system-settings credential bridge, so no DB is needed here).
 func TestGetSupportedLanguagesForService_ConfiguredService_ReturnsLanguages(t *testing.T) {
 	conf := newTestInsightsConfig(map[insights.ServiceType]*config.ServiceConfig{
 		insights.ServiceTypeTranscription: {
-			Provider: config.ProviderAzure,
-			ID:       "azure-default",
+			Provider: config.ProviderOpenAI,
+			ID:       "openai-default",
 		},
 	})
 	m := newTestInsightsModel(conf)
@@ -88,8 +88,8 @@ func TestGetSupportedLanguagesForService_ConfiguredService_ReturnsLanguages(t *t
 func TestGetSupportedLanguagesForService_ConfiguredButAccountMissing_ReturnsError(t *testing.T) {
 	conf := newTestInsightsConfig(map[insights.ServiceType]*config.ServiceConfig{
 		insights.ServiceTypeTranslation: {
-			Provider: config.ProviderAzure,
-			ID:       "azure-missing-account",
+			Provider: config.ProviderOpenAI,
+			ID:       "openai-missing-account",
 		},
 	})
 	m := newTestInsightsModel(conf)
@@ -146,8 +146,8 @@ func TestSetRoomDefaults_KeepsTranslationCapability_WhenServiceConfigured(t *tes
 				ID:       "system-settings-bailian",
 			},
 			insights.ServiceTypeTranslation: {
-				Provider: config.ProviderAzure,
-				ID:       "azure-default",
+				Provider: config.ProviderOpenAI,
+				ID:       "openai-default",
 			},
 		}),
 	}}

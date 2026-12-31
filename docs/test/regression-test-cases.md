@@ -164,6 +164,44 @@
 
 ---
 
+### TC-AUTH-007: 邮箱验证码发送 429（冷却/限流）与提示（用户反馈自动收录）
+
+| 字段 | 内容 |
+|------|------|
+| 优先级 | P0 |
+
+**前置条件**:
+- 本地 `deploy/dev` 入口 `http://localhost:18080` 可用；测试只用保留域名 `example.invalid`，不向任何真实用户邮箱发信，不记录邮箱原值、验证码、凭据或令牌。
+- 本用例沉淀 2026-12-31 用户反馈：注册页 `POST /api/v1/auth/email-code` 返回 429。实测存在两条 429 来源：同一邮箱 60 秒冷却（`please wait before requesting another code`）与按 IP 的 20 次/分钟限流（`too many requests, please try again later`）。
+
+**请求**:
+- 方法: POST
+- 端点: /api/v1/auth/email-code
+- 请求头: Content-Type: application/json（限流共享桶验证时附加不同 `X-Forwarded-For`）
+- 请求体:
+```json
+{"email":"qa-<label>-<随机>@example.invalid"}
+```
+
+**预期**:
+- **TC-AUTH-007A**：正常一次发送应返回 HTTP 200、`status: true`；若发送失败（非 200），同一邮箱立即重试不得返回 429 冷却（失败请求不得占用 60 秒冷却）。
+- **TC-AUTH-007B**：冷却/限流返回的 429 `msg` 必须为中文可理解文案（前端直接展示该文案，不得暴露英文内部提示）。
+- **TC-AUTH-007C**：20 次/分钟限流必须作用于真实客户端（可信代理真实 IP）或邮箱维度；反代（Caddy）后不得让所有客户端共享同一个 IP 桶，不同 `X-Forwarded-For` 且不同邮箱的请求不应在第 21 次前互相触发 `too many requests` 429。
+- **TC-AUTH-007D（真实 Chromium 注册页）**：本地 Docker 普通用户注册页首次点击「发送验证码」不得失败或返回 429；失败/限流时页面错误提示必须为中文可理解文案（不得出现 `failed to send verification code` 等英文内部文案），并保留截图与结构化 JSON 证据。
+- 任一断言不满足即判失败，并记录实际 HTTP 状态序列与脱敏提示。
+
+**验证方式**:
+- 方法: SCRIPT（API）+ 浏览器黑盒。
+  - API：运行 `node docs/test/verify-email-code-rate-limit.mjs`（全量）或 `--case TC-AUTH-007A|B|C` 单跑；结构化证据默认写入 `artifacts/test-reports/email-code-rate-limit-latest/email-code-rate-limit-results.json`。
+  - 浏览器：运行 `node docs/test/verify-email-code-register-ui.mjs --case TC-AUTH-007D`（真实 Chromium，只访问本地入口，仅使用 `example.invalid` 保留域名，保存截图与 JSON）。
+
+**状态**: ⚠️ 部分通过（2026-12-31 13:47–13:48 本地复现全部失败；14:00 前端修复复验：D2/D3/D4/D5 通过——500 显示中文「验证码发送失败，请稍后重试」且可重试，拦截模拟 429 显示中文「验证码发送过于频繁，请在 60 秒后重试」、按钮「60s 后重发」禁用；D1 仍失败——首次发送 HTTP 500，阻塞在后端 SMTP 与限流/冷却修复）。前端证据：`docs/test/reports/email-code-429-evidence/frontend-fix-recheck/`。
+
+**备注**:
+- 相关根因（供修复方核对）：本地 `product_auth.email.provider: smtp` 但 `config.yaml` 未提供 SMTP 主机/端口/凭据，且注册发信 mailer 只读启动配置、不读后台系统设置里已保存的 SMTP（`pnm_system_settings.smtp_config` 已配置 `smtp.126.com:465` SSL/TLS，摘要/凭据字段非空，未输出明文）；`SendCode` 在调用 mailer 前就写入验证码记录导致失败也进入冷却；`emailLimiter` 使用 `c.IP()` 且未配置 `client.proxy_conf`，反代后共享来源 IP 桶；且 limiter 对非法请求（400）与失败请求（500）同样计数。
+
+---
+
 ## 二、系统设置模块 (SETTINGS)
 
 ### TC-SETTINGS-001: 获取系统设置

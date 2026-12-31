@@ -11,7 +11,6 @@ import (
 type ProviderType string
 
 const (
-	ProviderAzure              ProviderType = "azure"
 	ProviderGoogle             ProviderType = "google"
 	ProviderOpenAI             ProviderType = "openai"
 	ProviderBailian            ProviderType = "bailian"
@@ -30,7 +29,7 @@ type ModelPricing struct {
 // InsightsConfig is the main config block for the insights feature.
 type InsightsConfig struct {
 	Enabled bool `yaml:"enabled"`
-	// The key is the provider type ("azure", "google", "openai"), the value is a list of accounts.
+	// The key is the provider type ("google", "openai"), the value is a list of accounts.
 	Providers map[ProviderType][]ProviderAccount      `yaml:"providers"`
 	Services  map[insights.ServiceType]*ServiceConfig `yaml:"services"`
 }
