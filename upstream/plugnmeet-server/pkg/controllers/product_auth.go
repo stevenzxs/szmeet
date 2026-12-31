@@ -2,6 +2,8 @@ package controllers
 
 import (
 	"errors"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,9 +58,30 @@ func (pc *ProductAuthController) HandleSendEmailCode(c fiber.Ctx) error {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": err.Error()})
 		}
 		if errors.Is(err, models.ErrEmailCodeCooldown) {
-			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{"status": false, "msg": err.Error()})
+			retryAfter := 60
+			var cooldownErr *models.EmailCodeCooldownError
+			if errors.As(err, &cooldownErr) && cooldownErr.RetryAfter > 0 {
+				retryAfter = int(math.Ceil(cooldownErr.RetryAfter.Seconds()))
+				if retryAfter < 1 {
+					retryAfter = 1
+				}
+				if retryAfter > 60 {
+					retryAfter = 60
+				}
+			}
+			c.Set(fiber.HeaderRetryAfter, strconv.Itoa(retryAfter))
+			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
+				"status":              false,
+				"msg":                 err.Error(),
+				"code":                "email_code_cooldown",
+				"retry_after_seconds": retryAfter,
+			})
 		}
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to send verification code"})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"status": false,
+			"msg":    "验证码发送失败，请稍后重试",
+			"code":   "email_code_send_failed",
+		})
 	}
 	resp := fiber.Map{"status": true}
 	if devCode != "" {

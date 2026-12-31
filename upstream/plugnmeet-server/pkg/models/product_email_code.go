@@ -14,6 +14,7 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
 	"github.com/mynaparrot/plugnmeet-server/pkg/services/mailer"
+	systemsettingsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
 	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -25,24 +26,44 @@ const (
 )
 
 var (
-	ErrEmailCodeCooldown = errors.New("please wait before requesting another code")
+	ErrEmailCodeCooldown = errors.New("验证码发送过于频繁，请稍后再试")
 	ErrEmailCodeInvalid  = errors.New("invalid or expired verification code")
 	ErrInvalidEmail      = errors.New("invalid email address")
 )
 
+// EmailCodeCooldownError carries the remaining cooldown so HTTP callers can
+// return Retry-After while errors.Is(err, ErrEmailCodeCooldown) still works.
+type EmailCodeCooldownError struct {
+	RetryAfter time.Duration
+}
+
+func (e *EmailCodeCooldownError) Error() string {
+	return ErrEmailCodeCooldown.Error()
+}
+
+func (e *EmailCodeCooldownError) Unwrap() error {
+	return ErrEmailCodeCooldown
+}
+
 type ProductEmailCodeModel struct {
-	db     *gorm.DB
-	mailer mailer.Mailer
-	app    *config.AppConfig
-	logger *logrus.Entry
+	db       *gorm.DB
+	mailer   mailer.Mailer
+	app      *config.AppConfig
+	logger   *logrus.Entry
+	settings *systemsettingsservice.ProductAdminSystemSettingsModel
 }
 
 func NewProductEmailCodeModel(db *gorm.DB, m mailer.Mailer, app *config.AppConfig, logger *logrus.Logger) *ProductEmailCodeModel {
+	var settings *systemsettingsservice.ProductAdminSystemSettingsModel
+	if db != nil && logger != nil {
+		settings = systemsettingsservice.NewProductAdminSystemSettingsModel(db, app, logger)
+	}
 	return &ProductEmailCodeModel{
-		db:     db,
-		mailer: m,
-		app:    app,
-		logger: logger.WithField("model", "product_email_code"),
+		db:       db,
+		mailer:   m,
+		app:      app,
+		logger:   logger.WithField("model", "product_email_code"),
+		settings: settings,
 	}
 }
 
@@ -68,8 +89,14 @@ func (m *ProductEmailCodeModel) SendCode(ctx context.Context, email string) (str
 
 	var latest dbmodels.EmailVerificationCode
 	err := m.db.WithContext(ctx).Where("email = ?", email).Order("id DESC").First(&latest).Error
-	if err == nil && time.Since(latest.CreatedAt) < emailCodeCooldown {
-		return "", ErrEmailCodeCooldown
+	if err == nil {
+		if elapsed := time.Since(latest.CreatedAt); elapsed < emailCodeCooldown {
+			remaining := emailCodeCooldown - elapsed
+			if remaining <= 0 {
+				remaining = time.Second
+			}
+			return "", &EmailCodeCooldownError{RetryAfter: remaining}
+		}
 	}
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", err
@@ -77,6 +104,12 @@ func (m *ProductEmailCodeModel) SendCode(ctx context.Context, email string) (str
 
 	code, err := generateSixDigitCode()
 	if err != nil {
+		return "", err
+	}
+	usedDBSMTP, err := m.sendVerificationCode(ctx, email, code)
+	if err != nil {
+		// A failed send must not create a verification record or start the
+		// 60-second cooldown; the same address can retry immediately.
 		return "", err
 	}
 	rec := &dbmodels.EmailVerificationCode{
@@ -87,14 +120,39 @@ func (m *ProductEmailCodeModel) SendCode(ctx context.Context, email string) (str
 	if err := m.db.WithContext(ctx).Create(rec).Error; err != nil {
 		return "", err
 	}
-	if err := m.mailer.SendVerificationCode(ctx, email, code); err != nil {
-		return "", err
-	}
-	if m.app != nil && m.app.ProductAuth != nil &&
+	if !usedDBSMTP && m.app != nil && m.app.ProductAuth != nil &&
 		m.app.ProductAuth.Email.Provider == "log" && m.app.ProductAuth.Email.ReturnDevCode {
 		return code, nil
 	}
 	return "", nil
+}
+
+// sendVerificationCode prefers the admin-saved SMTP configuration. When saved
+// configuration exists it is authoritative and any JSON/decryption/delivery
+// error fails closed; only an absent/empty saved configuration falls back to
+// the startup mailer (startup SMTP or explicit log provider).
+func (m *ProductEmailCodeModel) sendVerificationCode(ctx context.Context, email, code string) (bool, error) {
+	if m.settings != nil {
+		smtpCfg, err := m.settings.GetSMTPRuntimeConfig(ctx)
+		if err == nil {
+			if err := mailer.SendSMTPMessage(*smtpCfg, email, "Verification Code",
+				fmt.Sprintf("Your verification code is: %s (valid for 10 minutes)", code),
+				10*time.Second); err != nil {
+				return true, err
+			}
+			return true, nil
+		}
+		if !errors.Is(err, systemsettingsservice.ErrSMTPNotConfigured) {
+			return false, err
+		}
+	}
+	if m.mailer == nil {
+		return false, errors.New("mailer is not configured")
+	}
+	if err := m.mailer.SendVerificationCode(ctx, email, code); err != nil {
+		return false, err
+	}
+	return false, nil
 }
 
 func (m *ProductEmailCodeModel) VerifyAndConsume(ctx context.Context, email, code string) error {

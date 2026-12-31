@@ -2,10 +2,7 @@ package mailer
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
-	"net"
-	"net/smtp"
 	"time"
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
@@ -17,7 +14,8 @@ type Mailer interface {
 }
 
 type LogMailer struct {
-	logger *logrus.Entry
+	logger       *logrus.Entry
+	logSensitive bool
 }
 
 type SMTPMailer struct {
@@ -26,68 +24,47 @@ type SMTPMailer struct {
 }
 
 func New(cfg *config.AppConfig, logger *logrus.Logger) Mailer {
-	emailCfg := cfg.ProductAuth.Email
+	var emailCfg config.EmailConfig
+	if cfg != nil && cfg.ProductAuth != nil {
+		emailCfg = cfg.ProductAuth.Email
+	}
 	if emailCfg.Provider == "smtp" {
 		return &SMTPMailer{cfg: emailCfg, logger: logger.WithField("service", "mailer")}
 	}
-	return &LogMailer{logger: logger.WithField("service", "mailer")}
+	return &LogMailer{
+		logger:       logger.WithField("service", "mailer"),
+		logSensitive: emailCfg.LogVerificationDetails(),
+	}
 }
 
 func (l *LogMailer) SendVerificationCode(ctx context.Context, toEmail, code string) error {
-	l.logger.Infof("development verification code for %s: %s", toEmail, code)
+	if l.logSensitive {
+		l.logger.Infof("development verification code for %s: %s", toEmail, code)
+		return nil
+	}
+	// Never write real recipient addresses or verification codes to logs
+	// unless the local-only verbose switch is explicitly enabled.
+	l.logger.Info("development verification code generated (recipient and code redacted)")
 	return nil
 }
 
 func (s *SMTPMailer) SendVerificationCode(ctx context.Context, toEmail, code string) error {
-	addr := net.JoinHostPort(s.cfg.SMTPHost, fmt.Sprintf("%d", s.cfg.SMTPPort))
-	from := s.cfg.FromAddress
-	if from == "" {
-		from = "noreply@localhost"
-	}
-	msg := []byte(fmt.Sprintf(
-		"From: %s <%s>\r\nTo: %s\r\nSubject: Verification Code\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nYour verification code is: %s (valid for 10 minutes)\r\n",
-		s.cfg.FromName, from, toEmail, code,
-	))
+	return SendSMTPMessage(SMTPConfig{
+		Server:      s.cfg.SMTPHost,
+		Port:        s.cfg.SMTPPort,
+		Encryption:  startupEncryption(s.cfg),
+		Username:    s.cfg.SMTPUsername,
+		Password:    s.cfg.SMTPPassword,
+		FromAddress: s.cfg.FromAddress,
+		FromName:    s.cfg.FromName,
+	}, toEmail, "Verification Code",
+		fmt.Sprintf("Your verification code is: %s (valid for 10 minutes)", code),
+		10*time.Second)
+}
 
-	var auth smtp.Auth
-	if s.cfg.SMTPUsername != "" {
-		auth = smtp.PlainAuth("", s.cfg.SMTPUsername, s.cfg.SMTPPassword, s.cfg.SMTPHost)
+func startupEncryption(cfg config.EmailConfig) string {
+	if cfg.SMTPPort == 465 {
+		return "SSL/TLS"
 	}
-
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
-	if s.cfg.SMTPPort == 465 {
-		conn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{ServerName: s.cfg.SMTPHost, MinVersion: tls.VersionTLS12})
-		if err != nil {
-			return err
-		}
-		c, err := smtp.NewClient(conn, s.cfg.SMTPHost)
-		if err != nil {
-			return err
-		}
-		defer c.Close()
-		if auth != nil {
-			if err := c.Auth(auth); err != nil {
-				return err
-			}
-		}
-		if err := c.Mail(from); err != nil {
-			return err
-		}
-		if err := c.Rcpt(toEmail); err != nil {
-			return err
-		}
-		w, err := c.Data()
-		if err != nil {
-			return err
-		}
-		if _, err := w.Write(msg); err != nil {
-			return err
-		}
-		if err := w.Close(); err != nil {
-			return err
-		}
-		return c.Quit()
-	}
-
-	return smtp.SendMail(addr, auth, from, []string{toEmail}, msg)
+	return ""
 }

@@ -7,11 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/smtp"
 	"strings"
 	"time"
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
+	"github.com/mynaparrot/plugnmeet-server/pkg/services/mailer"
 	systemsettingscrypto "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/crypto"
 	systemsettingsmerge "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/merge"
 	systemsettingsruntime "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/runtime"
@@ -238,32 +238,18 @@ func (m *ProductAdminSystemSettingsModel) UpdateSMTP(ctx context.Context, actorI
 
 // SendTestEmail sends a test email using saved SMTP configuration
 func (m *ProductAdminSystemSettingsModel) SendTestEmail(ctx context.Context, toEmail string) error {
-	var settings systemSettingsRecord
-	err := m.db.WithContext(ctx).First(&settings, systemSettingsSingleton).Error
+	cfg, err := m.GetSMTPRuntimeConfig(ctx)
 	if err != nil {
-		return ErrSMTPNotConfigured
-	}
-
-	if settings.SmtpConfig == "" {
-		return ErrSMTPNotConfigured
-	}
-
-	var cfg SmtpConfig
-	if err := json.Unmarshal([]byte(settings.SmtpConfig), &cfg); err != nil {
-		return ErrSMTPNotConfigured
-	}
-
-	// Decrypt password
-	if cfg.Password != "" {
-		decrypted, err := m.decryptSecret(cfg.Password)
-		if err != nil {
-			return err
+		// Preserve the admin API's historical SMTP_NOT_CONFIGURED response for
+		// malformed stored JSON; registration callers use the more specific
+		// ErrInvalidSMTPConfig directly.
+		if errors.Is(err, ErrInvalidSMTPConfig) {
+			return ErrSMTPNotConfigured
 		}
-		cfg.Password = decrypted
+		return err
 	}
 
-	// Send test email (10 seconds timeout)
-	if err := m.sendSMTPEmail(cfg, toEmail, 10*time.Second); err != nil {
+	if err := m.sendSMTPEmail(*cfg, toEmail, 10*time.Second); err != nil {
 		m.logger.WithError(err).Error("Failed to send test email")
 		return ErrEmailSendFailed
 	}
@@ -274,6 +260,51 @@ func (m *ProductAdminSystemSettingsModel) SendTestEmail(ctx context.Context, toE
 	}).Info("system settings audit")
 
 	return nil
+}
+
+// GetSMTPRuntimeConfig loads the saved SMTP configuration from
+// pnm_system_settings and decrypts its password for server-side delivery.
+// ErrSMTPNotConfigured means no saved configuration exists; any other error
+// means saved configuration is present but unusable and must fail closed.
+func (m *ProductAdminSystemSettingsModel) GetSMTPRuntimeConfig(ctx context.Context) (*mailer.SMTPConfig, error) {
+	var settings systemSettingsRecord
+	err := m.db.WithContext(ctx).First(&settings, systemSettingsSingleton).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrSMTPNotConfigured
+	}
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(settings.SmtpConfig) == "" {
+		return nil, ErrSMTPNotConfigured
+	}
+
+	var cfg SmtpConfig
+	if err := json.Unmarshal([]byte(settings.SmtpConfig), &cfg); err != nil {
+		return nil, fmt.Errorf("%w: invalid stored SMTP JSON", ErrInvalidSMTPConfig)
+	}
+	if strings.TrimSpace(cfg.Server) == "" || cfg.Port < 1 || cfg.Port > 65535 {
+		return nil, ErrInvalidSMTPConfig
+	}
+
+	// Decrypt password
+	if cfg.Password != "" {
+		decrypted, err := m.decryptSecret(cfg.Password)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Password = decrypted
+	}
+
+	return &mailer.SMTPConfig{
+		Server:      cfg.Server,
+		Port:        cfg.Port,
+		Encryption:  cfg.Encryption,
+		Username:    cfg.Username,
+		Password:    cfg.Password,
+		FromAddress: cfg.FromAddress,
+		FromName:    cfg.FromName,
+	}, nil
 }
 
 // UpdateMeetingNotes updates meeting notes configuration using a partial patch.
@@ -523,61 +554,8 @@ func (m *ProductAdminSystemSettingsModel) testSMTPConnection(cfg SmtpConfig, tim
 	return nil
 }
 
-func (m *ProductAdminSystemSettingsModel) sendSMTPEmail(cfg SmtpConfig, toEmail string, timeout time.Duration) error {
-	addr := net.JoinHostPort(cfg.Server, fmt.Sprintf("%d", cfg.Port))
-	from := cfg.FromAddress
-	if from == "" {
-		from = "noreply@localhost"
-	}
-
+func (m *ProductAdminSystemSettingsModel) sendSMTPEmail(cfg mailer.SMTPConfig, toEmail string, timeout time.Duration) error {
 	subject := "[会聚会议] SMTP 配置测试"
 	body := "这是一封测试邮件，用于验证 SMTP 配置是否正确。如果您收到此邮件，说明配置成功。"
-
-	msg := []byte(fmt.Sprintf(
-		"From: %s <%s>\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n",
-		cfg.FromName, from, toEmail, subject, body,
-	))
-
-	var auth smtp.Auth
-	if cfg.Username != "" {
-		auth = smtp.PlainAuth("", cfg.Username, cfg.Password, cfg.Server)
-	}
-
-	dialer := &net.Dialer{Timeout: timeout}
-
-	if cfg.Encryption == "SSL/TLS" || cfg.Port == 465 {
-		conn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{ServerName: cfg.Server, MinVersion: tls.VersionTLS12})
-		if err != nil {
-			return err
-		}
-		c, err := smtp.NewClient(conn, cfg.Server)
-		if err != nil {
-			return err
-		}
-		defer c.Close()
-		if auth != nil {
-			if err := c.Auth(auth); err != nil {
-				return err
-			}
-		}
-		if err := c.Mail(from); err != nil {
-			return err
-		}
-		if err := c.Rcpt(toEmail); err != nil {
-			return err
-		}
-		w, err := c.Data()
-		if err != nil {
-			return err
-		}
-		if _, err := w.Write(msg); err != nil {
-			return err
-		}
-		if err := w.Close(); err != nil {
-			return err
-		}
-		return c.Quit()
-	}
-
-	return smtp.SendMail(addr, auth, from, []string{toEmail}, msg)
+	return mailer.SendSMTPMessage(cfg, toEmail, subject, body, timeout)
 }

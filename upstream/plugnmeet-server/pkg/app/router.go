@@ -51,6 +51,7 @@ func NewRouter(appConfig *config.AppConfig, ctrl ApplicationControllers, ll *log
 		cnf.ProxyHeader = appConfig.Client.ProxyConf.ProxyHeader
 		cnf.TrustProxy = true
 		cnf.TrustProxyConfig.Proxies = appConfig.Client.ProxyConf.TrustedProxyIps
+		cnf.EnableIPValidation = true
 	}
 
 	// --- App Initialization & Middleware ---
