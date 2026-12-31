@@ -16,6 +16,10 @@ body {
   font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
 }
 
+.portal-sidebar-icon-label > span {
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
 html.dark,
 body.dark {
   color-scheme: dark;

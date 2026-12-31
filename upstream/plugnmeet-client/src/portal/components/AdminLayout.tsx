@@ -22,7 +22,7 @@ import { cn } from '../../lib/utils';
 import { deriveNavMenus, useAdminMenus, type AdminNavItem } from '../adminMenus';
 import { logoutToLogin } from '../PortalApp';
 import type { ManagerSection } from '../route';
-import { Brand, ThemeToggle } from '../ui';
+import { Brand, sidebarIconLabelClass, ThemeToggle } from '../ui';
 
 interface AdminLayoutProps {
   active: ManagerSection;
@@ -63,6 +63,20 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const { menus, loaded } = useAdminMenus();
   const navItems = loaded ? deriveNavMenus(menus) : fallbackNavItems;
+  const logoutButton = (
+    <button
+      type="button"
+      aria-label="退出登录"
+      onClick={() => setShowLogoutConfirm(true)}
+      className={cn(
+        sidebarIconLabelClass,
+        'h-10 cursor-pointer rounded-lg text-suite-danger transition-colors hover:bg-red-50 dark:text-suite-danger-dark dark:hover:bg-red-950/30',
+      )}
+    >
+      <Logout aria-hidden="true" />
+      <span>登出</span>
+    </button>
+  );
 
   return (
     <TooltipProvider delayDuration={120}>
@@ -78,16 +92,8 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
           <div className="mb-4 flex items-center justify-between md:mb-6 md:block">
             <Brand />
             <div className="flex items-center gap-1 md:hidden">
-              <ThemeToggle iconOnly syncServerTheme />
-              <button
-                type="button"
-                aria-label="退出登录"
-                onClick={() => setShowLogoutConfirm(true)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-xs text-suite-danger dark:text-suite-danger-dark"
-              >
-                <Logout width={15} height={15} aria-hidden="true" />
-                登出
-              </button>
+              <ThemeToggle iconOnly={false} syncServerTheme />
+              {logoutButton}
             </div>
           </div>
 
@@ -105,30 +111,23 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({
                   onClick={() => onSectionChange(item.section)}
                   aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    'flex h-11 shrink-0 cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-xs whitespace-nowrap transition-colors',
+                    sidebarIconLabelClass,
+                    'h-11 min-w-max cursor-pointer rounded-lg text-left transition-colors',
                     isActive
                       ? 'bg-suite-primary-soft text-suite-primary dark:bg-suite-primary-soft-dark dark:text-suite-primary-dark'
                       : 'text-suite-muted hover:bg-suite-subtle hover:text-suite-text dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark',
                   )}
                 >
-                  <Icon width={17} height={17} aria-hidden="true" />
+                  <Icon aria-hidden="true" />
                   <span>{item.name}</span>
                 </button>
               );
             })}
           </nav>
 
-          <div className="mt-auto hidden flex-col items-start gap-1 md:flex">
-            <ThemeToggle iconOnly syncServerTheme />
-            <button
-              type="button"
-              aria-label="退出登录"
-              onClick={() => setShowLogoutConfirm(true)}
-              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs text-suite-danger transition-colors hover:bg-red-50 dark:text-suite-danger-dark dark:hover:bg-red-950/30"
-            >
-              <Logout width={15} height={15} aria-hidden="true" />
-              登出
-            </button>
+          <div className="mt-auto hidden flex-col gap-1 md:flex">
+            <ThemeToggle iconOnly={false} syncServerTheme />
+            {logoutButton}
           </div>
         </div>
 

@@ -196,11 +196,4 @@ describe('functional icon boundary (not brand logo)', () => {
     expect(quickBlock).toContain('icon: Plus');
     expect(quickBlock).toContain('icon: Hash');
   });
-
-  it('PortalRail keeps icon-only theme toggle and logout without text labels (UI-20261224-03)', () => {
-    const rail = readFileSync(path.join(SRC_DIR, 'portal', 'components', 'PortalRail.tsx'), 'utf8');
-    expect(rail).toContain('<ThemeToggle iconOnly');
-    expect(rail).toContain('aria-label="退出登录"');
-    expect(rail).not.toContain('<span>登出</span>');
-  });
 });

@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const adminLayout = readFileSync(new URL('../components/AdminLayout.tsx', import.meta.url), 'utf8');
-const portalRail = readFileSync(new URL('../components/PortalRail.tsx', import.meta.url), 'utf8');
 const portalUi = readFileSync(new URL('../ui.tsx', import.meta.url), 'utf8');
 const tableIconButton = readFileSync(
   new URL('../components/admin/TableIconButton.tsx', import.meta.url),
@@ -33,7 +32,7 @@ describe('AdminLayout responsive shell contract', () => {
   });
 
   it('persists theme changes from the admin sidebar toggles (UI-20261224-05)', () => {
-    expect(adminLayout.match(/<ThemeToggle iconOnly syncServerTheme/g)).toHaveLength(2);
+    expect(adminLayout.match(/<ThemeToggle iconOnly=\{false\} syncServerTheme/g)).toHaveLength(2);
   });
 
   it('pairs the shared horizontal theme label with its matching decorative Tabler icon', () => {
@@ -43,9 +42,7 @@ describe('AdminLayout responsive shell contract', () => {
     expect(portalUi).toContain("dark ? '切换为浅色主题' : '切换为深色主题'");
   });
 
-  it('renders every portal theme switch icon-only without visible 深色/浅色 text (UI-20261226-05)', () => {
-    expect(portalRail).toContain('<ThemeToggle iconOnly');
-    expect(adminLayout.match(/<ThemeToggle iconOnly syncServerTheme/g)).toHaveLength(2);
+  it('preserves the icon-only theme switches on login and registration', () => {
     expect(loginPage).toContain('<ThemeToggle iconOnly />');
     expect(registerPage).toContain('<ThemeToggle iconOnly />');
   });
@@ -59,7 +56,7 @@ describe('AdminLayout responsive shell contract', () => {
     const themeToggle =
       portalUi.match(/export const ThemeToggle[\s\S]*?className=\{cn\(([\s\S]*?)\)\}/)?.[1] ?? '';
     expect(themeToggle).toContain('inline-flex h-10');
-    expect(themeToggle).toContain('whitespace-nowrap');
+    expect(themeToggle).toContain('sidebarIconLabelClass');
     expect(themeToggle).toContain('hover:bg-suite-subtle');
     expect(themeToggle).not.toMatch(/(?:^|\s)(?:border(?:-[^\s]*)?|shadow(?:-[^\s]*)?)(?=\s|$)/);
   });
