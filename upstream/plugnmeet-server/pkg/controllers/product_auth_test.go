@@ -18,8 +18,10 @@ import (
 	"github.com/mynaparrot/plugnmeet-protocol/plugnmeet"
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
+	"github.com/mynaparrot/plugnmeet-server/pkg/internal/smtptest"
 	"github.com/mynaparrot/plugnmeet-server/pkg/models"
 	"github.com/mynaparrot/plugnmeet-server/pkg/services/mailer"
+	systemsettingscrypto "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/crypto"
 	"github.com/sirupsen/logrus"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -74,7 +76,13 @@ type productTestEnv struct {
 	scheduleModel *models.ProductScheduleModel
 }
 
+const productTestServerSecret = "test-api-secret-0123456789abcdefgh"
+
 func newProductControllerTestApp(t *testing.T) *productTestEnv {
+	return newProductControllerTestAppWithConfig(t, fiber.Config{})
+}
+
+func newProductControllerTestAppWithConfig(t *testing.T, fiberCfg fiber.Config) *productTestEnv {
 	t.Helper()
 	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "ctrl.db")+"?_busy_timeout=10000&_txlock=immediate"), &gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
 	if err != nil {
@@ -110,7 +118,7 @@ func newProductControllerTestApp(t *testing.T) *productTestEnv {
 	logger := logrus.New()
 	logger.SetLevel(logrus.PanicLevel)
 	appCfg := &config.AppConfig{
-		Client:      config.ClientInfo{ApiKey: "plugnmeet", Secret: "test-api-secret-0123456789abcdefgh"},
+		Client:      config.ClientInfo{ApiKey: "plugnmeet", Secret: productTestServerSecret},
 		ProductAuth: &config.ProductAuthConfig{JWTSecret: "product-secret", Email: config.EmailConfig{Provider: "log", ReturnDevCode: true}},
 	}
 	codes := models.NewProductEmailCodeModel(gdb, mailer.New(appCfg, logger), appCfg, logger)
@@ -120,7 +128,7 @@ func newProductControllerTestApp(t *testing.T) *productTestEnv {
 	authCtrl := NewProductAuthController(ProductAuthControllerArgs{AuthModel: authModel, CodeModel: codes})
 	meetCtrl := newProductMeetingController(rooms, rooms)
 
-	app := fiber.New()
+	app := fiber.New(fiberCfg)
 	adminModel := models.NewProductAdminUserModel(gdb, authModel, logger)
 	adminCtrl := NewProductAdminUserController(ProductAdminUserControllerArgs{AdminModel: adminModel})
 	menuModel := models.NewProductAdminMenuModel(gdb, logger)
@@ -139,14 +147,23 @@ func newProductControllerTestApp(t *testing.T) *productTestEnv {
 }
 
 func doJSON(app *fiber.App, method, path, token string, body any) (*http.Response, map[string]any) {
+	return doJSONWithHeaders(app, method, path, token, body, nil)
+}
+
+func doJSONWithHeaders(app *fiber.App, method, path, token string, body any, headers map[string]string) (*http.Response, map[string]any) {
 	var buf bytes.Buffer
-	if body != nil {
+	if raw, ok := body.([]byte); ok {
+		buf.Write(raw)
+	} else if body != nil {
 		_ = json.NewEncoder(&buf).Encode(body)
 	}
 	req := httptest.NewRequest(method, path, &buf)
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 	resp, err := app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second})
 	if err != nil {
@@ -155,6 +172,53 @@ func doJSON(app *fiber.App, method, path, token string, body any) (*http.Respons
 	var out map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out)
 	return resp, out
+}
+
+func setControllerSMTPConfig(t *testing.T, gdb *gorm.DB, raw string) {
+	t.Helper()
+	if err := gdb.Exec(`DELETE FROM pnm_system_settings`).Error; err != nil {
+		t.Fatalf("clear system settings: %v", err)
+	}
+	if raw == "" {
+		return
+	}
+	if err := gdb.Exec(`INSERT INTO pnm_system_settings (id, theme, smtp_config, updated_at, updated_by) VALUES (1, 'light', ?, CURRENT_TIMESTAMP, 0)`, raw).Error; err != nil {
+		t.Fatalf("insert system settings: %v", err)
+	}
+}
+
+func controllerSMTPConfigJSON(t *testing.T, host string, port int, username, password, encryption string) string {
+	t.Helper()
+	storedPassword := ""
+	if password != "" {
+		encrypted, err := systemsettingscrypto.EncryptSecret(productTestServerSecret, password)
+		if err != nil {
+			t.Fatalf("encrypt SMTP password: %v", err)
+		}
+		storedPassword = encrypted
+	}
+	raw, err := json.Marshal(map[string]any{
+		"server":      host,
+		"port":        port,
+		"encryption":  encryption,
+		"username":    username,
+		"password":    storedPassword,
+		"fromAddress": "noreply@example.invalid",
+		"fromName":    "会聚会议",
+	})
+	if err != nil {
+		t.Fatalf("marshal SMTP config: %v", err)
+	}
+	return string(raw)
+}
+
+func hasCJK(s string) bool {
+	for _, r := range s {
+		if r >= 0x4e00 && r <= 0x9fff {
+			return true
+		}
+	}
+	return false
 }
 
 func TestProductAuthHTTPFlow(t *testing.T) {
@@ -420,5 +484,189 @@ func TestProductMeetingBridgeHTTP(t *testing.T) {
 	// quick room produced a non-admin token here).
 	if err != nil || guestClaims.RoomId != roomID || !guestClaims.IsAdmin {
 		t.Fatalf("owner re-join token invalid: %+v %v", guestClaims, err)
+	}
+}
+
+func TestSendEmailCodeUsesSavedSMTPAndNeverReturnsDevCode(t *testing.T) {
+	env := newProductControllerTestApp(t)
+	srv, err := smtptest.New("smtp-user", "smtp-pass")
+	if err != nil {
+		t.Fatalf("start fake SMTP: %v", err)
+	}
+	defer srv.Close()
+	host, port := srv.Addr()
+	setControllerSMTPConfig(t, env.db, controllerSMTPConfigJSON(t, host, port, "smtp-user", "smtp-pass", "NONE"))
+
+	resp, body := doJSON(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "saved@example.com"})
+	if resp.StatusCode != 200 || body["status"] != true {
+		t.Fatalf("saved SMTP send failed: %d %+v", resp.StatusCode, body)
+	}
+	if _, ok := body["dev_code"]; ok {
+		t.Fatalf("response must not contain dev_code when saved SMTP is effective: %+v", body)
+	}
+	if msgs := srv.Messages(); len(msgs) != 1 || !strings.Contains(msgs[0].To, "saved@example.com") {
+		t.Fatalf("expected saved SMTP delivery, got %+v", msgs)
+	}
+
+	resp, body = doJSON(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "saved@example.com"})
+	if resp.StatusCode != 429 {
+		t.Fatalf("expected 429 cooldown, got %d %+v", resp.StatusCode, body)
+	}
+	if resp.Header.Get("Retry-After") == "" || body["code"] != "email_code_cooldown" {
+		t.Fatalf("expected cooldown Retry-After header and stable code, got header=%q body=%+v", resp.Header.Get("Retry-After"), body)
+	}
+	if seconds, ok := body["retry_after_seconds"].(float64); !ok || seconds < 1 || seconds > 60 {
+		t.Fatalf("expected retry_after_seconds in 1..60, got %+v", body["retry_after_seconds"])
+	}
+	msg, _ := body["msg"].(string)
+	if !hasCJK(msg) || strings.Contains(strings.ToLower(msg), "please wait") {
+		t.Fatalf("cooldown message must be readable Chinese: %q", msg)
+	}
+}
+
+func TestSendEmailCodeSavedSMTPFailureNoCooldownAndChinese(t *testing.T) {
+	env := newProductControllerTestApp(t)
+	setControllerSMTPConfig(t, env.db, `{"server":`)
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		resp, body := doJSON(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "fail@example.com"})
+		if resp.StatusCode != 500 {
+			t.Fatalf("attempt %d: expected 500, got %d %+v", attempt, resp.StatusCode, body)
+		}
+		if body["status"] != false {
+			t.Fatalf("attempt %d: expected status=false, got %+v", attempt, body)
+		}
+		if body["code"] != "email_code_send_failed" {
+			t.Fatalf("attempt %d: expected stable failure code, got %+v", attempt, body)
+		}
+		if _, ok := body["dev_code"]; ok {
+			t.Fatalf("attempt %d: failed saved SMTP response must not contain dev_code", attempt)
+		}
+		msg, _ := body["msg"].(string)
+		if !hasCJK(msg) || strings.Contains(strings.ToLower(msg), "failed to send") {
+			t.Fatalf("attempt %d: expected Chinese failure message, got %q", attempt, msg)
+		}
+	}
+	var recordCount int64
+	if err := env.db.Model(&dbmodels.EmailVerificationCode{}).Where("email = ?", "fail@example.com").Count(&recordCount).Error; err != nil {
+		t.Fatalf("count verification codes: %v", err)
+	}
+	if recordCount != 0 {
+		t.Fatalf("failed sends must not create verification records, got %d", recordCount)
+	}
+
+	resp, body := doJSON(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "not-an-email"})
+	if resp.StatusCode != 400 || body["msg"] != "invalid email address" {
+		t.Fatalf("invalid email behavior changed: %d %+v", resp.StatusCode, body)
+	}
+
+	// With no saved SMTP config, explicit log-provider dev mode remains intact.
+	setControllerSMTPConfig(t, env.db, "")
+	resp, body = doJSON(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "logmode@example.com"})
+	if resp.StatusCode != 200 || body["status"] != true {
+		t.Fatalf("log mode send failed: %d %+v", resp.StatusCode, body)
+	}
+	devCode, _ := body["dev_code"].(string)
+	if len(devCode) != 6 {
+		t.Fatalf("expected 6-digit dev_code in explicit log mode, got %+v", body)
+	}
+	resp, body = doJSON(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "logmode@example.com"})
+	if resp.StatusCode != 429 {
+		t.Fatalf("expected 429 cooldown in log mode, got %d %+v", resp.StatusCode, body)
+	}
+	msg, _ := body["msg"].(string)
+	if !hasCJK(msg) || strings.Contains(strings.ToLower(msg), "please wait") {
+		t.Fatalf("cooldown message must be Chinese: %q", msg)
+	}
+}
+
+func TestEmailCodeLimiterIsolatesByEmailWhenProxyUntrusted(t *testing.T) {
+	env := newProductControllerTestApp(t)
+	for i := 0; i < 21; i++ {
+		resp, body := doJSONWithHeaders(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{
+			"email": fmt.Sprintf("untrusted-%d@example.com", i),
+		}, map[string]string{"X-Forwarded-For": "203.0.113.99"})
+		if resp.StatusCode != 200 || body["status"] != true {
+			t.Fatalf("request %d: untrusted X-Forwarded-For must not share an IP bucket, got %d %+v", i+1, resp.StatusCode, body)
+		}
+	}
+}
+
+func TestEmailCodeLimiterUsesTrustedProxyClientIP(t *testing.T) {
+	env := newProductControllerTestAppWithConfig(t, fiber.Config{
+		TrustProxy:       true,
+		ProxyHeader:      "X-Forwarded-For",
+		TrustProxyConfig: fiber.TrustProxyConfig{Proxies: []string{"0.0.0.0"}},
+	})
+	const clientA = "203.0.113.50"
+	for i := 0; i < 21; i++ {
+		resp, body := doJSONWithHeaders(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{
+			"email": fmt.Sprintf("proxy-%d@example.com", i),
+		}, map[string]string{"X-Forwarded-For": clientA})
+		if i < 20 {
+			if resp.StatusCode != 200 || body["status"] != true {
+				t.Fatalf("request %d: expected 200 for trusted client A, got %d %+v", i+1, resp.StatusCode, body)
+			}
+			continue
+		}
+		if resp.StatusCode != 429 {
+			t.Fatalf("request 21: expected trusted client A to hit limiter, got %d %+v", resp.StatusCode, body)
+		}
+		if resp.Header.Get("Retry-After") == "" || body["code"] != "rate_limit_exceeded" {
+			t.Fatalf("expected limiter Retry-After header and stable code, got header=%q body=%+v", resp.Header.Get("Retry-After"), body)
+		}
+		msg, _ := body["msg"].(string)
+		if !hasCJK(msg) {
+			t.Fatalf("rate-limit message must be Chinese: %q", msg)
+		}
+	}
+	resp, body := doJSONWithHeaders(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{
+		"email": "proxy-other@example.com",
+	}, map[string]string{"X-Forwarded-For": "203.0.113.51"})
+	if resp.StatusCode != 200 {
+		t.Fatalf("different trusted client IP must have its own bucket, got %d %+v", resp.StatusCode, body)
+	}
+}
+
+func TestEmailCodeLimiterSkipsFailedAndInvalidRequests(t *testing.T) {
+	trustedCfg := fiber.Config{
+		TrustProxy:       true,
+		ProxyHeader:      "X-Forwarded-For",
+		TrustProxyConfig: fiber.TrustProxyConfig{Proxies: []string{"0.0.0.0"}},
+	}
+
+	env := newProductControllerTestAppWithConfig(t, trustedCfg)
+	setControllerSMTPConfig(t, env.db, `{"server":`)
+	const clientIP = "203.0.113.60"
+	for i := 0; i < 25; i++ {
+		resp, body := doJSONWithHeaders(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{
+			"email": fmt.Sprintf("failed-%d@example.com", i),
+		}, map[string]string{"X-Forwarded-For": clientIP})
+		if resp.StatusCode != 500 {
+			t.Fatalf("failure %d: expected 500, got %d %+v", i+1, resp.StatusCode, body)
+		}
+	}
+	setControllerSMTPConfig(t, env.db, "")
+	resp, body := doJSONWithHeaders(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{
+		"email": "after-failures@example.com",
+	}, map[string]string{"X-Forwarded-For": clientIP})
+	if resp.StatusCode != 200 {
+		t.Fatalf("failed sends must not consume limiter bucket, got %d %+v", resp.StatusCode, body)
+	}
+
+	envInvalid := newProductControllerTestAppWithConfig(t, trustedCfg)
+	const clientIPInvalid = "203.0.113.70"
+	for i := 0; i < 25; i++ {
+		resp, body := doJSONWithHeaders(envInvalid.app, "POST", "/api/v1/auth/email-code", "", []byte(`{"email":`),
+			map[string]string{"X-Forwarded-For": clientIPInvalid})
+		if resp.StatusCode != 400 {
+			t.Fatalf("invalid request %d: expected 400, got %d %+v", i+1, resp.StatusCode, body)
+		}
+	}
+	resp, body = doJSONWithHeaders(envInvalid.app, "POST", "/api/v1/auth/email-code", "", map[string]any{
+		"email": "after-invalid@example.com",
+	}, map[string]string{"X-Forwarded-For": clientIPInvalid})
+	if resp.StatusCode != 200 {
+		t.Fatalf("400 responses must not consume limiter bucket, got %d %+v", resp.StatusCode, body)
 	}
 }

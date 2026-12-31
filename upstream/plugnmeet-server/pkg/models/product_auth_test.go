@@ -28,6 +28,16 @@ func newProductAuthTestEnv(t *testing.T) (*ProductAuthModel, *ProductEmailCodeMo
 	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	if err := gdb.Exec(`CREATE TABLE IF NOT EXISTS pnm_system_settings (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		theme TEXT NOT NULL DEFAULT 'light',
+		smtp_config TEXT,
+		meeting_notes_config TEXT,
+		updated_at DATETIME NOT NULL,
+		updated_by INTEGER NOT NULL DEFAULT 0
+	)`).Error; err != nil {
+		t.Fatalf("create system settings table: %v", err)
+	}
 	if err := gdb.Clauses(clause.OnConflict{DoNothing: true}).Create(&dbmodels.SystemState{ID: 1}).Error; err != nil {
 		t.Fatalf("seed system_state: %v", err)
 	}

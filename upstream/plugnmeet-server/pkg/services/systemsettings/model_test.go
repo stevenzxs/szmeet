@@ -8,9 +8,11 @@ import (
 	"net"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
+	"github.com/mynaparrot/plugnmeet-server/pkg/internal/smtptest"
 	"github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/crypto"
 	"github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/merge"
 	"github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/types"
@@ -398,4 +400,128 @@ func TestManagementPlatformLegacyApiKeyCanBeReentered(t *testing.T) {
 	runtimeCfg, err := model.GetMeetingNotesRuntimeConfig(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, newKey, runtimeCfg.MgmtApiKey)
+}
+
+func TestGetSMTPRuntimeConfigAndSendTestEmailShareTransport(t *testing.T) {
+	gdb := newSystemSettingsTestDB(t)
+	model := NewProductAdminSystemSettingsModel(gdb, testAppConfig(testServerSecret), testLogger())
+	ctx := context.Background()
+
+	srv, err := smtptest.New("smtp-user", "smtp-pass")
+	require.NoError(t, err)
+	defer srv.Close()
+	host, port := srv.Addr()
+
+	encryptedPassword, err := crypto.EncryptSecret(testServerSecret, "smtp-pass")
+	require.NoError(t, err)
+	raw, err := json.Marshal(SmtpConfig{
+		Server:      host,
+		Port:        port,
+		Encryption:  "NONE",
+		Username:    "smtp-user",
+		Password:    encryptedPassword,
+		FromAddress: "noreply@example.invalid",
+		FromName:    "会聚会议",
+	})
+	require.NoError(t, err)
+	require.NoError(t, gdb.Create(&systemSettingsRecord{
+		ID:         systemSettingsSingleton,
+		Theme:      "light",
+		SmtpConfig: string(raw),
+	}).Error)
+
+	cfg, err := model.GetSMTPRuntimeConfig(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, host, cfg.Server)
+	assert.Equal(t, port, cfg.Port)
+	assert.Equal(t, "smtp-user", cfg.Username)
+	assert.Equal(t, "smtp-pass", cfg.Password)
+
+	require.NoError(t, model.SendTestEmail(ctx, "admin-test@example.invalid"))
+	msgs := srv.Messages()
+	require.Len(t, msgs, 1)
+	assert.Contains(t, msgs[0].To, "admin-test@example.invalid")
+	assert.Equal(t, "smtp-user", msgs[0].AuthUser)
+	assert.Equal(t, "smtp-pass", msgs[0].AuthPass)
+	assert.Contains(t, msgs[0].Data, "[会聚会议] SMTP 配置测试")
+	assert.True(t, strings.Contains(msgs[0].Data, "这是一封测试邮件"))
+}
+
+func TestGetSMTPRuntimeConfigErrors(t *testing.T) {
+	ctx := context.Background()
+	wrongSecretCipher, err := crypto.EncryptSecret(legacyWrongKey, "legacy-password")
+	require.NoError(t, err)
+
+	t.Run("missing row", func(t *testing.T) {
+		gdb := newSystemSettingsTestDB(t)
+		model := NewProductAdminSystemSettingsModel(gdb, testAppConfig(testServerSecret), testLogger())
+		_, err := model.GetSMTPRuntimeConfig(ctx)
+		require.ErrorIs(t, err, ErrSMTPNotConfigured)
+		require.ErrorIs(t, model.SendTestEmail(ctx, "to@example.invalid"), ErrSMTPNotConfigured)
+	})
+
+	t.Run("empty saved config", func(t *testing.T) {
+		gdb := newSystemSettingsTestDB(t)
+		model := NewProductAdminSystemSettingsModel(gdb, testAppConfig(testServerSecret), testLogger())
+		require.NoError(t, gdb.Create(&systemSettingsRecord{ID: systemSettingsSingleton, Theme: "light", SmtpConfig: "  "}).Error)
+		_, err := model.GetSMTPRuntimeConfig(ctx)
+		require.ErrorIs(t, err, ErrSMTPNotConfigured)
+	})
+
+	t.Run("invalid JSON", func(t *testing.T) {
+		gdb := newSystemSettingsTestDB(t)
+		model := NewProductAdminSystemSettingsModel(gdb, testAppConfig(testServerSecret), testLogger())
+		require.NoError(t, gdb.Create(&systemSettingsRecord{ID: systemSettingsSingleton, Theme: "light", SmtpConfig: `{"server":`}).Error)
+		_, err := model.GetSMTPRuntimeConfig(ctx)
+		require.ErrorIs(t, err, ErrInvalidSMTPConfig)
+		// Admin test-email endpoint keeps its historical SMTP_NOT_CONFIGURED response.
+		require.ErrorIs(t, model.SendTestEmail(ctx, "to@example.invalid"), ErrSMTPNotConfigured)
+	})
+
+	t.Run("invalid server or port", func(t *testing.T) {
+		gdb := newSystemSettingsTestDB(t)
+		model := NewProductAdminSystemSettingsModel(gdb, testAppConfig(testServerSecret), testLogger())
+		raw, err := json.Marshal(SmtpConfig{Server: "", Port: 0})
+		require.NoError(t, err)
+		require.NoError(t, gdb.Create(&systemSettingsRecord{ID: systemSettingsSingleton, Theme: "light", SmtpConfig: string(raw)}).Error)
+		_, err = model.GetSMTPRuntimeConfig(ctx)
+		require.ErrorIs(t, err, ErrInvalidSMTPConfig)
+	})
+
+	t.Run("decrypt failure", func(t *testing.T) {
+		gdb := newSystemSettingsTestDB(t)
+		model := NewProductAdminSystemSettingsModel(gdb, testAppConfig(testServerSecret), testLogger())
+		raw, err := json.Marshal(SmtpConfig{
+			Server: "127.0.0.1", Port: 2525, Encryption: "NONE",
+			Username: "smtp-user", Password: wrongSecretCipher,
+			FromAddress: "noreply@example.invalid",
+		})
+		require.NoError(t, err)
+		require.NoError(t, gdb.Create(&systemSettingsRecord{ID: systemSettingsSingleton, Theme: "light", SmtpConfig: string(raw)}).Error)
+		_, err = model.GetSMTPRuntimeConfig(ctx)
+		require.ErrorIs(t, err, ErrSecretNeedsReentry)
+		require.ErrorIs(t, model.SendTestEmail(ctx, "to@example.invalid"), ErrSecretNeedsReentry)
+	})
+
+	t.Run("connection failure", func(t *testing.T) {
+		gdb := newSystemSettingsTestDB(t)
+		model := NewProductAdminSystemSettingsModel(gdb, testAppConfig(testServerSecret), testLogger())
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		host, portStr, err := net.SplitHostPort(ln.Addr().String())
+		require.NoError(t, err)
+		port, err := strconv.Atoi(portStr)
+		require.NoError(t, err)
+		require.NoError(t, ln.Close())
+
+		raw, err := json.Marshal(SmtpConfig{
+			Server: host, Port: port, Encryption: "NONE",
+			FromAddress: "noreply@example.invalid",
+		})
+		require.NoError(t, err)
+		require.NoError(t, gdb.Create(&systemSettingsRecord{ID: systemSettingsSingleton, Theme: "light", SmtpConfig: string(raw)}).Error)
+		_, err = model.GetSMTPRuntimeConfig(ctx)
+		require.NoError(t, err)
+		require.ErrorIs(t, model.SendTestEmail(ctx, "to@example.invalid"), ErrEmailSendFailed)
+	})
 }
