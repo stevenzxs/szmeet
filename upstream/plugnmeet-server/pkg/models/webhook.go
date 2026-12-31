@@ -28,6 +28,7 @@ type WebhookModel struct {
 	analyticsModel  *AnalyticsModel
 	bm              *BreakoutRoomModel
 	nm              *NatsModel
+	productSchedule *ProductScheduleModel
 	webhookNotifier *helpers.WebhookNotifier
 	natsService     *natsservice.NatsService
 	logger          *logrus.Entry
@@ -45,6 +46,7 @@ type WebhookModelArgs struct {
 	AnalyticsModel  *AnalyticsModel
 	Bm              *BreakoutRoomModel
 	Nm              *NatsModel
+	Schedule        *ProductScheduleModel
 	WebhookNotifier *helpers.WebhookNotifier
 	Logger          *logrus.Logger
 }
@@ -60,6 +62,7 @@ func NewWebhookModel(args WebhookModelArgs) *WebhookModel {
 		analyticsModel:  args.AnalyticsModel,
 		bm:              args.Bm,
 		nm:              args.Nm,
+		productSchedule: args.Schedule,
 		webhookNotifier: args.WebhookNotifier,
 		natsService:     args.NatsService,
 		logger:          args.Logger.WithField("model", "webhook"),

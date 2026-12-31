@@ -284,6 +284,31 @@ func (m *ProductScheduleModel) GetByRoomID(ctx context.Context, roomID string) (
 	return &mtg, nil
 }
 
+// ScheduledMeetingWindowExpired reports whether now has reached the hard end
+// of a scheduled product meeting. Quick meetings are history rows with a
+// synthetic duration and are not constrained by a scheduled time window.
+func ScheduledMeetingWindowExpired(mtg *dbmodels.ScheduledMeeting, now time.Time) bool {
+	if mtg == nil || mtg.Kind == dbmodels.MeetingKindQuick {
+		return false
+	}
+	return scheduledMeetingExpired(*mtg, now)
+}
+
+// ShouldPreserveScheduledMeetingForReentry reports whether a LiveKit room
+// close for this row is an early close that must not end the scheduled meeting.
+// Only live scheduled rows before their hard end are preserved for re-entry;
+// quick meetings, cancelled/ended rows, and rows at/after their end use the
+// normal room-end cleanup.
+func ShouldPreserveScheduledMeetingForReentry(mtg *dbmodels.ScheduledMeeting, now time.Time) bool {
+	if mtg == nil || mtg.Kind == dbmodels.MeetingKindQuick {
+		return false
+	}
+	if mtg.Status != dbmodels.MeetingStatusScheduled && mtg.Status != dbmodels.MeetingStatusActive {
+		return false
+	}
+	return !scheduledMeetingExpired(*mtg, now)
+}
+
 func (m *ProductScheduleModel) MarkStatus(ctx context.Context, roomID, status string) error {
 	return m.db.WithContext(ctx).Model(&dbmodels.ScheduledMeeting{}).
 		Where("room_id = ? AND status <> ?", roomID, dbmodels.MeetingStatusCancelled).
