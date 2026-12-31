@@ -9,6 +9,17 @@
 
 ## 条目索引（最新在前）
 
+### UI-20261231-01 · 图标 + 文字统一对齐（待实现）
+
+设计 [PR #87](https://github.com/stevenzxs/szmeet/pull/87)；交付：`docs/ui/meeting-suite-20261231-icon-label.fig`、`docs/ui/meeting-suite-20261231-icon-label-design.md`、`docs/ui/meeting-suite-20261231-icon-label-interactions.md`（v1.16）。本条优先于 `UI-20261224-03`、`UI-20261226-05` 中侧栏底部的纯图标规则。
+
+| 位置 | 元素 | 改前 | 改后及验收标准 |
+| --- | --- | --- | --- |
+| 02、07–12、15、18 · light/dark | 主题切换、登出 | 主题切换仅图标；部分登出仅图标，图标尺寸不一致 | 浅色为月亮 +「深色」，深色为太阳 +「浅色」，登出始终为图标 +「登出」。16×16 px 图标、6 px 间距、12 px 文案，左图右文、垂直居中；同组图标与文字的起点分别对齐，文字不换行、不裁切。 |
+| 23、27 · light/dark | 侧栏示意与规范 | 示意沿用旧纯图标规则 | 与对应页面一致。把左图右文、垂直居中和同组对齐写入通用规则。 |
+
+范围外：既有纯图标操作的形态、主题持久化、登出确认、业务实现和部署。
+
 ### UI-20261230-01 · 会中小结状态与纪要完整转写（待实现）
 
 设计 [PR #84](https://github.com/stevenzxs/szmeet/pull/84)；交付：`docs/ui/meeting-suite-20261230-minutes.fig`、`docs/ui/meeting-suite-20261230-minutes-design.md`、`docs/ui/meeting-suite-20261230-minutes-interactions.md`（v1.15）。

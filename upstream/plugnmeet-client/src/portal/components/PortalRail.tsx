@@ -18,7 +18,7 @@ import { Button } from '../../components/ui/button';
 import { cn } from '../../lib/utils';
 import { logoAssetUrl } from '../../helpers/logoUrls';
 import { logoutToLogin } from '../PortalApp';
-import { ThemeToggle } from '../ui';
+import { sidebarIconLabelClass, ThemeToggle } from '../ui';
 
 interface PortalRailProps {
   className?: string;
@@ -55,16 +55,20 @@ const PortalRail: React.FC<PortalRailProps> = ({ className }) => {
           </Tooltip>
         </div>
 
-        <div className="flex flex-col items-center gap-2">
-          <ThemeToggle iconOnly />
+        <div className="flex flex-col gap-2">
+          <ThemeToggle iconOnly={false} />
           <button
             type="button"
             aria-label="退出登录"
             title="登出"
             onClick={() => setShowLogoutConfirm(true)}
-            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-suite-danger transition-colors hover:bg-red-50 dark:text-suite-danger-dark dark:hover:bg-red-950/30"
+            className={cn(
+              sidebarIconLabelClass,
+              'h-10 cursor-pointer rounded-lg text-suite-danger transition-colors hover:bg-red-50 dark:text-suite-danger-dark dark:hover:bg-red-950/30',
+            )}
           >
-            <Logout width={15} height={15} aria-hidden="true" />
+            <Logout aria-hidden="true" />
+            <span>登出</span>
           </button>
         </div>
       </nav>

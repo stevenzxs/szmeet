@@ -8,6 +8,9 @@ import { logoAssetUrl } from '../helpers/logoUrls';
 import { updateTheme } from './systemSettings';
 import { usePortalTheme } from './theme';
 
+export const sidebarIconLabelClass =
+  'portal-sidebar-icon-label inline-flex shrink-0 items-center justify-start gap-[6px] px-2 whitespace-nowrap [&>svg]:size-4 [&>svg]:shrink-0 [&>span]:text-xs';
+
 export const ThemeToggle: React.FC<{
   className?: string;
   iconOnly?: boolean;
@@ -29,8 +32,8 @@ export const ThemeToggle: React.FC<{
         }
       }}
       className={cn(
-        'inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-xs whitespace-nowrap text-suite-muted transition-colors hover:bg-suite-subtle hover:text-suite-text dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark',
-        iconOnly ? 'w-10 px-0' : 'gap-1.5 px-3',
+        'inline-flex h-10 shrink-0 cursor-pointer items-center rounded-lg text-suite-muted transition-colors hover:bg-suite-subtle hover:text-suite-text dark:text-suite-muted-dark dark:hover:bg-suite-subtle-dark dark:hover:text-suite-text-dark',
+        iconOnly ? 'w-10 justify-center' : sidebarIconLabelClass,
         className,
       )}
     >
