@@ -9,9 +9,27 @@
 
 ## 条目索引（最新在前）
 
+### UI-20270101-01 · 设计稿收拢为唯一主稿与文档合并（文档 / 资产整理，无交互变更）
+
+设计 [PR #90](https://github.com/stevenzxs/szmeet/pull/90)；交付：`docs/ui/meeting-suite-design.fig`（**唯一主稿**，73 张 1440×900 画板 + 1 `Spec` 节点，单页 `Page 1`，2549456 字节，SHA-256 `7f68cf102d237af949a966df62de41248d58daabe59b7a418980aa6d74ae27b1`）、`docs/ui/meeting-suite-design.md`（主设计说明）、`docs/ui/meeting-suite-interactions.md`（主交互文档 v1.18）、`docs/ui/INDEX.md`（索引：主稿名/SHA/板数/本轮页/新增板号/日期/旧文件迁移对照）、`docs/ui/UI-CHANGES.md`（本台账）。随附素材：`docs/ui/zhsz.png`（保留）。旧日期命名的 8 个 `.fig` 与 8 个重复 `.md` 已移出工作树（git 历史可回溯），`home-tab-url-sync-*.md` 专项记录保留并在 `INDEX.md` 标注。
+
+| 位置/范围 | 元素 | 改前 | 改后与验收 |
+| --- | --- | --- | --- |
+| 设计稿文件 | 8 个日期命名 `.fig` | `meeting-suite-20261219.fig`、`-20261226.fig`、`-20261228-round6/7/8.fig`、`-20261230-minutes.fig`、`-20261231-icon-label.fig`、`-20261231-admin-rbac.fig` | 只保留 1 个 `meeting-suite-design.fig`（73 张板）。以 icon-label 56 张基线为底座：RBAC 的 3 组更新板（08 用户管理·表格、10 权限管理、15 系统管理 light/dark）**原地 `replace_id` 替换**，9 组新增板（29–37 light/dark）**追加**到下方网格 `y≥27660`。验收：`verify_all.mjs` 解析 canvas.fig 得 `Page 1` 74 个子节点（73 FRAME + 1 `Spec`）；`get_document_info` 9198 节点；关全部 tab 重开 `meeting-suite-design.fig` 自包含读取正常。 |
+| 合并质量 | 更新与新增板 | — | 3 组更新板 + 18 张新增板 `lint(accessibility)` 0 error / 0 warning、`analyze_overlaps` 0；全页仅旧板 `21 会议室交互与导出中文化规格` 有 16 条历史 11px `min-text-size` 告警（未改动，非本次引入）；`get_font_status` faithful=true；目视导出 08/10/15、29/34/36、10d/15d/32l 无裁切/错位/遮挡；15-light JSX round-trip 复刻与原图 diff 仅 20 像素抗锯齿。 |
+| 设计说明 | 5 份 `-design.md` | `meeting-suite-20261219-design.md` + round8 / minutes / icon-label / admin-rbac 四份增量 | 合并为 1 份 `meeting-suite-design.md`：头部指向唯一主稿，新增「轮次与画板总览」「设计总则（现行有效）」；合并第八轮、会中小结、图标 + 文字对齐、RBAC 四节于文末。验收：全文无旧日期文件名；现行规则（主题切换图标 + 文字、RBAC 权限显隐等）置顶。 |
+| 交互说明 | 5 份 `-interactions.md` | `meeting-suite-20261219-interactions.md`（v1.13）+ 四份增量（v1.14–v1.17） | 合并为 1 份 `meeting-suite-interactions.md` **v1.18**：§1–§4 主文档 + §5 第八轮（v1.14）+ §6 会中小结（v1.15）+ §7 图标 + 文字（v1.16）+ §8 RBAC（v1.17）。验收：每张画板（01–37）均有交互覆盖；§4 写明增量优先级；§2.24 标注页脚/下载由 §5/§6 更新。 |
+| 索引 | 新建 `docs/ui/INDEX.md` | 无 | 记录主稿文件名、总板数 73、本轮页与新增板号 29–37、SHA-256、定稿日期、节点统计、文档清单、轮次流水、73 板清单、旧文件迁移对照与维护约定。 |
+| 台账 | `UI-CHANGES.md` 内全部历史条目的 `.fig` / `-design.md` / `-interactions.md` 路径 | 指向旧日期文件名 | 统一更正为 `meeting-suite-design.fig` / `meeting-suite-design.md` / `meeting-suite-interactions.md`；历史各轮交付事实文字（张数、SHA、PR 号）保持不变；追加本条目。 |
+| 旧文件清理 | `docs/ui/` 下 8 个旧 `.fig` + 8 个重复 `.md` | 与主稿并存 | 删除（git 历史可回溯）；保留 `zhsz.png`、`home-tab-url-sync-*.md`、`INDEX.md`、台账与三件套。 |
+| 技能沉淀 | UI bot 技能 `design-file-lifecycle` | 无 | 新建（见 UI bot home `skills/design-file-lifecycle/SKILL.md`）：主稿命名与原地改流程、INDEX 格式、旧文件迁移、交付前自检、多页面策略结论、跨文档 JSX round-trip、保存不带 `--page-id` 等注意事项。 |
+
+明确不在本次改动范围内：任何画板的视觉/交互内容变更（合并只做原地替换与追加，不重新设计）；业务代码实现、部署；`docs/test` 下其他 Bot 的未提交改动；`D:\knowledgebase` 内容；`docs/ui/home-tab-url-sync-*.md` 专项记录与 `zhsz.png` 素材。
+
+
 ### UI-20261231-02 · 管理后台 RBAC（角色/授权/菜单/按钮权限）与门户 + 会议端优化（待实现）
 
-设计 [PR #89](https://github.com/stevenzxs/szmeet/pull/89)；交付：`docs/ui/meeting-suite-20261231-admin-rbac.fig`（24 张 1440×900 画板，light/dark 成对；SHA-256 `12078b197a06185299298af51adf9628eac61ad47c8474bc7d140892b596ad29`，358616 字节）、`docs/ui/meeting-suite-20261231-admin-rbac-design.md`、`docs/ui/meeting-suite-20261231-admin-rbac-interactions.md`（v1.17）。需求来源：`docs/architecture/admin-rbac-portal-updates-20261231.md`（main `620e2b2`）。随附素材：无。基线 `meeting-suite-20261231-icon-label.fig` 未改动。
+设计 [PR #89](https://github.com/stevenzxs/szmeet/pull/89)；交付：`docs/ui/meeting-suite-design.fig`（24 张 1440×900 画板，light/dark 成对；SHA-256 `12078b197a06185299298af51adf9628eac61ad47c8474bc7d140892b596ad29`，358616 字节）、`docs/ui/meeting-suite-design-design.md`、`docs/ui/meeting-suite-design-interactions.md`（v1.17）。需求来源：`docs/architecture/admin-rbac-portal-updates-20261231.md`（main `620e2b2`）。随附素材：无。基线 `meeting-suite-design.fig` 未改动。
 
 | 位置/范围 | 元素 | 改前 | 改后与验收 |
 | --- | --- | --- | --- |
@@ -32,7 +50,7 @@
 
 ### UI-20261231-01 · 图标 + 文字统一对齐（待实现）
 
-设计 [PR #87](https://github.com/stevenzxs/szmeet/pull/87)；交付：`docs/ui/meeting-suite-20261231-icon-label.fig`、`docs/ui/meeting-suite-20261231-icon-label-design.md`、`docs/ui/meeting-suite-20261231-icon-label-interactions.md`（v1.16）。本条优先于 `UI-20261224-03`、`UI-20261226-05` 中侧栏底部的纯图标规则。
+设计 [PR #87](https://github.com/stevenzxs/szmeet/pull/87)；交付：`docs/ui/meeting-suite-design.fig`、`docs/ui/meeting-suite-design-design.md`、`docs/ui/meeting-suite-design-interactions.md`（v1.16）。本条优先于 `UI-20261224-03`、`UI-20261226-05` 中侧栏底部的纯图标规则。
 
 | 位置 | 元素 | 改前 | 改后及验收标准 |
 | --- | --- | --- | --- |
@@ -43,7 +61,7 @@
 
 ### UI-20261230-01 · 会中小结状态与纪要完整转写（待实现）
 
-设计 [PR #84](https://github.com/stevenzxs/szmeet/pull/84)；交付：`docs/ui/meeting-suite-20261230-minutes.fig`、`docs/ui/meeting-suite-20261230-minutes-design.md`、`docs/ui/meeting-suite-20261230-minutes-interactions.md`（v1.15）。
+设计 [PR #84](https://github.com/stevenzxs/szmeet/pull/84)；交付：`docs/ui/meeting-suite-design.fig`、`docs/ui/meeting-suite-design-design.md`、`docs/ui/meeting-suite-design-interactions.md`（v1.15）。
 
 | 位置 | 改前 | 改后及验收标准 |
 | --- | --- | --- |
@@ -54,7 +72,7 @@
 
 ### UI-20261228-02 · 第八轮会议纪要下载（待实现）
 
-设计 [PR #76](https://github.com/stevenzxs/szmeet/pull/76)；设计稿 `docs/ui/meeting-suite-20261228-round8.fig`；设计 `docs/ui/meeting-suite-20261228-round8-design.md`；交互 `docs/ui/meeting-suite-20261228-round8-interactions.md`（v1.14）。第八轮交互优先于以往的历史查看、预览及下载格式说明。
+设计 [PR #76](https://github.com/stevenzxs/szmeet/pull/76)；设计稿 `docs/ui/meeting-suite-design.fig`；设计 `docs/ui/meeting-suite-design-design.md`；交互 `docs/ui/meeting-suite-design-interactions.md`（v1.14）。第八轮交互优先于以往的历史查看、预览及下载格式说明。
 
 | 位置 | 改前 | 改后及验收标准 |
 | --- | --- | --- |
@@ -66,21 +84,21 @@
 
 | 编号 | 日期 | 状态 | 影响范围 | 对应设计稿（仓库相对路径） | 设计 PR / Commit |
 |---|---|---|---|---|---|
-| UI-20261228-01 | 2026-12-28 | **待实现** | 第七轮：会中顶栏标题左侧编辑图标（仅主持人/房间管理员）+「编辑会议主题」精简对话框（标题/字段/输入框/取消/保存）+ 保存后顶栏与会议历史标题同步持久化及失败反馈；移除 `#/home` 快速会议会前编辑；下载 `.md` 一级标题固定 `# 会议纪要`（取代 `UI-20261226-05` 会前编辑） | `docs/ui/meeting-suite-20261228-round7.fig`（55 张；更新 02/03–06/26 light/dark，新增 28 light/dark） | 设计 [PR #71](https://github.com/stevenzxs/szmeet/pull/71) |
-| UI-20261226-05 | 2026-12-28 修订 | **待实现**（其中首页快速会议会前主题编辑已由 `UI-20261228-01` 取代，勿按旧口径实现；其余有效） | 会中标题栏生成单份综合总结（仅主持人/房间管理员可下载，普通在线参会者不渲染下载图标）、纪要唯一开关、成员/投票并存与窄屏保留状态；首页快速会议会前编辑主题已取代 | `docs/ui/meeting-suite-20261228-round6.fig`（53 张；修订 02/12/25/26/27 light/dark；权限口径仅文档更新） | 初版 [PR #64](https://github.com/stevenzxs/szmeet/pull/64)，本修订 [PR #65](https://github.com/stevenzxs/szmeet/pull/65)，权限口径文档 [PR #68](https://github.com/stevenzxs/szmeet/pull/68) |
-| UI-20261226-04 | 2026-12-26 | **已实现**（前端 PR #59/#60/#62，merge `62f5de6e` / `a6987d76` / `42e7279c`；后端 PR #61，merge `d9c4c037`；设计 PR #58，merge `14721eff`；TC-AM-010、TC-MI-017 通过，AM 10/10、MI 17/17、MT 6/6、RTT 8/8 全绿 41/41） | 系统管理·会议纪要服务方案：字段停止输入自动保存（失焦/回车立即保存，保存中/已保存/保存失败状态）、点击方案名称即时切换（选中高亮 + 当前方案 Badge，切换前 flush 草稿）、两方案配置独立保留、切换/保存不关闭会议纪要总开关、会管服务 3 URL 可用、术语统一为「阿里百炼 / 会管服务」 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 15 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/58（merge `14721eff`） |
-| UI-20261226-03 | 2026-12-26 | **已实现**（前端 PR #56，merge `69df4ab5`，源 `fd0148b`；后端 PR #55，merge `a9cc0a6c`，源 `e71fb43`；设计 PR #54，merge `5f8a8523`；TC-MI-009/014/015/016、TC-AM-009、TC-MT-006 通过，既有 MI 回归通过、AM 9/9、MT 6/6、RTT 8/8 全绿） | 会议纪要第四轮反馈：页脚 `字幕开/关`（仅显隐本机字幕、同样式无间隙）、`会中总结停止/启动`、`小结` 卡片标题与导出小标题、顶部吸顶可折叠「会议纪要」卡片（展开 160px/折叠 48px、内滚、标题下载）、历史列表 `has_minutes` 下载会议纪要、后台 5 列表页搜索/重置防抖加载态、首页刷新按钮可见反馈 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 25 light/dark、23 light/dark、24 light） | 设计 PR https://github.com/stevenzxs/szmeet/pull/54（merge `5f8a8523`） |
-| UI-20261226-02 | 2026-12-26 | **已实现**（实现 PR #52，merge `05354ddc`，源 `50e4fa7`；后端 #51，merge `8b39388e`，源 `a06dc68`；TC-MI-009~013 5/5 通过，MI 13/13、RTT 8/8 全绿） | 会议纪要第三轮反馈：页脚双控件（字幕 Switch / 会中总结图标）、滚动跟随、折叠方向、转写文本规范、字幕历史打开态 | `docs/ui/meeting-suite-20261226.fig`（49 张不变，更新 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/50（merge `48518d8f`） |
-| UI-20261226-01 | 2026-12-26 | **已实现**（实现 PR #44，merge `ab2df4c3`；后端 #45，merge `ba19b849`；配套 #46/`9549359e`、#47/`0bcc9520`；TC-MI-001~007 7/7 通过） | 会中纪要：标题／连续转写与独立折叠总结／单图标页脚；工具栏开关即时反馈、后台异步收敛 | `docs/ui/meeting-suite-20261226.fig`（47→49 张，新增 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/43 |
-| UI-20261225-04 | 2026-12-25 | **已实现**（实现 PR #40，merge `3fa0c5aa`；后端 #41，merge `b5361d4`；TC-PM-001~008 8/8 通过） | 门户首页（#/home）5 组 + 管理后台分页统一：① 桌面端三栏固定布局（左侧 PortalRail 72px 与「我的会议」面板 448px 固定不动，仅右侧预定/历史列表区滚动；移动端 <md 不变）；② 预定/历史双 tab 列表分页（每页 10 条，total≤10 不显示分页栏，total>10 显示：共 N 条/上一页/页码窗口(≤5 连续、随当前页滑动)/下一页/每页 10 条，翻页带 `page`、`page_size=10` 走后端分页接口）；③ 历史卡片「查看纪要」文字按钮 →「查看会议纪要」图标按钮（tooltip 精确 `查看会议纪要`，按钮内无文字，命中区 44×44）；④ 有云录制且本人创建的历史卡片新增「下载会议录像」图标按钮（条件 `has_recording && is_owner`，tooltip 精确 `下载会议录像`，点击取属主临时签名地址新标签页下载 MP4）；⑤ 业务规则：预定到达结束时间（start_time+duration_minutes）服务端强制结束整场（仍有参会者也结束），移入历史标「已结束」，前端无倒计时弹窗；⑥ #/manager 全部列表页（users/scheduled/history/permissions/menus）统一 AdminPagination 受控分页 + 搜索/重置服务端查询联动（邮箱筛选也走服务端，页码重置第 1 页，筛选后 ≤10 条收起分页栏） | `docs/ui/meeting-suite-20261219.fig`（44→47 张画板：新增 `23 门户首页布局与历史操作` light/dark、`24 后台分页查询规范` light；01–22 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/39 |
-| UI-20261225-03 | 2026-12-25 | **已实现**（实现 PR #34，merge `4d8b630`；配套 #35/`fde39d9`、#36/`c2e072c`、#37/`08c1e17`） | 会议室录制方式弹窗（recordingModal）：① 删除「云记录」「本地录音 ·此装置」分组标题，三选项纯平铺；② 「录制到您的计算机」更名「屏幕录制」并更新描述；③ 新增「房间视音流录制」选项（原 `cloud-media-only-recording`「云录制：仅媒体」词条改名，对自托管非 E2EE 开放显示）；④ 云录制描述改写消除「录用户屏幕」歧义 | `docs/ui/meeting-suite-20261219.fig`（42→44 张画板：新增 `22 录制方式弹窗规格` light/dark；01–21 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/33 |
-| UI-20261225-02 | 2026-12-25 | **已实现**（实现 PR #31，merge `b58dbf3`） | 会议室 4 项：① 顶栏 REC 去除文字 Tooltip（hover 无气泡，**取代 -01 的向下弹出方案**）；② 投票面板三段式 flex 布局防遮（「创建新投票」完整可见，`bottom ≤ 主内容区底边/工具栏顶边 +1`）；③ 「更多选择」三点图标水平居中（偏差 ≤2px，不得动 `[&_.menu]` 全局规则）；④ Export 中文化（菜单「导出会议数据」+ zh-CN `export-hub` 完整 47 key） | `docs/ui/meeting-suite-20261219.fig`（40→42 张画板：新增 `21 会议室交互与导出中文化规格` light/dark；修改 `20` 板卡片① 与副标题） | 设计 PR https://github.com/stevenzxs/szmeet/pull/30；实现 PR https://github.com/stevenzxs/szmeet/pull/31 |
-| UI-20261225-01 | 2026-12-25 | **已实现**（实现 PR #28，merge `cb20733`） | 会议室 3 项：① 顶栏 REC Tooltip 由向上（实测 `top=-36px` 被视口顶边遮）改为**向下弹出**（箭头朝上、完整在视口内）；② 底部工具栏文案「电子屏→白板」「轮询→投票」（zh-CN 词条 `productRoom.toolbar.whiteboard`/`.polls` 只改值）；③ 聊天输入 placeholder 与单行文字**垂直居中**（偏差 ≤2px，多行行距 1.2–1.9×font-size） | `docs/ui/meeting-suite-20261219.fig`（38→40 张画板：新增 `20 会议室交互修正规格` light/dark；修改 `03/04/05/06` 底部工具栏文案 16 处文本 + 16 处图层名） | 设计 PR https://github.com/stevenzxs/szmeet/pull/27；实现 PR https://github.com/stevenzxs/szmeet/pull/28 |
-| UI-20261224-06 | 2026-12-24 | **已实现**（实现 PR #25，merge `324f4c0`） | 会议套件 3 组反馈：`#/manager` 会议预定「进入会议」新开窗口；全部操作反馈提示统一 Message 轻提示浮层（页面零抖动）；`#/home`「预定会议」tab 左侧新增刷新按钮（预定/历史双列表同时刷新） | `docs/ui/meeting-suite-20261219.fig`（36→38 张画板：新增 `19 Message 轻提示浮层` light/dark，修改 `02 会议首页` 2 张） | 设计 PR https://github.com/stevenzxs/szmeet/pull/24；实现 PR https://github.com/stevenzxs/szmeet/pull/25 |
-| UI-20261224-05 | 2026-12-24 | **已实现**（实现 PR #20，merge `78b16d0`） | `#/manager` 管理后台 4 组能力：用户编辑（邮箱/角色）+删除确认、搜索/重置加载态不闪烁、菜单管理与实际导航一致且排序/停用生效、外观主题与左下切换双向同步 | `docs/ui/meeting-suite-20261219.fig`（30→36 张画板：新增 `16/17/18` 状态画板 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/18；实现 PR https://github.com/stevenzxs/szmeet/pull/20 |
-| UI-20261224-04 | 2026-12-24 | **已实现**（实现 PR #15，merge `3c348b6`） | 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格 | `docs/ui/meeting-suite-20261219.fig`（本次 `.fig` 图层无改动，规格以本条明细 + `-design.md` + `-interactions.md` 为准） | 设计 PR https://github.com/stevenzxs/szmeet/pull/14；实现 PR https://github.com/stevenzxs/szmeet/pull/15 |
-| UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-20261219.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
-| UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-20261219.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-20261219.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
+| UI-20261228-01 | 2026-12-28 | **待实现** | 第七轮：会中顶栏标题左侧编辑图标（仅主持人/房间管理员）+「编辑会议主题」精简对话框（标题/字段/输入框/取消/保存）+ 保存后顶栏与会议历史标题同步持久化及失败反馈；移除 `#/home` 快速会议会前编辑；下载 `.md` 一级标题固定 `# 会议纪要`（取代 `UI-20261226-05` 会前编辑） | `docs/ui/meeting-suite-design.fig`（55 张；更新 02/03–06/26 light/dark，新增 28 light/dark） | 设计 [PR #71](https://github.com/stevenzxs/szmeet/pull/71) |
+| UI-20261226-05 | 2026-12-28 修订 | **待实现**（其中首页快速会议会前主题编辑已由 `UI-20261228-01` 取代，勿按旧口径实现；其余有效） | 会中标题栏生成单份综合总结（仅主持人/房间管理员可下载，普通在线参会者不渲染下载图标）、纪要唯一开关、成员/投票并存与窄屏保留状态；首页快速会议会前编辑主题已取代 | `docs/ui/meeting-suite-design.fig`（53 张；修订 02/12/25/26/27 light/dark；权限口径仅文档更新） | 初版 [PR #64](https://github.com/stevenzxs/szmeet/pull/64)，本修订 [PR #65](https://github.com/stevenzxs/szmeet/pull/65)，权限口径文档 [PR #68](https://github.com/stevenzxs/szmeet/pull/68) |
+| UI-20261226-04 | 2026-12-26 | **已实现**（前端 PR #59/#60/#62，merge `62f5de6e` / `a6987d76` / `42e7279c`；后端 PR #61，merge `d9c4c037`；设计 PR #58，merge `14721eff`；TC-AM-010、TC-MI-017 通过，AM 10/10、MI 17/17、MT 6/6、RTT 8/8 全绿 41/41） | 系统管理·会议纪要服务方案：字段停止输入自动保存（失焦/回车立即保存，保存中/已保存/保存失败状态）、点击方案名称即时切换（选中高亮 + 当前方案 Badge，切换前 flush 草稿）、两方案配置独立保留、切换/保存不关闭会议纪要总开关、会管服务 3 URL 可用、术语统一为「阿里百炼 / 会管服务」 | `docs/ui/meeting-suite-design.fig`（49 张不变，更新 15 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/58（merge `14721eff`） |
+| UI-20261226-03 | 2026-12-26 | **已实现**（前端 PR #56，merge `69df4ab5`，源 `fd0148b`；后端 PR #55，merge `a9cc0a6c`，源 `e71fb43`；设计 PR #54，merge `5f8a8523`；TC-MI-009/014/015/016、TC-AM-009、TC-MT-006 通过，既有 MI 回归通过、AM 9/9、MT 6/6、RTT 8/8 全绿） | 会议纪要第四轮反馈：页脚 `字幕开/关`（仅显隐本机字幕、同样式无间隙）、`会中总结停止/启动`、`小结` 卡片标题与导出小标题、顶部吸顶可折叠「会议纪要」卡片（展开 160px/折叠 48px、内滚、标题下载）、历史列表 `has_minutes` 下载会议纪要、后台 5 列表页搜索/重置防抖加载态、首页刷新按钮可见反馈 | `docs/ui/meeting-suite-design.fig`（49 张不变，更新 25 light/dark、23 light/dark、24 light） | 设计 PR https://github.com/stevenzxs/szmeet/pull/54（merge `5f8a8523`） |
+| UI-20261226-02 | 2026-12-26 | **已实现**（实现 PR #52，merge `05354ddc`，源 `50e4fa7`；后端 #51，merge `8b39388e`，源 `a06dc68`；TC-MI-009~013 5/5 通过，MI 13/13、RTT 8/8 全绿） | 会议纪要第三轮反馈：页脚双控件（字幕 Switch / 会中总结图标）、滚动跟随、折叠方向、转写文本规范、字幕历史打开态 | `docs/ui/meeting-suite-design.fig`（49 张不变，更新 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/50（merge `48518d8f`） |
+| UI-20261226-01 | 2026-12-26 | **已实现**（实现 PR #44，merge `ab2df4c3`；后端 #45，merge `ba19b849`；配套 #46/`9549359e`、#47/`0bcc9520`；TC-MI-001~007 7/7 通过） | 会中纪要：标题／连续转写与独立折叠总结／单图标页脚；工具栏开关即时反馈、后台异步收敛 | `docs/ui/meeting-suite-design.fig`（47→49 张，新增 25 号 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/43 |
+| UI-20261225-04 | 2026-12-25 | **已实现**（实现 PR #40，merge `3fa0c5aa`；后端 #41，merge `b5361d4`；TC-PM-001~008 8/8 通过） | 门户首页（#/home）5 组 + 管理后台分页统一：① 桌面端三栏固定布局（左侧 PortalRail 72px 与「我的会议」面板 448px 固定不动，仅右侧预定/历史列表区滚动；移动端 <md 不变）；② 预定/历史双 tab 列表分页（每页 10 条，total≤10 不显示分页栏，total>10 显示：共 N 条/上一页/页码窗口(≤5 连续、随当前页滑动)/下一页/每页 10 条，翻页带 `page`、`page_size=10` 走后端分页接口）；③ 历史卡片「查看纪要」文字按钮 →「查看会议纪要」图标按钮（tooltip 精确 `查看会议纪要`，按钮内无文字，命中区 44×44）；④ 有云录制且本人创建的历史卡片新增「下载会议录像」图标按钮（条件 `has_recording && is_owner`，tooltip 精确 `下载会议录像`，点击取属主临时签名地址新标签页下载 MP4）；⑤ 业务规则：预定到达结束时间（start_time+duration_minutes）服务端强制结束整场（仍有参会者也结束），移入历史标「已结束」，前端无倒计时弹窗；⑥ #/manager 全部列表页（users/scheduled/history/permissions/menus）统一 AdminPagination 受控分页 + 搜索/重置服务端查询联动（邮箱筛选也走服务端，页码重置第 1 页，筛选后 ≤10 条收起分页栏） | `docs/ui/meeting-suite-design.fig`（44→47 张画板：新增 `23 门户首页布局与历史操作` light/dark、`24 后台分页查询规范` light；01–22 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/39 |
+| UI-20261225-03 | 2026-12-25 | **已实现**（实现 PR #34，merge `4d8b630`；配套 #35/`fde39d9`、#36/`c2e072c`、#37/`08c1e17`） | 会议室录制方式弹窗（recordingModal）：① 删除「云记录」「本地录音 ·此装置」分组标题，三选项纯平铺；② 「录制到您的计算机」更名「屏幕录制」并更新描述；③ 新增「房间视音流录制」选项（原 `cloud-media-only-recording`「云录制：仅媒体」词条改名，对自托管非 E2EE 开放显示）；④ 云录制描述改写消除「录用户屏幕」歧义 | `docs/ui/meeting-suite-design.fig`（42→44 张画板：新增 `22 录制方式弹窗规格` light/dark；01–21 板未动） | 设计 PR https://github.com/stevenzxs/szmeet/pull/33 |
+| UI-20261225-02 | 2026-12-25 | **已实现**（实现 PR #31，merge `b58dbf3`） | 会议室 4 项：① 顶栏 REC 去除文字 Tooltip（hover 无气泡，**取代 -01 的向下弹出方案**）；② 投票面板三段式 flex 布局防遮（「创建新投票」完整可见，`bottom ≤ 主内容区底边/工具栏顶边 +1`）；③ 「更多选择」三点图标水平居中（偏差 ≤2px，不得动 `[&_.menu]` 全局规则）；④ Export 中文化（菜单「导出会议数据」+ zh-CN `export-hub` 完整 47 key） | `docs/ui/meeting-suite-design.fig`（40→42 张画板：新增 `21 会议室交互与导出中文化规格` light/dark；修改 `20` 板卡片① 与副标题） | 设计 PR https://github.com/stevenzxs/szmeet/pull/30；实现 PR https://github.com/stevenzxs/szmeet/pull/31 |
+| UI-20261225-01 | 2026-12-25 | **已实现**（实现 PR #28，merge `cb20733`） | 会议室 3 项：① 顶栏 REC Tooltip 由向上（实测 `top=-36px` 被视口顶边遮）改为**向下弹出**（箭头朝上、完整在视口内）；② 底部工具栏文案「电子屏→白板」「轮询→投票」（zh-CN 词条 `productRoom.toolbar.whiteboard`/`.polls` 只改值）；③ 聊天输入 placeholder 与单行文字**垂直居中**（偏差 ≤2px，多行行距 1.2–1.9×font-size） | `docs/ui/meeting-suite-design.fig`（38→40 张画板：新增 `20 会议室交互修正规格` light/dark；修改 `03/04/05/06` 底部工具栏文案 16 处文本 + 16 处图层名） | 设计 PR https://github.com/stevenzxs/szmeet/pull/27；实现 PR https://github.com/stevenzxs/szmeet/pull/28 |
+| UI-20261224-06 | 2026-12-24 | **已实现**（实现 PR #25，merge `324f4c0`） | 会议套件 3 组反馈：`#/manager` 会议预定「进入会议」新开窗口；全部操作反馈提示统一 Message 轻提示浮层（页面零抖动）；`#/home`「预定会议」tab 左侧新增刷新按钮（预定/历史双列表同时刷新） | `docs/ui/meeting-suite-design.fig`（36→38 张画板：新增 `19 Message 轻提示浮层` light/dark，修改 `02 会议首页` 2 张） | 设计 PR https://github.com/stevenzxs/szmeet/pull/24；实现 PR https://github.com/stevenzxs/szmeet/pull/25 |
+| UI-20261224-05 | 2026-12-24 | **已实现**（实现 PR #20，merge `78b16d0`） | `#/manager` 管理后台 4 组能力：用户编辑（邮箱/角色）+删除确认、搜索/重置加载态不闪烁、菜单管理与实际导航一致且排序/停用生效、外观主题与左下切换双向同步 | `docs/ui/meeting-suite-design.fig`（30→36 张画板：新增 `16/17/18` 状态画板 light/dark） | 设计 PR https://github.com/stevenzxs/szmeet/pull/18；实现 PR https://github.com/stevenzxs/szmeet/pull/20 |
+| UI-20261224-04 | 2026-12-24 | **已实现**（实现 PR #15，merge `3c348b6`） | 门户品牌文案收口「云会议」5 项 + 退出登录弹窗无跳跃规格 | `docs/ui/meeting-suite-design.fig`（本次 `.fig` 图层无改动，规格以本条明细 + `-design.md` + `-interactions.md` 为准） | 设计 PR https://github.com/stevenzxs/szmeet/pull/14；实现 PR https://github.com/stevenzxs/szmeet/pull/15 |
+| UI-20261224-03 | 2026-12-24 | **已实现**（实现 PR #11，merge `95d8556`） | `02 会议首页` 窄侧栏纯图标化（light/dark） | `docs/ui/meeting-suite-design.fig` | 设计 PR https://github.com/stevenzxs/szmeet/pull/10；实现 PR https://github.com/stevenzxs/szmeet/pull/11 |
+| UI-20261224-02 | 2026-12-24 | **已并入 UI-20261224-04**（Logo 图标已上线；品牌文字由 `-04` 承接，本条不再作为独立「待实现」） | `meeting-suite-design.fig` 会议套件品牌 Logo 与品牌名 | `docs/ui/meeting-suite-design.fig` | https://github.com/stevenzxs/szmeet/pull/9 |
 | UI-20261224-01 | 2026-12-24 | **已撤销（优化目标误选，勿实现）** | ~~admin-suite 品牌~~（已撤销；正确目标见 `UI-20261224-02`） | ~~`docs/ui/admin-suite-20261224-zhsz.fig`~~（本批已从仓库移除） | https://github.com/stevenzxs/szmeet/pull/3 |
 
 ---
@@ -88,8 +106,8 @@
 ## UI-20261228-01 · 第七轮反馈：会中会议主题编辑（顶栏入口）、对话框精简与纪要下载标题口径（2026-12-28）
 
 - 状态：**待实现**。设计 [PR #71](https://github.com/stevenzxs/szmeet/pull/71)（以条目正文为准）。
-- 设计稿：`docs/ui/meeting-suite-20261228-round7.fig`，55 张；更新 02、03–06、26 light/dark（12 张既有画板），新增 `28 会中主题编辑与下载规格（第七轮）` light/dark；SHA-256 `b019c3b4b647a90d34b925f35157f944b53bae3130a11c1231afb9760a818625`，大小 2225234 字节；基线 `meeting-suite-20261228-round6.fig`（PR #65 / PR #68）。
-- 配套：[设计说明](meeting-suite-20261219-design.md)（第七轮章节）；[交互文档 v1.13](meeting-suite-20261219-interactions.md) §1、§2.2、§2.3、§2.24、§2.25、§2.27、§3、§4。随附素材：无。
+- 设计稿：`docs/ui/meeting-suite-design.fig`，55 张；更新 02、03–06、26 light/dark（12 张既有画板），新增 `28 会中主题编辑与下载规格（第七轮）` light/dark；SHA-256 `b019c3b4b647a90d34b925f35157f944b53bae3130a11c1231afb9760a818625`，大小 2225234 字节；基线 `meeting-suite-design.fig`（PR #65 / PR #68）。
+- 配套：[设计说明](meeting-suite-design-design.md)（第七轮章节）；[交互文档 v1.13](meeting-suite-design-interactions.md) §1、§2.2、§2.3、§2.24、§2.25、§2.27、§3、§4。随附素材：无。
 - 提出：test-bot 派单 `msg_6504e9fa4e4d`（owner 第七轮反馈，2026-12-28）。
 - 取代关系：**取代 `UI-20261226-05` 的 `#/home` 快速会议建房前主题编辑与 02/26 旧弹窗规格**；`UI-20261226-05` 其余规格（纪要侧栏独立开关与并排、会议号复制、纯图标主题、Tooltip 可见性、会中下载内容/权限与移除吸顶卡）继续有效。
 
@@ -120,8 +138,8 @@
 ## UI-20261226-05 · 第六轮交互（2026-12-28 修订）
 
 - 状态：**待实现**（**其中「快速会议主题编辑（`#/home` 会前编辑 / 02、26 旧弹窗）」已由 `UI-20261228-01` 取代，不再实现；其余规格继续有效**）。修订 [PR #65](https://github.com/stevenzxs/szmeet/pull/65)；初版 [PR #64](https://github.com/stevenzxs/szmeet/pull/64)（`6f556cc`）。本节为最新口径，取代初版的完整转写下载、纪要关闭 X、会议历史行编辑/改名等说明。2026-12-28 补充权限口径（v1.12）：会中下载仅主持人/房间管理员，普通在线参会者标题栏不渲染下载图标；对应文档 [PR #68](https://github.com/stevenzxs/szmeet/pull/68)。
-- 设计稿：`docs/ui/meeting-suite-20261228-round6.fig`，53 张；本次更新 02/12/25/26/27 light/dark（SHA-256 `22c43f150e44e355d19357d404f0b817129743f2fd6d534e904ea138e0534a4c`，大小 2121913 字节；基线 `meeting-suite-20261226.fig` = PR #64）。
-- 配套：[设计说明](meeting-suite-20261219-design.md)；[交互文档 v1.12](meeting-suite-20261219-interactions.md) §1、§2.2、§2.12、§2.24–2.26、§3。随附素材：无。本次权限口径仅更新文档（画板无改动；25 板为会议主持人/房间管理员视角）。
+- 设计稿：`docs/ui/meeting-suite-design.fig`，53 张；本次更新 02/12/25/26/27 light/dark（SHA-256 `22c43f150e44e355d19357d404f0b817129743f2fd6d534e904ea138e0534a4c`，大小 2121913 字节；基线 `meeting-suite-design.fig` = PR #64）。
+- 配套：[设计说明](meeting-suite-design-design.md)；[交互文档 v1.12](meeting-suite-design-interactions.md) §1、§2.2、§2.12、§2.24–2.26、§3。随附素材：无。本次权限口径仅更新文档（画板无改动；25 板为会议主持人/房间管理员视角）。
 
 | 位置 | 改前（#64 / #65 初稿） | 改后与验收 |
 |---|---|---|
@@ -159,8 +177,8 @@
 - 状态：**已实现**（设计 PR https://github.com/stevenzxs/szmeet/pull/58，merge `14721effb9681965b1c377030918834214933a5c`；前端实现 PR https://github.com/stevenzxs/szmeet/pull/59，merge `62f5de6e36303b8d56481f7486afc764a56f929e`、PR https://github.com/stevenzxs/szmeet/pull/60，merge `a6987d7678edb91cfb857b6a949f2181bafdab8e`、PR https://github.com/stevenzxs/szmeet/pull/62，merge `42e7279c33535c666ecfe3405620844f1c2c6c37`；后端 PR https://github.com/stevenzxs/szmeet/pull/61，merge `d9c4c037c38de879c6c60786d4220085b6d624c6`；test-bot 本地重建 `dist`（`portal.Bm4SJ36E`）+ 重建 api/caddy 后独立验收：`TC-AM-010` 通过且 AM 10/10 全绿、`TC-MI-017` 通过（会管服务下真实中文转写 10~12 字 + 含中文小结卡片 1 张、状态 `running`、无 provider/凭据报错）且 MI 17/17 全绿、MT 6/6、RTT 8/8 全绿，合计 41/41 通过；验收后 DB 配置已恢复 `enabled=true, provider=bailian`）
 - 提出 / 制作：UI bot（test-bot 派单 `msg_37d78466cc88`：2026-12-26 主人在 test-bot Home Chat 第五轮反馈「会议纪要服务方案 修改字段后自动保存，点击方案名称切换。选择会管服务后，会议纪要功能不可用」，并再次指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」；本次 UI 交付仅同步设计稿、设计说明、交互文档与台账，不修改产品源码与 `docs/test/**`）
 - 影响范围：`#/manager` 系统管理页（`15 系统管理 · light/dark`）的「会议纪要服务方案」区块（方案卡片、字段表单、自动保存与切换状态规范）、外观主题说明术语；文档中的会管服务术语统一
-- 对应设计稿：`docs/ui/meeting-suite-20261226.fig`（SHA-256：`8ac7d76e823e49f53030bba7039d31455ea6ed2df69bcaaeffb0cc5019f530d3`，大小 1900259 字节；基线 `b5bc05b57c4366fd0b48f9fba22093121c0a006d90a6d0cca9c9f245c9b4440d`（`UI-20261226-03` 落盘版）；画板仍为 **49** 张，仅更新 `15 系统管理 · light/dark`，其余 47 张画板未动）
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（新增「系统管理·会议纪要服务方案自动保存与方案切换（2026-12-26，UI-20261226-04）」章节；更新系统管理设置页术语与系统管理主题说明）；`docs/ui/meeting-suite-20261219-interactions.md`（v1.8：§1 新增「系统设置自动保存与方案切换（15）」；§2.15 元素表更新方案卡片/字段自动保存/状态表；§4 维护约定）。随附素材：无新增。
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（SHA-256：`8ac7d76e823e49f53030bba7039d31455ea6ed2df69bcaaeffb0cc5019f530d3`，大小 1900259 字节；基线 `b5bc05b57c4366fd0b48f9fba22093121c0a006d90a6d0cca9c9f245c9b4440d`（`UI-20261226-03` 落盘版）；画板仍为 **49** 张，仅更新 `15 系统管理 · light/dark`，其余 47 张画板未动）
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（新增「系统管理·会议纪要服务方案自动保存与方案切换（2026-12-26，UI-20261226-04）」章节；更新系统管理设置页术语与系统管理主题说明）；`docs/ui/meeting-suite-design-interactions.md`（v1.8：§1 新增「系统设置自动保存与方案切换（15）」；§2.15 元素表更新方案卡片/字段自动保存/状态表；§4 维护约定）。随附素材：无新增。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/58（merge `14721effb9681965b1c377030918834214933a5c`）
 - 关联实现与测试：frontend-bot item 72 → 前端实现 PR https://github.com/stevenzxs/szmeet/pull/59（merge `62f5de6e`，源 `f6e526e`：字段防抖自动保存、失焦/回车立即保存、保存状态 chip、方案切换与草稿 flush）、PR https://github.com/stevenzxs/szmeet/pull/60（merge `a6987d76`，源 `6340e66`：切换草稿 flush 失败时中止方案切换）、PR https://github.com/stevenzxs/szmeet/pull/62（merge `42e7279c`，源 `c5796d4`：保存状态 chip 与文案对齐）；backend-bot item 71 → 后端 PR https://github.com/stevenzxs/szmeet/pull/61（merge `d9c4c037`，源 `1754a13`：`PUT /api/v1/admin/system-settings/meeting-notes` 局部更新语义修复（省略 `enabled` 保持原值；仅传 provider/config 不改 enabled/另一方案；显式 false/true 生效）+ `management-platform` 会管服务 provider 运行时接入（ASR WebSocket `platformUrl`、`POST summaryUrl`、minutes 能力、空 apiKey 允许、meetingId=roomTableId））；test-bot item 73 / 用例 `TC-AM-010`（修改字段不失焦自动保存、点击方案名称切换、两方案独立保留、局部更新不清除 `enabled`）、`TC-MI-017`（选择会管服务后会议纪要转写/会中总结可用）。部署验收结果：`TC-AM-010` 通过且 AM 10/10 全绿；`TC-MI-017` 通过（真实中文转写 10~12 字、含中文小结卡片 1 张、`running=true`、无 provider/凭据报错）且 MI 17/17 全绿；MT 6/6、RTT 8/8 全绿；合计 41/41 通过。
 - 实现与设计核对说明（非契约级，非阻塞）：15 板副说明精确文案、两卡初始「已保存」、`保存中…`→`已保存`/失败提示、`当前方案` Badge、`#bailian-heading` & `#management-platform-heading` 按钮结构、会管 3 字段无 Token、术语统一「阿里百炼 / 会管服务」、外观主题副说明「选择管理后台默认显示主题」均一致；字段自动保存前端实际防抖约 600ms（设计描述为输入停止约 1–3s，仍满足 4.5s 自动保存验收窗口，非阻塞差异）。
@@ -214,11 +232,11 @@
 - 状态：**已实现**（前端实现 PR https://github.com/stevenzxs/szmeet/pull/56，merge `69df4ab5b41e1ac28260266af1f8a53351819856`，源 commit `fd0148b`；后端 PR https://github.com/stevenzxs/szmeet/pull/55，merge `a9cc0a6ce871ff69f14ce877a986a34f265d4920`，源 commit `e71fb43`；设计 PR https://github.com/stevenzxs/szmeet/pull/54，merge `5f8a8523c15d9b973ad24e0dadcfa94e5a0d9bca`；test-bot 本地 `deploy/dev` 部署后独立验收：`TC-MI-009` / `TC-MI-014` / `TC-MI-015` / `TC-MI-016` 通过，既有 MI `TC-MI-001/006/008/013` 等回归通过（全量 MI 复跑进行中，此前全量 14/16 + 2 项单条重跑全过）；`TC-AM-009` 通过且 AM 9/9 全绿；`TC-MT-006` 通过且 MT 6/6 全绿；RTT 8/8 全绿）
 - 提出 / 制作：UI bot（test-bot 派单 `msg_972b20b9bc89`：2026-12-26 主人在 test-bot Home Chat 第四轮反馈 7 条问题，并再次指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」；本次 UI 交付仅同步设计稿、设计说明、交互文档与台账，不修改产品源码与 `docs/test/**`）
 - 影响范围：会议室右侧会议纪要面板（`25` 板 light/dark）、门户首页 `#/home` 会议历史卡片与刷新按钮（`23` 板 light/dark）、管理后台 `#/manager` 5 个列表页搜索/重置加载态（`24` 板 light）
-- 对应设计稿：`docs/ui/meeting-suite-20261226.fig`（SHA-256：`b5bc05b57c4366fd0b48f9fba22093121c0a006d90a6d0cca9c9f245c9b4440d`，大小 1856154 字节；基线 `3418403ecde848fec98cf33ade38aeee28279568e48e771be070de50849097fe`（`UI-20261226-02` 落盘版）；画板仍为 **49** 张，更新 `25 会议纪要右侧面板精简规格 · light/dark`、`23 门户首页布局与历史操作 · light/dark`、`24 后台分页查询规范 · light`；`01`–`22` 及其余画板未动）
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（新增「会议纪要第四轮反馈与历史/后台/首页交互修正（2026-12-26，UI-20261226-03）」章节与本轮验收）；`docs/ui/meeting-suite-20261219-interactions.md`（v1.7：§1 全局规则更新列表加载态 / 历史卡片操作区 / 会中纪要面板并新增首页刷新与主持人静音转写条目；§2.2 刷新反馈、§2.3 主持人静音转写、§2.9–2.12 搜索加载态、§2.23 历史卡下载纪要与刷新反馈、§2.24 吸顶卡片与页脚新契约、§3 会议纪要详情弹窗、§4 维护约定）。随附素材：无新增。
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（SHA-256：`b5bc05b57c4366fd0b48f9fba22093121c0a006d90a6d0cca9c9f245c9b4440d`，大小 1856154 字节；基线 `3418403ecde848fec98cf33ade38aeee28279568e48e771be070de50849097fe`（`UI-20261226-02` 落盘版）；画板仍为 **49** 张，更新 `25 会议纪要右侧面板精简规格 · light/dark`、`23 门户首页布局与历史操作 · light/dark`、`24 后台分页查询规范 · light`；`01`–`22` 及其余画板未动）
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（新增「会议纪要第四轮反馈与历史/后台/首页交互修正（2026-12-26，UI-20261226-03）」章节与本轮验收）；`docs/ui/meeting-suite-design-interactions.md`（v1.7：§1 全局规则更新列表加载态 / 历史卡片操作区 / 会中纪要面板并新增首页刷新与主持人静音转写条目；§2.2 刷新反馈、§2.3 主持人静音转写、§2.9–2.12 搜索加载态、§2.23 历史卡下载纪要与刷新反馈、§2.24 吸顶卡片与页脚新契约、§3 会议纪要详情弹窗、§4 维护约定）。随附素材：无新增。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/54（merge `5f8a8523c15d9b973ad24e0dadcfa94e5a0d9bca`）
 - 关联实现与测试：frontend-bot item 67 → 前端实现 PR https://github.com/stevenzxs/szmeet/pull/56（merge `69df4ab5`，源 `fd0148b`：页脚显隐开关与同样式无间隙文案、吸顶可折叠会议纪要卡、小结标题、历史下载按钮、后台稳定加载态、首页刷新反馈）；backend-bot item 66 → 后端 PR https://github.com/stevenzxs/szmeet/pull/55（merge `a9cc0a6c`，源 `e71fb43`：会议纪要持久化、历史 `has_minutes`、`GET /api/v1/meetings/:roomId/minutes-download`）；test-bot 用例 `TC-MI-009`（页脚显隐与本机字幕语义/文案样式）、`TC-MI-014`（会议结束后历史列表可下载真实纪要）、`TC-MI-015`（主持人静音时其他人发言转写持续）、`TC-MI-016`（顶部吸顶可折叠「会议纪要」卡片）、`TC-AM-009`（管理后台 5 列表页搜索/重置不抖动）、`TC-MT-006`（首页刷新按钮可见反馈 + 双列表拉新），以及修订 `TC-MI-001/005/006/009`（卡片标题「小结」、页脚文案样式/语义、下载入口兼容）。部署验收结果：上述 6 项专项通过；既有 MI `TC-MI-001/006/008/013` 等回归通过（全量 MI 复跑进行中，此前全量 14/16 + 2 项单条重跑全过）；AM 9/9 全绿、MT 6/6 全绿、RTT 8/8 全绿。
-- 实现与画板差异说明（非契约级，非阻塞项）：页脚沿用 `min-h-14`（56px，与设计 56px 页脚一致）；吸顶卡实际展开高度约 162px（设计默认 160px，满足 ≤200px 上限）；其余 DOM / 精确文案 / 尺寸 / `aria` / 状态与行为契约均按设计稿与 `docs/ui/meeting-suite-20261219-interactions.md` v1.7 实现。
+- 实现与画板差异说明（非契约级，非阻塞项）：页脚沿用 `min-h-14`（56px，与设计 56px 页脚一致）；吸顶卡实际展开高度约 162px（设计默认 160px，满足 ≤200px 上限）；其余 DOM / 精确文案 / 尺寸 / `aria` / 状态与行为契约均按设计稿与 `docs/ui/meeting-suite-design-interactions.md` v1.7 实现。
 
 ### 变更明细表
 
@@ -271,8 +289,8 @@
 - 状态：**已实现**（前端实现 PR https://github.com/stevenzxs/szmeet/pull/52，merge `05354ddc`，源 commit `50e4fa7`；后端 PR https://github.com/stevenzxs/szmeet/pull/51，merge `8b39388e`，源 commit `a06dc68`；设计 PR https://github.com/stevenzxs/szmeet/pull/50，merge `48518d8f`；test-bot 部署后独立验收：`TC-MI-009`~`TC-MI-013` 5/5 通过，全量 MI 13/13、RTT 8/8 全绿，报告 `docs/test/reports/test-report-20261226-1615.md`（本地，`docs/test/reports` 不入库））
 - 提出 / 制作：UI bot（test-bot 派单：2026-12-26 主人在 test-bot Home Chat 反馈会议纪要第三轮 5 个问题，并指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」；本次 UI 交付仅同步设计稿、设计说明、交互文档与台账，不修改产品源码与 `docs/test/**`）
 - 影响范围：会议室会中纪要右侧面板（`25 会议纪要右侧面板精简规格`）、底部页脚双控件、内容区滚动跟随、总结卡折叠方向、转写文本展示规范；会议室实时字幕与左侧字幕历史打开态
-- 对应设计稿：`docs/ui/meeting-suite-20261226.fig`（SHA-256：`3418403ecde848fec98cf33ade38aeee28279568e48e771be070de50849097fe`，基线 `0c8e3833d5a57084a886ac2e5b1bd6bb9bb64f23ae76dd69e176e7590ae17755`（`UI-20261226-01` 落盘版）；画板仍为 **49** 张，仅更新 `25 会议纪要右侧面板精简规格 · light` / `· dark`，其余画板未动）
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「会议纪要右侧面板第三轮反馈（2026-12-26，UI-20261226-02）」章节 + 本轮验收）、`docs/ui/meeting-suite-20261219-interactions.md`（§1 全局规则新增转写文本展示规范与字幕历史打开态 2 条并更新会中纪要面板规则；§2.24 元素表、状态表、滚动跟随状态机、折叠方向与权限规则；维护约定）。随附素材：无新增。
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（SHA-256：`3418403ecde848fec98cf33ade38aeee28279568e48e771be070de50849097fe`，基线 `0c8e3833d5a57084a886ac2e5b1bd6bb9bb64f23ae76dd69e176e7590ae17755`（`UI-20261226-01` 落盘版）；画板仍为 **49** 张，仅更新 `25 会议纪要右侧面板精简规格 · light` / `· dark`，其余画板未动）
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（「会议纪要右侧面板第三轮反馈（2026-12-26，UI-20261226-02）」章节 + 本轮验收）、`docs/ui/meeting-suite-design-interactions.md`（§1 全局规则新增转写文本展示规范与字幕历史打开态 2 条并更新会中纪要面板规则；§2.24 元素表、状态表、滚动跟随状态机、折叠方向与权限规则；维护约定）。随附素材：无新增。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/50（merge `48518d8fa1154c5cdaeb068412759181e7bd64ee`）
 - 关联实现与测试：frontend-bot item 62 → 前端实现 PR https://github.com/stevenzxs/szmeet/pull/52（merge `05354ddc`，源 commit `50e4fa7`：页脚双控件与交互、滚动跟随、卡片折叠方向、转写拼接/标点/分段、字幕历史打开态）；backend-bot item 61 → 后端 PR https://github.com/stevenzxs/szmeet/pull/51（merge `8b39388e`，源 commit `a06dc68`：`start_transcription` / `stop_transcription` 独立启停、ASR 分段与标点优化）；test-bot 部署后独立验收 `TC-MI-009`~`TC-MI-013` 5/5 通过，全量 MI 13/13、RTT 8/8 全绿（报告 `docs/test/reports/test-report-20261226-1615.md`，绿色证据 `docs/test/reports/mi-evidence-third-green/mi-results.json`、`docs/test/reports/rt-evidence-round3-final/rtt-result.json`）。
 - 实现与画板差异说明（非契约级，非阻塞项）：页脚实际使用 `min-h-14`（常规 56px）；Switch 为标准 `h-6 w-11`（未做 44×44 可视轨道）；禁用态配色走主题 token。DOM / 精确文案（`字幕`、`开`/`关`、`会中总结`、`开`/`关`、`字幕开关`、`启动/停止会中总结`）/ `aria` / `disabled` / 可见性与行为契约均满足画板与 `-interactions.md`。
@@ -325,8 +343,8 @@
 ## UI-20261226-01 · 会议纪要右侧面板精简与工具栏异步联动（2026-12-26）
 
 - 状态：**已实现**（实现 PR https://github.com/stevenzxs/szmeet/pull/44，merge commit `ab2df4c3`；后端 https://github.com/stevenzxs/szmeet/pull/45，merge commit `ba19b849`；配套 https://github.com/stevenzxs/szmeet/pull/46，merge commit `9549359e`；https://github.com/stevenzxs/szmeet/pull/47，merge commit `0bcc9520`；test-bot 独立黑盒验收 `TC-MI-001`~`TC-MI-007` 7/7 通过，2026-12-26）。影响范围：会议室底部工具栏「会议纪要」、右侧会中纪要面板，以及房间语音转写与会中周期总结的启停。
-- 对应设计稿：`docs/ui/meeting-suite-20261226.fig`（基线 `docs/ui/meeting-suite-20261219.fig`；47 → **49** 张，新增 `25 会议纪要右侧面板精简规格 · light` 与 `25 会议纪要右侧面板精简规格 · dark`；25 号规格优先于 06 号旧抽屉）。
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（本条编号同名章节）、`docs/ui/meeting-suite-20261219-interactions.md`（§2.24 元素表、状态表与异步规则）。随附素材：无新增。
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（基线 `docs/ui/meeting-suite-design.fig`；47 → **49** 张，新增 `25 会议纪要右侧面板精简规格 · light` 与 `25 会议纪要右侧面板精简规格 · dark`；25 号规格优先于 06 号旧抽屉）。
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（本条编号同名章节）、`docs/ui/meeting-suite-design-interactions.md`（§2.24 元素表、状态表与异步规则）。随附素材：无新增。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/43
 - 实现与验收（2026-12-26 回填）：前端实现 PR #44（merge `ab2df4c3`）、后端实现 PR #45（merge `ba19b849`）、通知气泡避让 PR #46（merge `9549359e`）、弹窗 portal 去重 PR #47（merge `0bcc9520`）均已合入 `main`；test-bot 独立真实黑盒验收 `TC-MI-001`~`TC-MI-007` **7/7 通过**（修复前 7/7 红色复现 → 部署后 7/7 全绿：面板三段精简与假数据清除、真实百炼 ASR 转写文字无换行/句内无标点/自动吸底、2 张周期 LLM 总结卡保留不替换且独立折叠、页脚只启停总结、Markdown 真实导出、频繁连点后状态严格一致），关联浏览器回归 **48/48 全绿**（RTT 8/8、RC 4/4、MR 3/3、MU 4/4、MT 5/5、PB 5/5、Logo 4/4、AM 8/8），根目录 `npm test` 82/82、前端 `vitest` 749/749、`tsc --noEmit` 0 error；本条由本回填 PR 标为「已实现」。
 
@@ -354,8 +372,8 @@
 - 状态：**已实现**（实现 PR https://github.com/stevenzxs/szmeet/pull/40，merge commit `3fa0c5aa`；后端 https://github.com/stevenzxs/szmeet/pull/41，merge commit `b5361d4`；本条由本回填 PR 标为「已实现」）
 - 提出/制作：UI bot（test-bot 派单：主人报告 `https://lan-meet.whclaw.top/#/home` 实测问题——① 滚动右侧列表时左侧 PortalRail 与「我的会议」面板被一起卷走；② 预定/历史列表无分页；③ 历史卡片仅「查看纪要」文字按钮（有云录制且本人创建应可下载云录制）；另 `#/manager` 所有页面分页查询有问题。主人明确指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」。frontend-bot / backend-bot 由 test-bot 并行派出，三方改不重叠文件；本地部署与黑盒验收由 test-bot 统一执行）
 - 影响范围：`#/home` 门户首页（PortalRail + 我的会议面板 + 右侧预定/历史列表 + 历史卡片操作区）、`#/manager` 及 `#/admin/*` 全部列表页（用户管理 /users、会议预定 /scheduled、会议历史 /history、权限管理 /permissions、菜单管理 /menus；系统管理等表单页不涉及分页）
-- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`8939be774552c0cc035bf487d4dd041d909ff25255223c2f7a120e3dbefbcfee`，基线 `5cacabb29598978f358ed55fb20600b92f6b6f07a1bbfbc118e0c7e5cc3f7738`（即 `-03` 落盘版）；画板 44 → **47** 张：新增 `23 门户首页布局与历史操作 · light/dark` 与 `24 后台分页查询规范 · light`，01–22 板未动）
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「门户首页布局与历史操作、后台分页规格（2026-12-25，UI-20261225-04）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则新增门户固定布局 / 双列表分页 / 历史图标按钮 / 后台统一分页 4 条；2.2 会议首页表新增分页栏行、历史卡操作行改图标按钮；新增 2.22 / 2.23 元素表；维护约定 44→47 张）
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（SHA-256：`8939be774552c0cc035bf487d4dd041d909ff25255223c2f7a120e3dbefbcfee`，基线 `5cacabb29598978f358ed55fb20600b92f6b6f07a1bbfbc118e0c7e5cc3f7738`（即 `-03` 落盘版）；画板 44 → **47** 张：新增 `23 门户首页布局与历史操作 · light/dark` 与 `24 后台分页查询规范 · light`，01–22 板未动）
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（「门户首页布局与历史操作、后台分页规格（2026-12-25，UI-20261225-04）」章节）；`docs/ui/meeting-suite-design-interactions.md`（全局规则新增门户固定布局 / 双列表分页 / 历史图标按钮 / 后台统一分页 4 条；2.2 会议首页表新增分页栏行、历史卡操作行改图标按钮；新增 2.22 / 2.23 元素表；维护约定 44→47 张）
 - 素材：无新增。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/39
 - 实现与验收（2026-12-25 回填）：前端实现 PR #40（merge `3fa0c5aa`）、后端实现 PR #41（merge `b5361d4`）均已合入 `main`；test-bot 独立真实黑盒验收 `TC-PM-001`~`TC-PM-008` **8/8 通过**（修复前 8/8 红色复现 → 部署后 8/8 全绿），关联浏览器回归 **33/33 全绿**（RC 4/4、MR 3/3、MU 4/4、MT 5/5、PB 5/5、Logo 4/4、AM 8/8）；根目录 `npm test` 82/82、前端 `vitest` 731/731、`tsc --noEmit` 0 error。
@@ -393,8 +411,8 @@
 - 状态：**已实现**（实现 PR https://github.com/stevenzxs/szmeet/pull/34，merge commit `4d8b630`；配套前端 https://github.com/stevenzxs/szmeet/pull/35（merge `fde39d9`）、后端 https://github.com/stevenzxs/szmeet/pull/36（merge `c2e072c`）、本地 dev 修复 https://github.com/stevenzxs/szmeet/pull/37（merge `08c1e17`）；本条由本回填 PR 标为「已实现」）
 - 提出/制作：UI bot（test-bot 派单并附黑盒实测弹窗原文；主人指令「ui bot 会议设计稿 和 frontend-bot 代码 和 backend-bot 代码 同步变更」，点名：① 对话框描述不准确、删除「云记录」「本地录音 ·此装置」分组文字；② 云录制不可用如何才能用（backend-bot 并行在本地 deploy/dev 接入 plugnmeet-recorder 使云录制可用，交付时一并答复）；③「录制到您的计算机」会录整个桌面 → 更名「屏幕录制」；④ 缺少只录会议房间视音流的功能。frontend-bot 代码实现由 test-bot 在设计台账合入后统一派单；本地 Docker 构建部署与黑盒验收由 test-bot 统一执行）
 - 影响组件：`upstream/plugnmeet-client/src/components/footer/icons/recording/recordingModal.tsx`（弹窗）+ `src/helpers/ui/radioOptions.tsx`（渲染纯平铺列表，组件已支持不传 `sectionLabel`）；zh-CN 词条位于 `footer.icons` 命名空间
-- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`5cacabb29598978f358ed55fb20600b92f6b6f07a1bbfbc118e0c7e5cc3f7738`，基线 `a8a4eae687c8f89021a26081ed718ad092956966d7d1374a4503eedcadd660dc`（即 `-02` 落盘版）；画板 42 → **44** 张：新增 `22 录制方式弹窗规格 · light/dark`，01–21 板未动）
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「录制方式弹窗规格（2026-12-25，UI-20261225-03）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（新增 2.22 元素表 light/dark；「对话框规格表」新增「录制方式弹窗」行；维护约定 42→44 张）
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（SHA-256：`5cacabb29598978f358ed55fb20600b92f6b6f07a1bbfbc118e0c7e5cc3f7738`，基线 `a8a4eae687c8f89021a26081ed718ad092956966d7d1374a4503eedcadd660dc`（即 `-02` 落盘版）；画板 42 → **44** 张：新增 `22 录制方式弹窗规格 · light/dark`，01–21 板未动）
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（「录制方式弹窗规格（2026-12-25，UI-20261225-03）」章节）；`docs/ui/meeting-suite-design-interactions.md`（新增 2.22 元素表 light/dark；「对话框规格表」新增「录制方式弹窗」行；维护约定 42→44 张）
 - 素材：无新增。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/33
 - 实现验收（test-bot 黑盒实测，2026-12-25）：`TC-RC-001`~`TC-RC-004` **4/4 通过**（弹窗无「云记录」「本地录音·此装置」分组标题；三选项精确为「云录制：全屏 / 房间视音流录制 / 屏幕录制」；5 个 zh-CN 词条精确值符合本条目速查；「屏幕录制」走 `getDisplayMedia` 可正常启停；全屏云录制与房间视音流录制均真实开录→停止→落盘产出 MP4，`ffprobe` 含音视频轨且音轨非静音；视音流产物抽帧为纯参会者视频网格、无工具栏/聊天框，多人画面正常）；关联回归 `TC-MR-001~003` 3/3、`TC-MU-001~004` 4/4、`TC-MT-001~005` 5/5、`TC-PB-001~005` 5/5、`TC-AM-001~008` 8/8、品牌 Logo 4/4、根目录 `npm test` 81/81、前端 `vitest` 710/710、`tsc --noEmit` 0 error 全部通过。
@@ -446,8 +464,8 @@
   4. Export 中文化：`zh-CN/translation.json` 纯增量——`header.menus` 内新增 `"export": "导出会议数据"`（键序与 en 一致、菜单位置不变）；顶层 `recorder-bot-options` 之后新增完整 `"export-hub"` 47 key（精确采用本条目「47 key 精确文案表」，插值占位符与 en 完全一致、值内无 ≥4 字母英文词，`TXT`/`CSV` 三字母保留）。组件与导出 helper 全走 `t(...)`，零组件改动；`en` 及其它语言不动。
   5. 自测：新增 17 个单测全部先 RED 后 GREEN（`pollsPanelLayout` 5 / `moreMenuCentering` 4 / `zhCnExportHub` 5 / `recordingTooltip` hideTooltip 3），`recordingTooltip`/`reactionsTooltip` 顶栏断言更新为新契约而非删除；`vitest` 687/687（基线 670）；`tsc --noEmit` 0 error；改动文件 oxlint 0 error；`HUSKY=0 pnpm run build` 通过；dist 校验 zh-CN `menus.export` 与 47 key 入包。最终分支评审 0 Critical / 0 Important（1 条 deferred minor：`common.css` `#main-header .tooltip.tooltip-bottom` 规则可能闲置，留待后续清理）。
 - 提出/制作：UI bot（test-bot 派单并附 4/4 FAIL 红盒实测证据与精确几何基线；主人在 Home Chat 点名 4 个问题并要求「会议设计稿和 frontend-bot 代码和 backend-bot 代码同步变更」；经 test-bot 核验 4 项均为前端 CSS / i18n / 词条缺失，backend-bot 并行做投票后端接口与导出词条核验、无后端逻辑改动；frontend-bot 实现由 test-bot 在本台账合入后统一派单）
-- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`a8a4eae687c8f89021a26081ed718ad092956966d7d1374a4503eedcadd660dc`，基线 `44ac77e0…`（即 `-01` 落盘版）；画板 40 → **42** 张：新增 `21 会议室交互与导出中文化规格 · light/dark`，修改 `20 会议室交互修正规格` light/dark 各 1 卡（① 改「移除文字气泡」+ 删 Tooltip 示意层，副标题①加 `-02` 注记））
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「会议室交互与导出中文化规格（2026-12-25，UI-20261225-02）」章节，并回写 `-01` 章节 Tooltip 规则被取代说明）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则顶栏 Tooltip 条加 REC 例外；2.20 ① 行改无 Tooltip；新增 2.21 元素表；维护约定 40→42 张）
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（SHA-256：`a8a4eae687c8f89021a26081ed718ad092956966d7d1374a4503eedcadd660dc`，基线 `44ac77e0…`（即 `-01` 落盘版）；画板 40 → **42** 张：新增 `21 会议室交互与导出中文化规格 · light/dark`，修改 `20 会议室交互修正规格` light/dark 各 1 卡（① 改「移除文字气泡」+ 删 Tooltip 示意层，副标题①加 `-02` 注记））
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（「会议室交互与导出中文化规格（2026-12-25，UI-20261225-02）」章节，并回写 `-01` 章节 Tooltip 规则被取代说明）；`docs/ui/meeting-suite-design-interactions.md`（全局规则顶栏 Tooltip 条加 REC 例外；2.20 ① 行改无 Tooltip；新增 2.21 元素表；维护约定 40→42 张）
 - 素材：无新增。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/30
 - **取代说明**：本条 ① **取代 `UI-20261225-01` 的「REC Tooltip 向下弹出」**（`-01` 保持「已实现」历史记录，现行规格以本条为准；`RecordingIcon` 的 `tooltipPlacement` 接口可保留，顶栏处改为不显示 tooltip）。
@@ -532,8 +550,8 @@
   4. 附带：`vite.config.ts` 静态拷贝 `assets/locales` 收窄为 `**/*.json`，避免新增 locales 单测文件被复制进 dist（该目录仅 32 个 translation.json，干净构建比对输出一致）。
   5. 自测：`vitest` 670/670（基线 653 + 新增 17：recordingTooltip 6 / chatTextBoxCentering 8 / zhCnToolbarTerms 3；新增测试均先 RED 后 GREEN，更新 `reactionsTooltip` 顶栏断言）；`tsc --noEmit` 0 error；改动文件 oxlint/oxfmt 0 error；`HUSKY=0 pnpm run build` 通过；dist 校验 `tooltip-bottom` 入包、zh-CN `whiteboard=白板`、`电子屏` 0 处。最终分支评审 0 Critical / 0 Important / 4 Minor（耦合与备注项，已记录随附）。
 - 提出/制作：UI bot（test-bot 派单；主人在会议室页面 `http://localhost/?access_token=…` 黑盒实测 3 个问题并明确要求「会议设计稿和 frontend-bot 代码和 backend-bot 代码同步变更」；经 test-bot 实测 3 项均为前端样式/i18n 问题，backend-bot 并行做后端契约核验、无需改逻辑；frontend-bot 的前端实现由 test-bot 在本设计台账合入后统一派单）
-- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`44ac77e057a9c0e730f48b46071f45749aab4888f110c92e8fe7f044026970d6`，基线 `c612115d…`（即 `-06` 落盘版）；画板 38 → **40** 张：新增 `20 会议室交互修正规格 · light/dark`，修改 `03 多人会议室 / 04 聊天 / 05 参会者 / 06 会议纪要` 共 8 张底部工具栏文案「电子屏→白板」「轮询→投票」（各 8 处文本节点，图层名同步改 `控制 白板/控制 投票`））
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「会议室交互修正规格（2026-12-25，UI-20261225-01）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则新增顶栏 Tooltip 向下/工具栏文案/输入居中 3 条；2.3 增 REC 行、改白板/投票行；2.4 消息输入框行补居中契约；新增 2.20 元素表）
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（SHA-256：`44ac77e057a9c0e730f48b46071f45749aab4888f110c92e8fe7f044026970d6`，基线 `c612115d…`（即 `-06` 落盘版）；画板 38 → **40** 张：新增 `20 会议室交互修正规格 · light/dark`，修改 `03 多人会议室 / 04 聊天 / 05 参会者 / 06 会议纪要` 共 8 张底部工具栏文案「电子屏→白板」「轮询→投票」（各 8 处文本节点，图层名同步改 `控制 白板/控制 投票`））
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（「会议室交互修正规格（2026-12-25，UI-20261225-01）」章节）；`docs/ui/meeting-suite-design-interactions.md`（全局规则新增顶栏 Tooltip 向下/工具栏文案/输入居中 3 条；2.3 增 REC 行、改白板/投票行；2.4 消息输入框行补居中契约；新增 2.20 元素表）
 - 素材：无新增；品牌 Logo 图标 `docs/ui/zhsz.png` **不在本次改动范围、保持不变**。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/27
 
@@ -572,8 +590,8 @@
   3. 首页刷新按钮：`#/home` 日程头部右侧改 `flex items-center gap-3`（刷新按钮 + 原 `tablist`），32×32 图标按钮 `aria-label`/`title="刷新会议列表"`、`Refresh` 图标 `aria-hidden`、刷新中 `animate-spin` + `disabled`；点击一次经 `loadLists()` 的 `Promise.all` 同时重拉 `/api/v1/meetings/scheduled` 与 `/api/v1/meetings/history`，刷新中不清空列表保持挂载；另加 `focus`/`visibilitychange` 回页自动同步。注意：`#home` 两个 section 的 DOM 顺序已调整为日程区在前（视觉顺序由 `order-1`/`order-2` 保持不变），以兼容刷新按钮定位器按文档顺序取第一个「预定会议」文本元素的判定。
   4. 自测：`vitest` 653/653（基线 633 + 新增/更新 20）；`tsc --noEmit` 0 error；改动文件 oxlint/oxfmt 0 error；`HUSKY=0 pnpm run build` 通过。存量遗留（未修 minor）：`AdminScheduledPage.enter` 成功前不清除旧 ErrorBanner；toast 叠层无数量上限（用户连点仅瞬时堆叠）。
 - 提出/制作：UI bot（按主人 3 组测试反馈整理；本条由 test-bot 派单；`frontend-bot` 的前端实现由 test-bot 在设计台账合入后统一派单；`backend-bot` 并行为列表接口补 `Cache-Control: no-store` 响应头）
-- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`c612115d69495a84b8a1a4f08847683e145c46ee08c7e2b9d924e6b125c117d8`，基线 `deee5249…`（即 `-05` 落盘版）；画板 36 → **38** 张：新增 `19 Message 轻提示浮层 · light/dark`，修改 `02 会议首页 · light/dark`（右日程区「日程头部」新增刷新图标按钮 + 悬浮 Tooltip）；`09/12` 板主体静态布局未改，Message 视觉样式与规格集中在 `19` 板与本文档）
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「轻提示浮层、进入会议新窗口与首页刷新按钮（2026-12-24，UI-20261224-06）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则 + 2.2/2.9/2.12 元素表 + 新增 2.19 元素表 + 对话框规格表同步更新）
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（SHA-256：`c612115d69495a84b8a1a4f08847683e145c46ee08c7e2b9d924e6b125c117d8`，基线 `deee5249…`（即 `-05` 落盘版）；画板 36 → **38** 张：新增 `19 Message 轻提示浮层 · light/dark`，修改 `02 会议首页 · light/dark`（右日程区「日程头部」新增刷新图标按钮 + 悬浮 Tooltip）；`09/12` 板主体静态布局未改，Message 视觉样式与规格集中在 `19` 板与本文档）
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（「轻提示浮层、进入会议新窗口与首页刷新按钮（2026-12-24，UI-20261224-06）」章节）；`docs/ui/meeting-suite-design-interactions.md`（全局规则 + 2.2/2.9/2.12 元素表 + 新增 2.19 元素表 + 对话框规格表同步更新）
 - 素材：无新增；品牌 Logo 图标 `docs/ui/zhsz.png` **不在本次改动范围、保持不变**。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/24
 
@@ -608,8 +626,8 @@
   5. 修复：全分支评审修复 `refreshAdminMenus` 后发先至竞态（generation guard，race 单测 RED→GREEN）。
   6. 自测：`vitest` 633/633（基线 609 + 新增 24）；`tsc --noEmit` 0 error；改动文件 oxlint 0 error；`HUSKY=0 pnpm run build` 通过。弹窗沿用 `UI-20261224-04` 首帧居中无跳跃规格（未改共享 `DialogContent`）。
 - 提出/制作：UI bot（按主人 4 组测试反馈整理；本条由 test-bot 派单、backend-bot 并行实现后端接口）
-- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`deee5249b4d55db8054829321ba093b2874974934027ab0efcc609ca9527c562`，基线 `d2c73eb3…`（即 `-04` 落盘版）→ 本次落盘版；画板 30 → **36** 张：新增 `16 用户管理·编辑对话框`、`17 用户管理·删除确认`、`18 用户管理·加载中` 各 light/dark，修改 `07/08/11/15` 共 8 张及 `07`–`12` 侧栏 12 处）
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「管理后台能力补齐与交互规格（2026-12-24，UI-20261224-05）」章节）；`docs/ui/meeting-suite-20261219-interactions.md`（全局规则 + 2.7/2.8/2.11/2.15/2.16/2.17/2.18 元素表 + 对话框规格表同步更新）
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（SHA-256：`deee5249b4d55db8054829321ba093b2874974934027ab0efcc609ca9527c562`，基线 `d2c73eb3…`（即 `-04` 落盘版）→ 本次落盘版；画板 30 → **36** 张：新增 `16 用户管理·编辑对话框`、`17 用户管理·删除确认`、`18 用户管理·加载中` 各 light/dark，修改 `07/08/11/15` 共 8 张及 `07`–`12` 侧栏 12 处）
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（「管理后台能力补齐与交互规格（2026-12-24，UI-20261224-05）」章节）；`docs/ui/meeting-suite-design-interactions.md`（全局规则 + 2.7/2.8/2.11/2.15/2.16/2.17/2.18 元素表 + 对话框规格表同步更新）
 - 素材：无新增；品牌 Logo 图标 `docs/ui/zhsz.png` **不在本次改动范围、保持不变**。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/18
 - 加载态主规范决策：**主推荐方案 = 保留当前表格行/卡片挂载不卸载，在数据卡片区域叠加局部半透明加载遮罩 + 居中旋转 loading 图标与文字**（已绘制为 `18 用户管理·加载中` 画板 light/dark）；骨架屏为允许的等效备选（≥3 块、行高贴近真实行）。前端按主推荐方案实现。
@@ -653,8 +671,8 @@
   3. 退出弹窗根因确认：`DialogContent` 以 `fixed top-1/2 left-1/2` + Tailwind v4 translate 工具类（编译为**原生 `translate` 属性**）居中，而 `styles/keyframes-animation.css` 的 `suite-dialog-in/out` keyframes 内 `transform: translate(-50%,-48%)…` 与之叠加，动画期间弹窗偏置、结束瞬间跳回中心。修复：keyframes 改为仅 `scale(0.95→1)` + 淡入淡出（绕自身几何中心），并移除 `DialogContent` 上无插件支撑的惰性 `zoom-in-95/zoom-out-95` 类。共享 `DialogContent` 13 处消费者仅传 `max-w-*`，统一继承修复，无破版。
   4. 自测：`pnpm run test` 609/609（新增 `brandCopy` 3 例、`dialogCentering` 4 例，更新 `brandLogo` 2 例，均先 RED 后 GREEN）；`tsc --noEmit` 通过；`HUSKY=0 pnpm run build` 通过且 `dist/portal.html` 标题为「云会议」。
 - 提出/制作：UI bot（按主人测试反馈整理；`.fig` 图层本次无改动——可绘制的品牌文字已在 `UI-20261224-02` 中就位并经本条复核，其余为文档/规格级补充）
-- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（SHA-256：`d2c73eb368f3e867dba76fc502947270f8813f16a97a78a49e3f7ac011c2c494`，与 `-03` 落盘版本一致，本次未改）
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（「品牌文案收口与门户交互规格补充（2026-12-24，UI-20261224-04）」章节）；**新建** `docs/ui/meeting-suite-20261219-interactions.md`（全局规则 + 30 板元素交互表 + 对话框规格表）
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（SHA-256：`d2c73eb368f3e867dba76fc502947270f8813f16a97a78a49e3f7ac011c2c494`，与 `-03` 落盘版本一致，本次未改）
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（「品牌文案收口与门户交互规格补充（2026-12-24，UI-20261224-04）」章节）；**新建** `docs/ui/meeting-suite-design-interactions.md`（全局规则 + 30 板元素交互表 + 对话框规格表）
 - 素材：无新增；品牌 Logo 图标 `docs/ui/zhsz.png` **不在本次改动范围、保持不变**（图标已在线上网页正常显示，严禁再改 Logo 图或裁切）。
 - 台账关系：
   - **并入 `UI-20261224-02`**：`-02` 中「品牌名 16 处 + 15 系统管理 2 处字段文本 + 登录副标题」的品牌文字改名内容已由本条承接（`-02` 的 Logo 图标替换已上线，不再单独实现）。
@@ -690,9 +708,9 @@
 - 实现 PR / commit：https://github.com/stevenzxs/szmeet/pull/11（squash merge `95d8556`）
 - 实现说明：`PortalRail` 仅被 `HomePage.tsx`（`#/home` 路由）引用，本次为**仅首页生效**，未波及 `AdminLayout`/`Login`/`Register` 等共享 `ThemeToggle` 文字用法的页面（新增 `iconOnly` 可选变体，默认行为不变）；顶部 Logo 悬浮提示「会聚会议」按台账保留，仅删除「会议」菜单 Tooltip。
 - ⚠️ **说明更新（2026-12-24，UI-20261224-04）**：上句「顶部 Logo 悬浮提示『会聚会议』保留」**已作废**——顶部 Logo 悬浮 Tooltip 文案现按 `UI-20261224-04` 第 3 项改为「云会议」（`aria-label`「云会议首页」）；窄栏纯图标化的其余规则（中部空白、主题/登出纯图标）继续有效。
-- 变更来源：**主人在 OpenPencil 中手动修改并保存** `meeting-suite-20261219.fig` 的 `02 会议首页`（light/dark），UI bot 对比基线 `4aea03d8` 核对 diff 并原样落盘记录。
-- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（当前文件 SHA-256：`d2c73eb368f3e867dba76fc502947270f8813f16a97a78a49e3f7ac011c2c494`，画板 `02 会议首页 · light` ID `98728862:259`、`02 会议首页 · dark` ID `98728862:361`）
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（见「02 会议首页窄侧栏手动调整记录（2026-12-24）」章节）
+- 变更来源：**主人在 OpenPencil 中手动修改并保存** `meeting-suite-design.fig` 的 `02 会议首页`（light/dark），UI bot 对比基线 `4aea03d8` 核对 diff 并原样落盘记录。
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（当前文件 SHA-256：`d2c73eb368f3e867dba76fc502947270f8813f16a97a78a49e3f7ac011c2c494`，画板 `02 会议首页 · light` ID `98728862:259`、`02 会议首页 · dark` ID `98728862:361`）
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（见「02 会议首页窄侧栏手动调整记录（2026-12-24）」章节）
 - 素材：无新增外部素材；顶部品牌 Logo 沿用 `docs/ui/zhsz.png`。
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/10
 
@@ -725,8 +743,8 @@
 - 状态：**已并入 `UI-20261224-04`（Logo 图标已上线，品牌文字由 `-04` 承接，本条不再作为独立「待实现」实现来源）**
 - 设计侧已完成内容（均已入库）：18 处品牌 Logo 徽标替换为 `zhsz.png` 图片填充；品牌名 16 处 + `15 系统管理` 2 处字段文本 + 登录副标题共 20 处文本改为「云会议」。
 - 提出/制作：UI bot
-- 对应设计稿：`docs/ui/meeting-suite-20261219.fig`（15 个区域 × light/dark = 30 张 1440×900 画板；本次就地更新该文件，git 历史可回溯旧版）
-- 配套文档：`docs/ui/meeting-suite-20261219-design.md`（见「品牌优化变更记录（2026-12-24）」章节）
+- 对应设计稿：`docs/ui/meeting-suite-design.fig`（15 个区域 × light/dark = 30 张 1440×900 画板；本次就地更新该文件，git 历史可回溯旧版）
+- 配套文档：`docs/ui/meeting-suite-design-design.md`（见「品牌优化变更记录（2026-12-24）」章节）
 - 品牌图标素材（仓库已跟踪，无需重复提交）：`docs/ui/zhsz.png`（SHA-256：`9d3493bd304230e0bd6acc7cb5dcfc5578cef41592383b157fd72d70a71fa211`，与 `D:\code\jitsi\cloudmeet-electron\assets\icons\zhsz.png` 一致）
 - 设计 PR：https://github.com/stevenzxs/szmeet/pull/9
 
@@ -782,7 +800,7 @@
 ### 明确不在本次改动范围内（避免误改）
 
 - 后台侧栏品牌文字仍为「管理后台」，本次不改。
-- 旧稿 `meeting-suite-20261219.fig`（会议套件画稿）本次未改动；会议室顶栏「笑脸 / 举手」图标对齐与 Tooltip 朝下问题也不在本条目内，需另行立项处理。
+- 旧稿 `meeting-suite-design.fig`（会议套件画稿）本次未改动；会议室顶栏「笑脸 / 举手」图标对齐与 Tooltip 朝下问题也不在本条目内，需另行立项处理。
 
 ### 设计验收记录
 
