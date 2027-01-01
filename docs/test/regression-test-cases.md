@@ -2452,3 +2452,25 @@
 **以后巡检如何执行**：本地 deploy/dev 健康（db/redis/nats/api/caddy）后在仓库根目录运行全量 `node docs/test/verify-mariadb-collation-regression.mjs`，或按 `--case TC-COLL-001|TC-COLL-002|TC-COLL-003` 单跑；建议在 MariaDB/DB 镜像升级、全新安装/恢复、数据库迁移或发布前执行。查看 `mariadb-collation-results.json` 中的 `error`（Error 1267/1265）、表列 collation、FK、HTTP/下载及清理状态；只使用本地临时数据，不触碰其他工作区改动与生产数据。
 
 **状态**：✅ 本地全量 3/3 通过，证据 `artifacts/test-reports/coll-green-20261229-1324/`（脱敏 JSON + 2 张截图）；报告 `docs/test/reports/test-report-20261229-1324.md`。本轮仅修改 docs/test 测试资产，未 commit/PR/合并/生产变更。
+
+---
+
+## 二十三、管理后台 RBAC 与门户/会议端优化回归 (RBAC)
+
+来源：`docs/architecture/admin-rbac-portal-updates-20261231.md`（2026-12-31 七项需求，唯一口径）。脚本：`docs/test/verify-admin-rbac-portal-20261231.mjs`；`docs/test/config.yaml` 模块 `rbac`（`enabled: false`，纯 REST 执行器跳过）。
+运行全部：`node docs/test/verify-admin-rbac-portal-20261231.mjs`；单跑：`node docs/test/verify-admin-rbac-portal-20261231.mjs --case TC-RBAC-001`（`TC-RBAC-001` ~ `TC-RBAC-008`）；`--out-dir` 默认 `artifacts/test-reports/arb-latest`。退出码 `0` 全通过、`1` 有失败、`2` 脚本异常。证据：`artifacts/test-reports/arb-latest/arb-results.json`（脱敏结构化结果）+ 分用例截图。脚本只用临时账号（`arb_` 前缀）与临时角色（`arb_role_` 前缀），`finally` 按白名单清理并调用 `cleanupAll()` 清理临时房间/用户；`TC-RBAC-006` 测试前对 `pnm_system_settings.meeting_notes_config` 做完整快照并在 `finally` 恢复；不输出密码/token/邮箱/验证码。
+
+| 编号 | 优先级 | 操作与预期 |
+| --- | --- | --- |
+| `TC-RBAC-001` | P0 | 用户中文名：后台创建用户带中文名、编辑修改、用户列表/详情回显、关键字按中文名搜索、用户弹窗输入与表格/卡片展示；`GET /api/v1/auth/me` 与登录响应均含 `chineseName`；64 个汉字（rune）接受、65 个拒绝（400/校验失败）。方法 SCRIPT，截图 `TC-RBAC-001-users-chinese-name.png`。 |
+| `TC-RBAC-002` | P0 | 管理后台默认落地：仅授权部分菜单的自定义角色登录后 `#/manager` 自动落到其有权限菜单中 `sort` 最小的一项；侧边栏只渲染已授权菜单（未授权菜单不出现）；无任何授权菜单的角色进入 `#/manager` 显示空状态「暂无可访问的管理菜单」且不白屏。方法 SCRIPT，截图 `TC-RBAC-002-default-landing.png`/`TC-RBAC-002-empty-state.png`。 |
+| `TC-RBAC-003` | P0 | 角色 CRUD 与授权：内置 `admin`/`user` 角色不可删除/停用/改关键权限（被拒 400/403）；创建自定义角色（菜单树 + 操作权限勾选）、更新授权、停用/启用、删除成功；被用户引用的角色删除被拒绝（409/400）；权限目录接口返回菜单树与操作权限清单；角色列表与菜单树回显正确。方法 SCRIPT，截图 `TC-RBAC-003-roles.png`。 |
+| `TC-RBAC-004` | P0 | 权限强制校验：自定义角色仅授权菜单+操作权限时，已授权菜单/操作可访问（200/成功），未授权菜单/写操作返回 403（后端强制，非仅隐藏菜单）；修改权限后无需重新登录即时生效（撤销后立即 403、授权后立即 200）；内置 admin 全部接口通过；普通 user 无任何管理权限（`/api/v1/admin/*` 均为 403/拒绝）。方法 SCRIPT，截图 `TC-RBAC-004-rbac-forbidden.png`。 |
+| `TC-RBAC-005` | P0 | 系统管理页三张卡片（会议纪要服务方案 / 邮件验证码 / 对象存储 等按实现实际卡片）标题、说明、字段标签、提示文字统一左对齐：计算卡片内文本节点计算样式 `textAlign` 非 center/right，且文字左边界与卡片内容左内边距对齐（误差 ≤2px），无居中混排。方法 SCRIPT，截图 `TC-RBAC-005-left-align.png`。 |
+| `TC-RBAC-006` | P0 | 会议纪要关闭：系统设置首张卡片出现第三个方案「关闭会议纪要服务」，点击卡片即 `PUT /api/v1/admin/system-settings/meeting-notes` `{provider:'off'}`，刷新后 `meetingNotes.provider=off`、`enabled=false`，其他 provider 配置保留，关闭时隐藏供应商字段；会议端进入房间（关闭状态）点击底部工具栏「会议纪要」，出现提示「会议纪要已关闭，请联系管理员」，且点击后不发任何纪要/转写/摘要类 API 请求；`finally` 恢复设置快照。方法 SCRIPT，截图 `TC-RBAC-006-settings-off-card.png`/`TC-RBAC-006-meeting-notes-off-toast.png`。 |
+| `TC-RBAC-007` | P0 | 移动端共享屏幕：390×844 视口且 `navigator.mediaDevices.getDisplayMedia` 不存在（模拟不支持）时，底部工具栏共享屏幕图标仍可见（不隐藏），点击后提示「当前设备暂不支持共享屏幕，请使用电脑端」；支持屏幕捕获的桌面视口下点击共享屏幕会调用 `getDisplayMedia`（mock 拦截计数 ≥1）。方法 SCRIPT，截图 `TC-RBAC-007-mobile-screenshare.png`/`TC-RBAC-007-desktop-screenshare.png`。 |
+| `TC-RBAC-008` | P1 | 验证码邮件中文模板：后端两处发送路径（`pkg/services/mailer/mailer.go`、`pkg/models/product_email_code.go`）模板主题「云会议验证码」、品牌「云会议」、站点 `szmeet.whclaw.top`、正文含「您正在使用云会议」「本次验证码为：」「验证码 10 分钟内有效。请勿将验证码泄露给他人。」「如非本人操作，请忽略本邮件。」；只读记录本地 dev 邮件 provider，不真实发信、不记录邮箱/验证码。方法 SCRIPT。 |
+
+**以后巡检如何执行**：后端/前端完成七项需求并部署到本地共享 `deploy/dev` 后，在仓库根目录运行全量 `node docs/test/verify-admin-rbac-portal-20261231.mjs` 或按 `--case TC-RBAC-00x` 单跑；查看 `arb-results.json` 中每个用例 `pass`/`detail` 与截图。 节负责人：后端 RBAC/中文名/邮件/meeting-notes 相关归 `backend-bot`，管理后台 UI/会议端 UI 相关归 `frontend-bot`。
+
+**状态**：⏳ 测试资产已就绪（脚本语法检查通过），等待后端/前端实现合入并部署到本地 `deploy/dev` 后执行真实浏览器验收并输出时间戳报告。

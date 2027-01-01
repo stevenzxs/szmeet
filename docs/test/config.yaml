@@ -134,6 +134,11 @@ test:
       description: "邮箱验证码发送 429/发送失败回归（用户反馈自动收录；单次发送不误 429、发送失败不占用 60 秒冷却、429 提示为中文可理解文案、反代后限流不共享同一 IP 桶、真实 Chromium 注册页发送验证码失败提示中文化；由 test bot 通过 docs/test/verify-email-code-rate-limit.mjs 与 docs/test/verify-email-code-register-ui.mjs 执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
 
+    rbac:
+      enabled: false
+      description: "管理后台 RBAC 与门户/会议端优化（admin-rbac-portal-updates-20261231：用户中文名/默认落地页/角色 CRUD 与 403 强制/系统管理左对齐/关闭会议纪要服务/移动端共享屏幕提示/中文验证码邮件模板；docs/test/verify-admin-rbac-portal-20261231.mjs；TC-RBAC-001~008；纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
+
 notification:
   enabled: false
   trigger: "on_failure"
