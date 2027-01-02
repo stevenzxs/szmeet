@@ -45,6 +45,7 @@ describe('permissions page RBAC contract (UI-20261231-02 / 10, 29, 36, 37)', () 
     expect(page).toContain('updateAdminRole(authTarget.id');
     expect(page).toContain('label="配置授权"');
     expect(page).toContain('label="编辑角色"');
+    expect(page).toContain('管理员角色不可停用，且需保留「查看角色」「编辑角色」权限');
     expect(page).toContain('未勾选对应菜单权限时，操作权限仅用于接口鉴权，页面入口不会显示。');
     expect(page).toContain('已选');
     expect(page).toContain('indeterminate');

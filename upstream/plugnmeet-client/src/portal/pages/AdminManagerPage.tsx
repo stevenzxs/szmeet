@@ -17,7 +17,10 @@ import { getAuthorizedMenus, resolveManagerSection, type ManagerSection } from '
 const sectionContent: Record<ManagerSection, { title: string; subtitle: string }> = {
   users: { title: '用户管理', subtitle: '管理系统账户、角色状态与登录密码' },
   scheduled: { title: '会议预定', subtitle: '查看和管理已预定的会议，支持进入会议或取消预定' },
-  permissions: { title: '权限管理', subtitle: '维护菜单权限、按钮权限与操作权限及其关联角色' },
+  permissions: {
+    title: '权限管理',
+    subtitle: '管理后台角色、菜单权限与操作权限；内置角色可编辑授权、不可删除',
+  },
   menus: { title: '菜单管理', subtitle: '维护后台目录、菜单路由、排序与启用状态' },
   history: {
     title: '会议历史',
@@ -114,10 +117,7 @@ const AdminManagerPage: React.FC<{ initialSection: ManagerSection | null }> = ({
   );
 
   const authorizedMenus = useMemo(() => getAuthorizedMenus(menus || []), [menus]);
-  const navItems: AdminNavItem[] = useMemo(
-    () => (menus ? deriveNavMenus(menus) : []),
-    [menus],
-  );
+  const navItems: AdminNavItem[] = useMemo(() => (menus ? deriveNavMenus(menus) : []), [menus]);
   const resolvedSection = useMemo(
     () => resolveManagerSection(section, authorizedMenus),
     [section, authorizedMenus],

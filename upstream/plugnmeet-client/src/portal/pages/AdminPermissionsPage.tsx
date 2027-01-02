@@ -161,6 +161,21 @@ const AdminPermissionsPage: React.FC = () => {
     }
   }, []);
 
+  const applySavedRole = useCallback(
+    (saved: AdminRole | null) => {
+      if (!saved) {
+        void loadRoles();
+        return;
+      }
+      setRoles((previous) =>
+        previous.map((role) =>
+          role.id === saved.id || (Boolean(saved.code) && role.code === saved.code) ? saved : role,
+        ),
+      );
+    },
+    [loadRoles],
+  );
+
   useEffect(() => {
     void loadRoles();
     void getAdminPermissions().then((groups) => setCatalog(groups));
@@ -245,7 +260,8 @@ const AdminPermissionsPage: React.FC = () => {
     setEditTarget(role);
     setEditName(role.name);
     setEditDescription(role.description || '');
-    setEditStatus(role.status === 'disabled' ? 'disabled' : 'active');
+    const builtinAdmin = isBuiltinRole(role) && role.code === 'admin';
+    setEditStatus(builtinAdmin || role.status !== 'disabled' ? 'active' : 'disabled');
     setEditError('');
   };
 
@@ -257,17 +273,21 @@ const AdminPermissionsPage: React.FC = () => {
       setEditError('请输入角色名称');
       return;
     }
+    if (isBuiltinRole(editTarget) && editTarget.code === 'admin' && editStatus === 'disabled') {
+      setEditError('管理员角色不可停用，且需保留「查看角色」「编辑角色」权限');
+      return;
+    }
     setSavingEdit(true);
     setEditError('');
     try {
-      await updateAdminRole(editTarget.id, {
+      const saved = await updateAdminRole(editTarget.id, {
         name,
         description: editDescription.trim(),
         status: editStatus,
       });
       showToast('角色已保存');
       setEditTarget(null);
-      await loadRoles();
+      applySavedRole(saved);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : '保存角色失败';
       setEditError(
@@ -339,13 +359,13 @@ const AdminPermissionsPage: React.FC = () => {
     setSavingAuth(true);
     setAuthError('');
     try {
-      await updateAdminRole(authTarget.id, {
+      const saved = await updateAdminRole(authTarget.id, {
         menuKeys: authMenuKeys,
         permissionCodes: authPermissionCodes,
       });
       showToast('授权已保存');
       setAuthTarget(null);
-      await loadRoles();
+      applySavedRole(saved);
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : '保存授权失败');
     } finally {
@@ -354,6 +374,9 @@ const AdminPermissionsPage: React.FC = () => {
   };
 
   const authBuiltin = authTarget ? isBuiltinRole(authTarget) : false;
+  const editBuiltinAdmin = Boolean(
+    editTarget && isBuiltinRole(editTarget) && editTarget.code === 'admin',
+  );
   const selectedMenuKeys = authMenuKeys;
   const selectedPermissionCodes = authPermissionCodes;
   const allMenuKeys = enabledMenus.map((menu) => menu.key);
@@ -391,7 +414,13 @@ const AdminPermissionsPage: React.FC = () => {
         )}
         {canDelete && (
           <TableIconButton
-            label={referenced ? `该角色下仍有 ${role.userCount} 个用户，无法删除` : '删除角色'}
+            label={
+              builtin
+                ? '删除角色'
+                : referenced
+                  ? `该角色下仍有 ${role.userCount} 个用户，无法删除`
+                  : '删除角色'
+            }
             icon={Trash}
             danger
             disabled={builtin || referenced}
@@ -718,22 +747,32 @@ const AdminPermissionsPage: React.FC = () => {
                       ['active', '启用'],
                       ['disabled', '停用'],
                     ] as const
-                  ).map(([value, label]) => (
-                    <label
-                      key={value}
-                      className="inline-flex items-center gap-1.5 text-xs text-suite-text dark:text-suite-text-dark"
-                    >
-                      <input
-                        type="radio"
-                        name="role-edit-status"
-                        value={value}
-                        checked={editStatus === value}
-                        onChange={() => setEditStatus(value)}
-                      />
-                      {label}
-                    </label>
-                  ))}
+                  ).map(([value, label]) => {
+                    const statusDisabled = editBuiltinAdmin && value === 'disabled';
+                    return (
+                      <label
+                        key={value}
+                        className="inline-flex items-center gap-1.5 text-xs text-suite-text dark:text-suite-text-dark"
+                      >
+                        <input
+                          type="radio"
+                          name="role-edit-status"
+                          value={value}
+                          checked={editStatus === value}
+                          disabled={statusDisabled}
+                          aria-disabled={statusDisabled || undefined}
+                          onChange={() => setEditStatus(value)}
+                        />
+                        {label}
+                      </label>
+                    );
+                  })}
                 </div>
+                {editBuiltinAdmin && (
+                  <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                    管理员角色不可停用，且需保留「查看角色」「编辑角色」权限
+                  </p>
+                )}
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>

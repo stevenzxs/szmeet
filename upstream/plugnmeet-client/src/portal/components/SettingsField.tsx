@@ -33,6 +33,8 @@ export function SettingsHeading({
 
 interface SettingsFieldProps {
   id: string;
+  name?: string;
+  ariaLabel?: string;
   label: string;
   value: string;
   save: (value: string) => Promise<unknown>;
@@ -55,6 +57,8 @@ interface SettingsFieldProps {
 
 export function SettingsField({
   id,
+  name,
+  ariaLabel,
   label,
   value,
   save,
@@ -140,6 +144,8 @@ export function SettingsField({
 
   const props = {
     id,
+    name,
+    'aria-label': ariaLabel,
     value: draft ?? (secret ? '' : value),
     onChange: handleChange,
     onBlur: handleBlur,

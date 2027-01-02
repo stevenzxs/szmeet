@@ -181,7 +181,9 @@ export function sanitizePortalRedirect(raw: string | null | undefined): string |
 /** Builds the login hash while keeping a safe view of the originally requested target. */
 export function buildLoginHash(redirectHash?: string | null): string {
   const target = sanitizePortalRedirect(redirectHash);
-  return target ? `#/login?redirect=${encodeURIComponent(target)}` : '#/login';
+  if (!target) return '#/login';
+  const encoded = encodeURIComponent(target).replace(/%2F/gi, '/');
+  return `#/login?redirect=${encoded}`;
 }
 
 /** Returns the safe post-login target from the current login hash, defaulting to home. */

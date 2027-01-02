@@ -125,17 +125,20 @@ export default function SmtpSettingsCard({
       <SettingsHeading
         icon={<Mail width={16} height={16} />}
         title="邮箱 SMTP 设置"
-        description="配置发件服务，用于发送邮箱验证码。默认使用 126 邮箱（smtp.126.com），仅需填写发件邮箱和授权码。"
+        description="配置发件服务，用于发送邮箱验证码。默认使用 126 邮箱（smtp.126.com），发件人名称默认「云会议」。"
       />
       <CardContent className="space-y-3 text-left">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,330px)_minmax(0,300px)]">
           <SettingsField
-            id="smtp-fromName"
+            id="smtp-from-name"
+            name="fromName"
+            ariaLabel="发件人名称"
             label="发件人名称"
             type="text"
             disabled={readOnly}
+            maxLength={128}
             value={smtp.fromName || DEFAULT_SMTP_FROM_NAME}
-            placeholder="如 云会议"
+            placeholder="如 云会议（默认）"
             save={(value) => saveField('fromName', value.trim() || DEFAULT_SMTP_FROM_NAME)}
           />
           <SettingsField

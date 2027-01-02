@@ -121,7 +121,7 @@ describe('admin manager shell contract', () => {
 describe('portal login redirect safety (TC-FB-003 / TC-FB-004)', () => {
   it('keeps an invite join target across the login hash', () => {
     const loginHash = buildLoginHash('#/join/123456789');
-    expect(loginHash).toBe('#/login?redirect=%23%2Fjoin%2F123456789');
+    expect(loginHash).toBe('#/login?redirect=%23/join/123456789');
     expect(getPostLoginHash(loginHash)).toBe('#/join/123456789');
     expect(getPostLoginHash('#/login')).toBe('#/home');
   });
