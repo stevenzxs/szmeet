@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { apiRequest, AuthResponse, setSessionToken } from '../api';
+import { getPostLoginHash } from '../route';
 import { Brand, CheckboxField, ErrorBanner, PrimaryButton, TextField, ThemeToggle } from '../ui';
 
 const LoginPage: React.FC = () => {
@@ -23,7 +24,7 @@ const LoginPage: React.FC = () => {
         body: { username: username.trim(), password },
       });
       setSessionToken(res.token, remember);
-      window.location.hash = '#/home';
+      window.location.hash = getPostLoginHash(window.location.hash);
     } catch (err) {
       setError(err instanceof Error ? err.message : '登录失败，请稍后重试');
     } finally {

@@ -1,3 +1,4 @@
+import { buildLoginHash } from './route';
 import { extractRetryAfterSecondsFromBody, parseRetryAfterSeconds } from './retryAfter';
 import type { AdminMenuDto } from './adminMenus';
 
@@ -105,7 +106,7 @@ export async function apiRequest<T>(
   if (res.status === 401 && auth) {
     clearSessionToken();
     if (!window.location.hash.startsWith('#/login')) {
-      window.location.hash = '#/login';
+      window.location.hash = buildLoginHash(window.location.hash);
     }
   }
   if (!res.ok) {

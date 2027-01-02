@@ -82,7 +82,7 @@ export default function AdminSystemSettingsPage() {
           encryption: backendSmtp?.encryption || defaultSmtp.encryption,
           username: backendSmtp?.username || defaultSmtp.username,
           fromAddress: backendSmtp?.fromAddress || defaultSmtp.fromAddress,
-          fromName: backendSmtp?.fromName || defaultSmtp.fromName,
+          fromName: backendSmtp?.fromName?.trim() || defaultSmtp.fromName,
           passwordConfigured: backendSmtp?.passwordConfigured ?? false,
           passwordNeedsReentry: backendSmtp?.passwordNeedsReentry ?? false,
         });

@@ -161,6 +161,21 @@ const AdminPermissionsPage: React.FC = () => {
     }
   }, []);
 
+  const applySavedRole = useCallback(
+    (saved: AdminRole | null) => {
+      if (!saved) {
+        void loadRoles();
+        return;
+      }
+      setRoles((previous) =>
+        previous.map((role) =>
+          role.id === saved.id || (Boolean(saved.code) && role.code === saved.code) ? saved : role,
+        ),
+      );
+    },
+    [loadRoles],
+  );
+
   useEffect(() => {
     void loadRoles();
     void getAdminPermissions().then((groups) => setCatalog(groups));
@@ -175,9 +190,7 @@ const AdminPermissionsPage: React.FC = () => {
     const kw = applied.keyword.trim().toLowerCase();
     return roles.filter((role) => {
       const matchesKeyword =
-        !kw ||
-        role.name.toLowerCase().includes(kw) ||
-        role.code.toLowerCase().includes(kw);
+        !kw || role.name.toLowerCase().includes(kw) || role.code.toLowerCase().includes(kw);
       const matchesType =
         applied.type === 'all' ||
         (applied.type === 'builtin' ? isBuiltinRole(role) : !isBuiltinRole(role));
@@ -220,25 +233,35 @@ const AdminPermissionsPage: React.FC = () => {
       setAuthTarget(
         created.id
           ? created
-          : { ...created, name, description: createDescription.trim(), menuKeys: [], permissionCodes: [] },
+          : {
+              ...created,
+              name,
+              description: createDescription.trim(),
+              menuKeys: [],
+              permissionCodes: [],
+            },
       );
       setAuthMenuKeys(created.menuKeys || []);
       setAuthPermissionCodes(created.permissionCodes || []);
       setAuthError('');
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : '创建角色失败';
-      setCreateError(message.toLowerCase().includes('exist') || message.includes('已存在') ? '角色名称已存在' : message);
+      setCreateError(
+        message.toLowerCase().includes('exist') || message.includes('已存在')
+          ? '角色名称已存在'
+          : message,
+      );
     } finally {
       setCreating(false);
     }
   };
 
   const openEdit = (role: AdminRole) => {
-    if (isBuiltinRole(role)) return;
     setEditTarget(role);
     setEditName(role.name);
     setEditDescription(role.description || '');
-    setEditStatus(role.status === 'disabled' ? 'disabled' : 'active');
+    const builtinAdmin = isBuiltinRole(role) && role.code === 'admin';
+    setEditStatus(builtinAdmin || role.status !== 'disabled' ? 'active' : 'disabled');
     setEditError('');
   };
 
@@ -250,20 +273,28 @@ const AdminPermissionsPage: React.FC = () => {
       setEditError('请输入角色名称');
       return;
     }
+    if (isBuiltinRole(editTarget) && editTarget.code === 'admin' && editStatus === 'disabled') {
+      setEditError('管理员角色不可停用，且需保留「查看角色」「编辑角色」权限');
+      return;
+    }
     setSavingEdit(true);
     setEditError('');
     try {
-      await updateAdminRole(editTarget.id, {
+      const saved = await updateAdminRole(editTarget.id, {
         name,
         description: editDescription.trim(),
         status: editStatus,
       });
       showToast('角色已保存');
       setEditTarget(null);
-      await loadRoles();
+      applySavedRole(saved);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : '保存角色失败';
-      setEditError(message.toLowerCase().includes('exist') || message.includes('已存在') ? '角色名称已存在' : message);
+      setEditError(
+        message.toLowerCase().includes('exist') || message.includes('已存在')
+          ? '角色名称已存在'
+          : message,
+      );
     } finally {
       setSavingEdit(false);
     }
@@ -295,20 +326,10 @@ const AdminPermissionsPage: React.FC = () => {
   };
 
   const openAuthorize = async (role: AdminRole) => {
-    const builtinAdmin = isBuiltinRole(role) && role.code === 'admin';
-    const builtinOther = isBuiltinRole(role) && !builtinAdmin;
     setAuthTarget(role);
     setAuthError('');
-    if (builtinAdmin) {
-      setAuthMenuKeys(enabledMenus.map((menu) => menu.key));
-      setAuthPermissionCodes(permissionCatalogCodes(catalog));
-    } else if (builtinOther) {
-      setAuthMenuKeys([]);
-      setAuthPermissionCodes([]);
-    } else {
-      setAuthMenuKeys(role.menuKeys || []);
-      setAuthPermissionCodes(role.permissionCodes || []);
-    }
+    setAuthMenuKeys(role.menuKeys || []);
+    setAuthPermissionCodes(role.permissionCodes || []);
     if (!menus.length) {
       setMenusReloading(true);
       try {
@@ -320,14 +341,6 @@ const AdminPermissionsPage: React.FC = () => {
       }
     }
   };
-
-  // 打开内置 admin 授权时，菜单异步加载完成后补齐全部勾选（只读展示）。
-  useEffect(() => {
-    if (!authTarget) return;
-    if (isBuiltinRole(authTarget) && authTarget.code === 'admin' && enabledMenus.length) {
-      setAuthMenuKeys(enabledMenus.map((menu) => menu.key));
-    }
-  }, [authTarget, enabledMenus]);
 
   const toggleMenuKey = (key: string) => {
     setAuthMenuKeys((previous) =>
@@ -342,17 +355,17 @@ const AdminPermissionsPage: React.FC = () => {
   };
 
   const saveAuthorization = async () => {
-    if (!authTarget || isBuiltinRole(authTarget)) return;
+    if (!authTarget) return;
     setSavingAuth(true);
     setAuthError('');
     try {
-      await updateAdminRole(authTarget.id, {
+      const saved = await updateAdminRole(authTarget.id, {
         menuKeys: authMenuKeys,
         permissionCodes: authPermissionCodes,
       });
       showToast('授权已保存');
       setAuthTarget(null);
-      await loadRoles();
+      applySavedRole(saved);
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : '保存授权失败');
     } finally {
@@ -361,15 +374,11 @@ const AdminPermissionsPage: React.FC = () => {
   };
 
   const authBuiltin = authTarget ? isBuiltinRole(authTarget) : false;
-  const authBuiltinAdmin = authBuiltin && authTarget?.code === 'admin';
-  const selectedMenuKeys = authBuiltinAdmin
-    ? enabledMenus.map((menu) => menu.key)
-    : authMenuKeys;
-  const selectedPermissionCodes = authBuiltinAdmin
-    ? permissionCatalogCodes(catalog)
-    : authBuiltin
-      ? []
-      : authPermissionCodes;
+  const editBuiltinAdmin = Boolean(
+    editTarget && isBuiltinRole(editTarget) && editTarget.code === 'admin',
+  );
+  const selectedMenuKeys = authMenuKeys;
+  const selectedPermissionCodes = authPermissionCodes;
   const allMenuKeys = enabledMenus.map((menu) => menu.key);
   const allSelectedMenus =
     allMenuKeys.length > 0 && allMenuKeys.every((key) => selectedMenuKeys.includes(key));
@@ -394,13 +403,7 @@ const AdminPermissionsPage: React.FC = () => {
     return (
       <div className="flex items-center gap-2">
         {canUpdate && (
-          <TableIconButton
-            label="编辑角色"
-            icon={Pencil}
-            disabled={builtin}
-            aria-disabled={builtin || undefined}
-            onClick={() => openEdit(role)}
-          />
+          <TableIconButton label="编辑角色" icon={Pencil} onClick={() => openEdit(role)} />
         )}
         {canUpdate && (
           <TableIconButton
@@ -411,7 +414,13 @@ const AdminPermissionsPage: React.FC = () => {
         )}
         {canDelete && (
           <TableIconButton
-            label={referenced ? `该角色下仍有 ${role.userCount} 个用户，无法删除` : '删除角色'}
+            label={
+              builtin
+                ? '删除角色'
+                : referenced
+                  ? `该角色下仍有 ${role.userCount} 个用户，无法删除`
+                  : '删除角色'
+            }
             icon={Trash}
             danger
             disabled={builtin || referenced}
@@ -519,9 +528,7 @@ const AdminPermissionsPage: React.FC = () => {
                         <TableCell className="font-medium">
                           <span className="inline-flex items-center gap-1.5">
                             {role.name}
-                            {isBuiltinRole(role) && (
-                              <Badge variant="secondary">内置</Badge>
-                            )}
+                            {isBuiltinRole(role) && <Badge variant="secondary">内置</Badge>}
                           </span>
                         </TableCell>
                         <TableCell className="font-mono">{role.code}</TableCell>
@@ -635,8 +642,8 @@ const AdminPermissionsPage: React.FC = () => {
           ))}
         </div>
         <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
-          数据来源：GET /api/v1/admin/permissions（后端代码常量，不建表）；共 6
-          个分组、18 项操作权限。授权弹窗中按同一分组与顺序勾选。
+          数据来源：GET /api/v1/admin/permissions（后端代码常量，不建表）；共 6 个分组、18
+          项操作权限。授权弹窗中按同一分组与顺序勾选。
         </p>
       </TabsContent>
 
@@ -702,7 +709,6 @@ const AdminPermissionsPage: React.FC = () => {
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 placeholder="请输入角色名称"
-                disabled={isBuiltinRole(editTarget)}
               />
               <div className="flex flex-col gap-2">
                 <label
@@ -731,7 +737,6 @@ const AdminPermissionsPage: React.FC = () => {
                   maxLength={120}
                   rows={3}
                   className="text-xs"
-                  disabled={isBuiltinRole(editTarget)}
                 />
               </div>
               <div className="flex flex-col gap-2">
@@ -742,37 +747,40 @@ const AdminPermissionsPage: React.FC = () => {
                       ['active', '启用'],
                       ['disabled', '停用'],
                     ] as const
-                  ).map(([value, label]) => (
-                    <label
-                      key={value}
-                      className="inline-flex items-center gap-1.5 text-xs text-suite-text dark:text-suite-text-dark"
-                    >
-                      <input
-                        type="radio"
-                        name="role-edit-status"
-                        value={value}
-                        checked={editStatus === value}
-                        disabled={isBuiltinRole(editTarget)}
-                        onChange={() => setEditStatus(value)}
-                      />
-                      {label}
-                    </label>
-                  ))}
+                  ).map(([value, label]) => {
+                    const statusDisabled = editBuiltinAdmin && value === 'disabled';
+                    return (
+                      <label
+                        key={value}
+                        className="inline-flex items-center gap-1.5 text-xs text-suite-text dark:text-suite-text-dark"
+                      >
+                        <input
+                          type="radio"
+                          name="role-edit-status"
+                          value={value}
+                          checked={editStatus === value}
+                          disabled={statusDisabled}
+                          aria-disabled={statusDisabled || undefined}
+                          onChange={() => setEditStatus(value)}
+                        />
+                        {label}
+                      </label>
+                    );
+                  })}
                 </div>
+                {editBuiltinAdmin && (
+                  <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                    管理员角色不可停用，且需保留「查看角色」「编辑角色」权限
+                  </p>
+                )}
               </div>
               <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setEditTarget(null)}
-                >
-                  {isBuiltinRole(editTarget) ? '关闭' : '取消'}
+                <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
+                  取消
                 </Button>
-                {!isBuiltinRole(editTarget) && (
-                  <Button type="submit" disabled={savingEdit}>
-                    {savingEdit ? '保存中…' : '保存'}
-                  </Button>
-                )}
+                <Button type="submit" disabled={savingEdit}>
+                  {savingEdit ? '保存中…' : '保存'}
+                </Button>
               </DialogFooter>
             </form>
           )}
@@ -835,16 +843,9 @@ const AdminPermissionsPage: React.FC = () => {
           </DialogHeader>
           {authTarget && (
             <div className="flex flex-col gap-4">
-              {authBuiltinAdmin && (
-                <div className="rounded-lg border border-suite-border bg-suite-subtle px-3 py-2 text-xs text-suite-text dark:border-suite-border-dark dark:bg-suite-subtle-dark dark:text-suite-text-dark">
-                  管理员始终拥有全部菜单与操作权限，不可编辑
-                </div>
-              )}
-              {!authBuiltin && (
-                <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
-                  勾选菜单后，角色可看到并进入对应后台页面；操作权限控制页面按钮显隐与接口鉴权。
-                </p>
-              )}
+              <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                勾选菜单后，角色可看到并进入对应后台页面；操作权限控制页面按钮显隐与接口鉴权。
+              </p>
 
               <section className="rounded-lg border border-suite-border p-3 dark:border-suite-border-dark">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -852,26 +853,22 @@ const AdminPermissionsPage: React.FC = () => {
                     <span className="text-sm font-medium text-suite-text dark:text-suite-text-dark">
                       菜单权限
                     </span>
-                    {!authBuiltin && (
-                      <>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setAuthMenuKeys(allMenuKeys)}
-                        >
-                          全选
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setAuthMenuKeys([])}
-                        >
-                          清空
-                        </Button>
-                      </>
-                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setAuthMenuKeys(allMenuKeys)}
+                    >
+                      全选
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setAuthMenuKeys([])}
+                    >
+                      清空
+                    </Button>
                   </div>
                   <span className="text-xs text-suite-muted dark:text-suite-muted-dark">
                     已选 {selectedMenuKeys.length} / {allMenuKeys.length}
@@ -881,10 +878,8 @@ const AdminPermissionsPage: React.FC = () => {
                   <label className="flex items-center gap-2 text-xs font-medium text-suite-text dark:text-suite-text-dark">
                     <Checkbox
                       checked={triState(allSelectedMenus, someSelectedMenus)}
-                      disabled={authBuiltin}
                       aria-label="管理后台全选"
                       onCheckedChange={(value) => {
-                        if (authBuiltin) return;
                         setAuthMenuKeys(value === true ? allMenuKeys : []);
                       }}
                     />
@@ -903,10 +898,8 @@ const AdminPermissionsPage: React.FC = () => {
                         >
                           <Checkbox
                             checked={selectedMenuKeys.includes(menu.key)}
-                            disabled={authBuiltin}
                             aria-label={menu.name}
                             onCheckedChange={() => {
-                              if (authBuiltin) return;
                               toggleMenuKey(menu.key);
                             }}
                           />
@@ -944,10 +937,8 @@ const AdminPermissionsPage: React.FC = () => {
                           <label className="flex items-center gap-2 text-xs font-medium text-suite-text dark:text-suite-text-dark">
                             <Checkbox
                               checked={triState(groupAll, groupSome)}
-                              disabled={authBuiltin}
                               aria-label={`${group.group}全选`}
                               onCheckedChange={(value) => {
-                                if (authBuiltin) return;
                                 setAuthPermissionCodes((previous) => {
                                   const next = new Set(previous);
                                   if (value === true) groupCodes.forEach((code) => next.add(code));
@@ -970,10 +961,8 @@ const AdminPermissionsPage: React.FC = () => {
                             >
                               <Checkbox
                                 checked={selectedPermissionSet.has(item.code)}
-                                disabled={authBuiltin}
                                 aria-label={item.name}
                                 onCheckedChange={() => {
-                                  if (authBuiltin) return;
                                   togglePermissionCode(item.code);
                                 }}
                               />
@@ -999,18 +988,16 @@ const AdminPermissionsPage: React.FC = () => {
               <ErrorBanner message={authError} />
 
               <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setAuthTarget(null)}>
+                  取消
+                </Button>
                 <Button
                   type="button"
-                  variant="outline"
-                  onClick={() => setAuthTarget(null)}
+                  disabled={savingAuth}
+                  onClick={() => void saveAuthorization()}
                 >
-                  {authBuiltin ? '关闭' : '取消'}
+                  {savingAuth ? '保存中…' : '保存'}
                 </Button>
-                {!authBuiltin && (
-                  <Button type="button" disabled={savingAuth} onClick={() => void saveAuthorization()}>
-                    {savingAuth ? '保存中…' : '保存'}
-                  </Button>
-                )}
               </DialogFooter>
             </div>
           )}
