@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { apiRequest } from '../api';
+import { rememberMeetingNotesEnabledForToken } from '../../helpers/meetingNotesEntry';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,
@@ -31,7 +32,11 @@ const JoinMeetingDialog: React.FC<JoinMeetingDialogProps> = ({ initialRoomId = '
     }
     setLoading(true);
     try {
-      const res = await apiRequest<{ status: boolean; token: string }>('/api/v1/meetings/join', {
+      const res = await apiRequest<{
+        status: boolean;
+        token: string;
+        meetingNotesEnabled?: boolean;
+      }>('/api/v1/meetings/join', {
         method: 'POST',
         auth: true,
         body: {
@@ -40,6 +45,7 @@ const JoinMeetingDialog: React.FC<JoinMeetingDialogProps> = ({ initialRoomId = '
           ...(hostKey.trim() ? { host_key: hostKey.trim() } : {}),
         },
       });
+      rememberMeetingNotesEnabledForToken(res.token, res.meetingNotesEnabled);
       window.location.href = `/?access_token=${encodeURIComponent(res.token)}`;
     } catch (err) {
       setError(err instanceof Error ? err.message : '加入会议失败');

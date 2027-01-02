@@ -1,4 +1,19 @@
 import { store } from '../store';
+import {
+  clearMeetingNotesResponseHints,
+  captureMeetingNotesEnabledFromResponse,
+  normalizeMeetingNotesFlag,
+  readInitialMeetingNotesFlag,
+  rememberMeetingNotesEnabledForToken,
+} from './meetingNotesEntry';
+
+export {
+  captureMeetingNotesEnabledFromResponse,
+  clearMeetingNotesResponseHints,
+  normalizeMeetingNotesFlag,
+  readInitialMeetingNotesFlag,
+  rememberMeetingNotesEnabledForToken,
+};
 
 export const MEETING_NOTES_DISABLED_CODE = 'MEETING_NOTES_DISABLED';
 
@@ -18,13 +33,16 @@ const readPath = (root: JsonRecord, path: string[]): unknown => {
 
 /**
  * Candidate locations for the room-scoped `meetingNotesEnabled` flag.
- * The backend contract only requires the flag to be exposed on room first paint,
- * so we accept the documented top-level field plus the feature-container paths
- * that the room metadata schema is most likely to carry it in.
+ * Backend contract: `metadata.extraData.meetingNotesEnabled` (string "true"/"false")
+ * and top-level response field `meetingNotesEnabled`. Legacy/feature-container
+ * paths remain accepted for compatibility until all backends converge.
  */
 const BOOLEAN_CANDIDATE_PATHS: string[][] = [
   ['meetingNotesEnabled'],
   ['meeting_notes_enabled'],
+  ['extraData', 'meetingNotesEnabled'],
+  ['extraData', 'meeting_notes_enabled'],
+  ['metadata', 'extraData', 'meetingNotesEnabled'],
   ['roomFeatures', 'meetingNotesEnabled'],
   ['roomFeatures', 'meeting_notes_enabled'],
   ['roomFeatures', 'insightsFeatures', 'meetingNotesEnabled'],
@@ -45,21 +63,19 @@ const OFF_PROVIDER_PATHS: string[][] = [
 ];
 
 function readCandidate(root: JsonRecord): boolean | undefined {
+  let sawTrue = false;
   for (const path of BOOLEAN_CANDIDATE_PATHS) {
-    const value = readPath(root, path);
-    if (typeof value === 'boolean') return value;
+    const value = normalizeMeetingNotesFlag(readPath(root, path));
+    if (value === false) return false;
+    if (value === true) sawTrue = true;
   }
   for (const path of OFF_PROVIDER_PATHS) {
     if (readPath(root, path) === 'off') return false;
   }
-  return undefined;
+  return sawTrue ? true : undefined;
 }
 
-/**
- * Resolve whether meeting notes are available for the current room.
- * Missing/unrecognized configuration defaults to enabled so deployments that
- * have not yet rolled out the flag keep the existing behavior.
- */
+/** Pure resolver for a metadata/response object; missing values fall back. */
 export function resolveMeetingNotesEnabled(metadata: unknown, fallback = true): boolean {
   if (!isRecord(metadata)) return fallback;
   const value = readCandidate(metadata);
@@ -82,6 +98,12 @@ export function extractMeetingNotesEnabledFromRaw(raw: unknown): boolean | undef
   return isRecord(parsed) ? readCandidate(parsed) : undefined;
 }
 
+/**
+ * Resolve whether meeting notes are available for the current room.
+ * Effective disabled state always wins: if either the room metadata or the
+ * entry response says disabled, notes stay disabled even before the first
+ * room metadata arrives or if later metadata omits the flag.
+ */
 export function isMeetingNotesEnabled(metadata?: unknown): boolean {
   let source = metadata;
   if (source === undefined) {
@@ -90,5 +112,10 @@ export function isMeetingNotesEnabled(metadata?: unknown): boolean {
       | undefined;
     source = state?.session?.currentRoom?.metadata;
   }
-  return resolveMeetingNotesEnabled(source, true);
+  const explicit = isRecord(source) ? readCandidate(source) : undefined;
+  const initial = readInitialMeetingNotesFlag();
+  if (explicit === false || initial === false) return false;
+  if (typeof explicit === 'boolean') return explicit;
+  if (typeof initial === 'boolean') return initial;
+  return true;
 }

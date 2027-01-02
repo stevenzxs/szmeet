@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Copy } from '@ricons/tabler';
 import { apiRequest, PortalUser } from '../api';
+import { rememberMeetingNotesEnabledForToken } from '../../helpers/meetingNotesEntry';
 import { combineLocalDateTime, defaultScheduleDateTime } from '../scheduleUtils';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
@@ -109,18 +110,20 @@ const ScheduleMeetingDialog: React.FC<ScheduleMeetingDialogProps> = ({
       sessionStorage.setItem(`pnm_host_key_${res.meeting.room_id}`, res.host_key);
       sessionStorage.setItem('pnm_last_host_key', res.host_key);
       if (joinNow) {
-        const joined = await apiRequest<{ status: boolean; token: string }>(
-          '/api/v1/meetings/join',
-          {
-            method: 'POST',
-            auth: true,
-            body: {
-              room_id: res.meeting.room_id,
-              nickname: nickname.trim(),
-              host_key: res.host_key,
-            },
+        const joined = await apiRequest<{
+          status: boolean;
+          token: string;
+          meetingNotesEnabled?: boolean;
+        }>('/api/v1/meetings/join', {
+          method: 'POST',
+          auth: true,
+          body: {
+            room_id: res.meeting.room_id,
+            nickname: nickname.trim(),
+            host_key: res.host_key,
           },
-        );
+        });
+        rememberMeetingNotesEnabledForToken(joined.token, joined.meetingNotesEnabled);
         window.location.href = `/?access_token=${encodeURIComponent(joined.token)}`;
         return;
       }

@@ -6,7 +6,7 @@
 - `docs/ui/meeting-suite-design.md`（UI 规范）
 - `docs/ui/meeting-suite-interactions.md` §8（画板 08/10/15/29–37，重点 31/32/34/35/36/37/29/30/33）
 
-后端仓库尚未落地 RBAC、角色/权限目录与 `meetingNotesEnabled` 的房间元数据字段，前端按架构文档 §3.4 的约定实现并保留兼容降级，偏差记录见文末。
+后端仓库尚未落地 RBAC 与角色/权限目录，前端按架构文档 §3.4 的约定实现并保留兼容降级；会议纪要开关已按后端最终契约（`RoomMetadata.extraData["meetingNotesEnabled"]` 字符串与 join/quick/invite-info 响应顶层布尔字段）支持，偏差记录见文末。
 
 ## 1. 管理后台会话与菜单（RBAC）
 
@@ -59,8 +59,12 @@
 
 ### 会议纪要关闭态（画板 32）
 
-- 房间元数据解析出 `meetingNotesEnabled` Boolean，缺省为 `true`；`meetingNotes.provider === 'off'` 也视为关闭。
-- 由于当前后端尚未把该字段写入房间元数据模型，`HandleRoomData.updateRoomMetadata` 在 schema 解析前从原始 JSON 中提取 `meetingNotesEnabled`（支持 `meetingNotesEnabled`、`roomFeatures.insightsFeatures.meetingNotesEnabled`、`roomFeatures.meetingNotes.enabled`、`meetingNotes.provider`、`meeting_notes_enabled`），并附加到解析后的 `IRoomMetadata` 上，避免字段在解析时被丢弃。
+- 会议纪要开关按后端契约解析，缺省为 `true`：
+  - 房间元数据 `RoomMetadata.extraData["meetingNotesEnabled"] = "true" | "false"`（protobuf `map<string,string>` 字符串值），同时兼容顶层/嵌套布尔与字符串 `"true"`/`"false"`；
+  - `/api/v1/meetings/quick`、`/api/v1/meetings/join`、`/api/v1/meetings/:roomId/invite-info` 响应顶层布尔字段 `meetingNotesEnabled`；
+  - `meetingNotes.provider === 'off'` 也视为关闭。
+- `HandleRoomData.updateRoomMetadata` 在 schema 解析前从原始 JSON 提取 `meetingNotesEnabled`，并附加到解析后的 `IRoomMetadata` 上，避免字段被 `ignoreUnknownFields` 丢弃；`extraData.meetingNotesEnabled` 字符串值同样正常解析。
+- 门户在 quick/join 响应后通过 `rememberMeetingNotesEnabledForToken` 以 token 为键记录初始状态（sessionStorage），管理后台“进入会议”新标签页同时在 URL 附带 `meeting_notes_enabled`；invite-info 响应通过 `captureMeetingNotesEnabledFromResponse` 更新兜底。有效关闭态优先：入口响应为关闭时，即使后续房间元数据为开启或缺失仍保持关闭。
 - 关闭时：点击底部会议纪要按钮在顶部居中弹出 `会议纪要已关闭，请联系管理员`（约 3 秒，`react-toastify` 单次调用 `position:'top-center'`、`autoClose:3000`），不发起任何请求、不打开面板；已打开的面板会关闭并停止会话同步。
 - 会中总结/字幕、翻译、转写、AI 对话等相关入口按关闭态隐藏或禁用，并阻止自动启动。
 - 后端返回 403/409 且 `code === 'MEETING_NOTES_DISABLED'` 时同样弹出该提示，并抛出 `MeetingNotesDisabledError` / `MeetingSummaryError`，不下载文件、不更新会话状态。
@@ -80,7 +84,7 @@
 - `GET /api/v1/admin/roles`、`POST/PATCH/DELETE /api/v1/admin/roles...`、`PATCH /api/v1/admin/roles/:id/permissions`、`GET /api/v1/admin/permissions` 在后端仓库尚未实现；前端按文档路径与字段（兼容 `ID/Code/Name/is_builtin/status/user_count/menu_keys/permission_codes` 与 snake/camel 变体）实现，权限目录以 6 组 18 项内置常量兜底。
 - `POST /api/v1/admin/users` 新增可选 `chinese_name`；`GET /api/v1/admin/users` 期望返回 `chinese_name`；列表筛选参数使用 `chinese_name`。
 - 系统设置会议纪要 provider 支持 `off`；切换为 `off` 时前端同时发送 `provider="off"` 与 `enabled=false`。
-- 房间元数据尚无 `meetingNotesEnabled` 字段定义，前端以原始 JSON 提取兜底，字段缺失时默认开启；后端将关闭态同步到房间元数据后，此兜底会自动优先使用显式值。
+- 会议纪要开关已按后端契约支持：房间元数据 `extraData.meetingNotesEnabled` 字符串值、quick/join/invite-info 响应顶层布尔 `meetingNotesEnabled` 均会解析，字段缺失时默认开启，不再需要后端额外提供其它兜底字段。
 - 邮件模板默认发件人名称属于后端/跨仓库范围，前端 `DEFAULT_SMTP_FROM_NAME` 已为 `云会议`。
 
 ## 5. 测试与验证
@@ -91,6 +95,6 @@
   - 会议纪要关闭态：`meetingNotes.test.ts`、`meetingToast.test.ts`、`meetingMinutesButton.test.tsx`、`minutesDisabled.test.ts`、`useMeetingSummaryDownload.test.ts`；
   - 移动端共享屏幕：`screenshareCapability.test.ts`、`screenshareCapabilityWiring.test.ts`。
 - 验证命令：
-  - `pnpm test`：100 个测试文件 / 967 个用例全部通过；
+  - `pnpm test`：100 个测试文件 / 974 个用例全部通过；
   - `pnpm lint:typecheck`：通过；
   - `pnpm build`：构建成功。

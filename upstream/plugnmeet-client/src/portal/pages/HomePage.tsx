@@ -29,6 +29,7 @@ import ScheduleMeetingDialog, { ScheduledMeeting } from '../components/ScheduleM
 import AdminPagination from '../components/admin/AdminPagination';
 import { downloadHistoryMinutes, type HistoryMinutesStatus } from '../minutesDownload';
 import { showToast } from '../toast';
+import { rememberMeetingNotesEnabledForToken } from '../../helpers/meetingNotesEntry';
 import {
   buildMeetingLink,
   canDownloadOwnRecording,
@@ -190,11 +191,15 @@ const HomePage: React.FC = () => {
     setError('');
     setLoadingQuick(true);
     try {
-      const res = await apiRequest<{ token: string }>('/api/v1/meetings/quick', {
-        method: 'POST',
-        auth: true,
-        body: {},
-      });
+      const res = await apiRequest<{ token: string; meetingNotesEnabled?: boolean }>(
+        '/api/v1/meetings/quick',
+        {
+          method: 'POST',
+          auth: true,
+          body: {},
+        },
+      );
+      rememberMeetingNotesEnabledForToken(res.token, res.meetingNotesEnabled);
       window.location.href = `/?access_token=${encodeURIComponent(res.token)}`;
     } catch (err) {
       setError(err instanceof Error ? err.message : '创建快速会议失败');
@@ -206,11 +211,15 @@ const HomePage: React.FC = () => {
     setError('');
     const hostKey = sessionStorage.getItem(`pnm_host_key_${m.room_id}`) || undefined;
     try {
-      const res = await apiRequest<{ token: string }>('/api/v1/meetings/join', {
-        method: 'POST',
-        auth: true,
-        body: { room_id: m.room_id, ...(hostKey ? { host_key: hostKey } : {}) },
-      });
+      const res = await apiRequest<{ token: string; meetingNotesEnabled?: boolean }>(
+        '/api/v1/meetings/join',
+        {
+          method: 'POST',
+          auth: true,
+          body: { room_id: m.room_id, ...(hostKey ? { host_key: hostKey } : {}) },
+        },
+      );
+      rememberMeetingNotesEnabledForToken(res.token, res.meetingNotesEnabled);
       window.location.href = `/?access_token=${encodeURIComponent(res.token)}`;
     } catch (err) {
       setError(err instanceof Error ? err.message : '进入会议失败，如需密码请通过“加入会议”输入');
