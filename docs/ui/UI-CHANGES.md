@@ -9,6 +9,27 @@
 
 ## 条目索引（最新在前）
 
+### UI-20270102-01 · 内置角色可读可写、SMTP 发件人名称与邀请回跳（待实现）
+
+设计 [PR #91](https://github.com/stevenzxs/szmeet/pull/91)；交付：`docs/ui/meeting-suite-design.fig`（**唯一主稿**，73 张 1440×900 画板 + 1 `Spec` 节点，单页 `Page 1`，2580117 字节，SHA-256 `5145b2d82c8e04606afc727cf73ac0d90066e33a0e75e54ac6146e7ad7730d9a`；本轮原地更新 10、29、37 light/dark 共 6 张）、`docs/ui/meeting-suite-design.md`、`docs/ui/meeting-suite-interactions.md`（v1.19，新增 §9）、`docs/ui/INDEX.md`、`docs/ui/UI-CHANGES.md`（本台账）。需求来源：`docs/architecture/user-feedback-20270102-fixes.md`（main `82e6f1a`）§1–§3。随附素材：无（`zhsz.png` 不变）。
+
+**影响范围**：权限管理内置角色 `admin` / `user` 由只读改为可读可写（10、29、37 light/dark）；系统管理 SMTP 卡片补充「发件人名称」字段契约（15 板已含该字段，无需改图）；邀请链接登录后回跳为可选文档补充（不改画板）。
+
+| 位置/范围 | 元素 | 改前 | 改后与验收 |
+| --- | --- | --- | --- |
+| 10 权限管理 · light/dark | 页面副标题 | `管理后台角色、菜单权限与操作权限；内置角色不可编辑或删除` | `管理后台角色、菜单权限与操作权限；内置角色可编辑授权、不可删除`。 |
+| 10 权限管理 · light/dark | 内置 `admin` / `user` 行「操作 · 编辑角色」 | 禁用灰（light `#F8FAFC` 底 / `#CBD5E1` 图标；dark `#111827` 底 / `#4B5563` 图标） | 启用蓝（light `#EAF1FF` 底 / `#2563EB` 图标；dark `#1E3A5F` 底 / `#60A5FA` 图标），可点击打开编辑弹窗。「配置授权」原本已启用；「删除角色」保持禁用灰（内置不可删除）。 |
+| 29 权限管理·角色与授权弹窗 · light/dark | 底层角色管理页 | 同 10 旧副标题与内置行禁用编辑 | 同步新副标题与内置行「编辑角色」启用态；「配置授权 · 运营」弹窗内容不变，内置角色复用同一弹窗（菜单树与 6 组 18 项复选框全部可勾选、全选/清空可用、底部取消/保存，移除只读提示）。 |
+| 37 权限管理·新增/编辑/删除角色弹窗 · light/dark | 「内置角色与删除规则」说明卡 5 条 bullets | 内置 admin/user 不可删除、不可改 code；编辑弹窗字段禁用且无保存，仅「关闭」；admin 授权全勾禁用 + 只读提示；user 为空禁用无保存 | 改为：① 内置角色可编辑授权：改名称/描述/状态与勾选菜单权限，code 只读，仍不可删除；② 内置 admin 不可停用，须保留 `roles:read` / `roles:update`，其余菜单与权限可增减；③ 内置 user 与自定义角色一致：可编辑、可授权（全选/清空/保存）；④ 删除自定义角色：被引用 → 弹窗提示并禁用删除（后端 400）；删除成功「角色已删除」；⑤ 新增成功「角色已创建」并可接着配置授权；授权保存 PATCH 成功「授权已保存」。 |
+| 文档 · 设计说明/交互说明 | 内置角色只读旧口径 | §3 / §8 / §1 中内置 admin/user「不可编辑、授权全部禁用、仅关闭」 | 统一改为可读可写并保留保护：`isBuiltin` 仍为 true 与 `内置` 徽标；内置角色仍不可删除（DELETE 400）；`code` 只读；admin 不可停用（`status=disabled` → 400）且须保留 `roles:read`/`roles:update`（缺失 → 400），编辑弹窗中 admin「停用」禁用并提示 `管理员角色不可停用，且需保留「查看角色」「编辑角色」权限`；内置 user 可自由编辑授权（默认空）；重名 400；授权即时生效；按钮仍按 `/auth/me` 的 `permissions`（`roles:update` / `roles:delete`）显隐。 |
+| 15 系统管理 · light/dark（无需改图，文档补充） | 邮件验证码卡片「发件人名称」 | 板已含 label `发件人名称` 与值 `云会议`；文档未写字段契约 | 文档补充：label `发件人名称`，输入框 `id="smtp-from-name"`、`name="fromName"`、`aria-label="发件人名称"`；占位/说明体现默认 `云会议`；回显 `smtp.fromName`；随 SMTP 设置保存提交 `fromName`，空字符串允许保存并由后端回退默认 `云会议`（历史遗留值 `plugNmeet` / `会聚会议` 同样回退）；trim、最长 128 字符，超出/非法 400；保存后立即生效；`settings:update` 门槛不变；三卡左对齐不变。 |
+| 33 邮箱与验证码邮件文案 · light/dark（无需改图，文档补充） | 发件人显示名来源 | 仅写发件人 `云会议` | 补充来源：`smtp.fromName`；为空或为 `plugNmeet` / `会聚会议` 时回退启动配置默认 `云会议`；其他显式自定义值原样生效。 |
+| 文档 · 交互说明 §9.3 | 邀请链接登录后回跳（可选） | 无说明 | 未登录访问 `portal.html#/join/<roomId>` 保留目标，登录成功后回到该地址并自动打开加入会议弹窗、预填会议号；取消登录/主动退出不残留，消费后清除；不改变已登录行为。 |
+
+**文案 / 位置对照**：副标题、编辑弹窗「停用」提示、admin 授权 400 提示、SMTP 字段 label/占位/默认值、邀请回跳行为均按 `docs/architecture/user-feedback-20270102-fixes.md` §1.3 / §2.3 / §3 原文；详细交互见 `meeting-suite-interactions.md` §9（§9.1 权限 10/29/37、§9.2 SMTP 15、§9.3 邀请回跳、§9.4 验收对照）与 §1 / §2.15 / §8 修订。
+
+**明确不在本次改动范围内**：后端 RBAC/系统设置接口与数据库实现、前端业务代码、部署与真实浏览器验证；不改 `docs/test/` 业务断言与测试资产（`config.yaml`、`regression-test-cases.md`、`verify-user-feedback-20270102.mjs` 等由 test-bot 维护）；不改 01–09、11–14、16–28、30–36 板；不改会议纪要、录制、门户布局、后台分页、Message 轻提示、主题同步、图标 + 文字对齐等既有规格；不发送真实邮件；不修改 `docs/architecture/` 与 `D:\knowledgebase`。
+
 ### UI-20270101-01 · 设计稿收拢为唯一主稿与文档合并（文档 / 资产整理，无交互变更）
 
 设计 [PR #90](https://github.com/stevenzxs/szmeet/pull/90)；交付：`docs/ui/meeting-suite-design.fig`（**唯一主稿**，73 张 1440×900 画板 + 1 `Spec` 节点，单页 `Page 1`，2549456 字节，SHA-256 `7f68cf102d237af949a966df62de41248d58daabe59b7a418980aa6d74ae27b1`）、`docs/ui/meeting-suite-design.md`（主设计说明）、`docs/ui/meeting-suite-interactions.md`（主交互文档 v1.18）、`docs/ui/INDEX.md`（索引：主稿名/SHA/板数/本轮页/新增板号/日期/旧文件迁移对照）、`docs/ui/UI-CHANGES.md`（本台账）。随附素材：`docs/ui/zhsz.png`（保留）。旧日期命名的 8 个 `.fig` 与 8 个重复 `.md` 已移出工作树（git 历史可回溯），`home-tab-url-sync-*.md` 专项记录保留并在 `INDEX.md` 标注。
