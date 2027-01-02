@@ -132,7 +132,7 @@ func countEmailCodeRecords(t *testing.T, gdb *gorm.DB, email string) int64 {
 
 func extractVerificationCode(t *testing.T, data string) string {
 	t.Helper()
-	const marker = "Your verification code is: "
+	const marker = "本次验证码为："
 	idx := strings.Index(data, marker)
 	if idx < 0 || idx+len(marker)+6 > len(data) {
 		t.Fatalf("verification code marker missing in mail: %q", data)

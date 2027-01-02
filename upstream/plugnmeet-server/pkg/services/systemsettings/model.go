@@ -510,6 +510,20 @@ func (m *ProductAdminSystemSettingsModel) decryptSecret(ciphertext string) (stri
 	return plaintext, nil
 }
 
+// IsMeetingNotesEnabled reports the effective meeting notes switch stored in
+// the system settings row: enabled=true and provider != "off". A missing row
+// or table reports false.
+func (m *ProductAdminSystemSettingsModel) IsMeetingNotesEnabled(ctx context.Context) bool {
+	if m == nil || m.db == nil {
+		return false
+	}
+	enabled, known, err := systemsettingsmerge.IsMeetingNotesEnabled(ctx, m.db)
+	if err != nil || !known {
+		return false
+	}
+	return enabled
+}
+
 // GetMeetingNotesRuntimeConfig reads the meeting notes configuration from the database
 // and decrypts the credentials for the SELECTED provider only.
 //
@@ -555,7 +569,7 @@ func (m *ProductAdminSystemSettingsModel) testSMTPConnection(cfg SmtpConfig, tim
 }
 
 func (m *ProductAdminSystemSettingsModel) sendSMTPEmail(cfg mailer.SMTPConfig, toEmail string, timeout time.Duration) error {
-	subject := "[会聚会议] SMTP 配置测试"
-	body := "这是一封测试邮件，用于验证 SMTP 配置是否正确。如果您收到此邮件，说明配置成功。"
+	subject := "[云会议] SMTP 配置测试"
+	body := "这是一封测试邮件，用于验证云会议（szmeet.whclaw.top）SMTP 配置是否正确。如果您收到此邮件，说明配置成功。"
 	return mailer.SendSMTPMessage(cfg, toEmail, subject, body, timeout)
 }

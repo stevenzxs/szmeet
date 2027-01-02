@@ -36,6 +36,8 @@ func (i *InsightsController) handleMeetingSummary(c fiber.Ctx) error {
 
 func meetingSummaryErrorResponse(err error) (status int, code, msg string) {
 	switch {
+	case errors.Is(err, models.ErrMeetingNotesDisabled):
+		return 403, "MEETING_NOTES_DISABLED", "会议纪要已关闭，请联系管理员"
 	case errors.Is(err, models.ErrSummaryRoomChanged):
 		return 401, "summary_room_inactive", "meeting room session is no longer active"
 	case errors.Is(err, models.ErrMinutesForbidden):

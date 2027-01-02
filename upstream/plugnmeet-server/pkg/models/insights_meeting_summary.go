@@ -93,7 +93,16 @@ func validateMeetingSummaryFeatures(app *config.AppConfig, meta *plugnmeet.RoomM
 // provider for one consolidated Markdown document. Provider I/O never holds a
 // resident room lock.
 func (s *InsightsModel) GenerateMeetingSummary(ctx context.Context, roomID, sid string, tableID uint64) (string, error) {
-	if s == nil || s.db == nil || s.rds == nil || s.natsService == nil || s.appConfig == nil || s.appConfig.Insights == nil {
+	if s == nil || s.db == nil {
+		return "", ErrSummaryUnavailable
+	}
+	// The admin switch is authoritative and must win even when live
+	// dependencies are unavailable: a disabled deployment always reports
+	// MEETING_NOTES_DISABLED instead of a transient dependency error.
+	if IsMeetingNotesDisabled(ctx, s.db) {
+		return "", ErrMeetingNotesDisabled
+	}
+	if s.rds == nil || s.natsService == nil || s.appConfig == nil || s.appConfig.Insights == nil {
 		return "", ErrSummaryUnavailable
 	}
 	if s.logger == nil {

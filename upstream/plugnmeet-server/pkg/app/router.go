@@ -19,6 +19,7 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/controllers"
 	systemsettingshttp "github.com/mynaparrot/plugnmeet-server/pkg/http/systemsettings"
+	"github.com/mynaparrot/plugnmeet-server/pkg/models"
 	"github.com/mynaparrot/plugnmeet-server/version"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/sirupsen/logrus"
@@ -108,8 +109,10 @@ func NewRouter(appConfig *config.AppConfig, ctrl ApplicationControllers, ll *log
 	r.registerAuthRoutes()
 	r.registerBBBRoutes()
 	// Register /api/v1 product routes before /api group middleware so Fiber matches exact product routes first.
-	controllers.RegisterProductRoutes(r.fiberApp, r.ctrl.ProductAuthController, r.ctrl.ProductMeetingController, r.ctrl.ProductAdminUserController, r.ctrl.ProductAdminMenuController, r.ctrl.ProductScheduleController, r.ctrl.ProductAdminMeetingController)
-	systemsettingshttp.RegisterRoutes(r.fiberApp.Group("/api/v1", r.ctrl.ProductAuthController.RequireProductAuth).Group("/admin", r.ctrl.ProductAuthController.RequireAdmin), r.ctrl.ProductAdminSystemSettingsController)
+	controllers.RegisterProductRoutes(r.fiberApp, r.ctrl.ProductAuthController, r.ctrl.ProductMeetingController, r.ctrl.ProductAdminUserController, r.ctrl.ProductAdminMenuController, r.ctrl.ProductScheduleController, r.ctrl.ProductAdminMeetingController, r.ctrl.ProductAdminRoleController)
+	settingsRead := []fiber.Handler{r.ctrl.ProductAuthController.RequirePermission(models.PermissionSettingsRead)}
+	settingsUpdate := []fiber.Handler{r.ctrl.ProductAuthController.RequirePermission(models.PermissionSettingsUpdate)}
+	systemsettingshttp.RegisterRoutes(r.fiberApp.Group("/api/v1", r.ctrl.ProductAuthController.RequireProductAuth).Group("/admin"), r.ctrl.ProductAdminSystemSettingsController, settingsRead, settingsUpdate)
 	r.registerAPIRoutes()
 
 	// --- Final Catch-All 404 Handler ---

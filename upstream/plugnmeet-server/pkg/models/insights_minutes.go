@@ -110,6 +110,12 @@ func resetMinutesRoomInstance(room *minutesRoom, tableID uint64, sid string) {
 }
 
 func (s *InsightsModel) ControlMinutes(roomID string, req MinutesRequest) (MinutesSession, error) {
+	if IsMeetingNotesDisabled(context.Background(), s.db) {
+		return MinutesSession{}, ErrMeetingNotesDisabled
+	}
+	if s.natsService == nil {
+		return MinutesSession{}, ErrMinutesForbidden
+	}
 	room, unlock, err := s.lockInsightsControls(roomID)
 	if err != nil {
 		return MinutesSession{}, err
@@ -138,6 +144,12 @@ func (s *InsightsModel) ControlMinutes(roomID string, req MinutesRequest) (Minut
 }
 
 func (s *InsightsModel) ReadMinutes(roomID string, since int64, includeCards bool) (MinutesCards, error) {
+	if IsMeetingNotesDisabled(context.Background(), s.db) {
+		return MinutesCards{MinutesStatus: MinutesStatus{Status: true}, Cards: []MinutesCard{}}, ErrMeetingNotesDisabled
+	}
+	if s.natsService == nil {
+		return MinutesCards{MinutesStatus: MinutesStatus{Status: true}, Cards: []MinutesCard{}}, ErrMinutesForbidden
+	}
 	room := s.lockMinutesRoom(roomID)
 	defer room.control.Unlock()
 	info, meta, err := s.natsService.GetRoomInfoWithMetadata(roomID)

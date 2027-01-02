@@ -53,6 +53,9 @@ func (i *InsightsController) handleMinutesCards(c fiber.Ctx) error {
 }
 
 func (i *InsightsController) minutesError(c fiber.Ctx, err error) error {
+	if errors.Is(err, models.ErrMeetingNotesDisabled) {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "code": "MEETING_NOTES_DISABLED", "msg": "会议纪要已关闭，请联系管理员"})
+	}
 	if errors.Is(err, models.ErrMinutesForbidden) {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": err.Error()})
 	}

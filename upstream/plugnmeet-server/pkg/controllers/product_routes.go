@@ -8,11 +8,18 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/limiter"
+	"github.com/mynaparrot/plugnmeet-server/pkg/models"
 )
 
 const rateLimitMessage = "请求过于频繁，请稍后再试"
 
-func RegisterProductRoutes(app *fiber.App, authCtrl *ProductAuthController, meetCtrl *ProductMeetingController, adminCtrl *ProductAdminUserController, menuCtrl *ProductAdminMenuController, scheduleCtrl *ProductScheduleController, adminMeetCtrl *ProductAdminMeetingController) {
+func RegisterProductRoutes(app *fiber.App, authCtrl *ProductAuthController, meetCtrl *ProductMeetingController, adminCtrl *ProductAdminUserController, menuCtrl *ProductAdminMenuController, scheduleCtrl *ProductScheduleController, adminMeetCtrl *ProductAdminMeetingController, extra ...any) {
+	var roleCtrl *ProductAdminRoleController
+	for _, v := range extra {
+		if rc, ok := v.(*ProductAdminRoleController); ok {
+			roleCtrl = rc
+		}
+	}
 	v1 := app.Group("/api/v1")
 
 	proxyHeader := ""
@@ -64,20 +71,31 @@ func RegisterProductRoutes(app *fiber.App, authCtrl *ProductAuthController, meet
 	protected.Get("/meetings/:roomId/recording-download", adminMeetCtrl.HandleOwnerRecordingDownload)
 	protected.Get("/meetings/:roomId/minutes-download", adminMeetCtrl.HandleMinutesDownload)
 
-	admin := protected.Group("/admin", authCtrl.RequireAdmin)
-	admin.Get("/users", adminCtrl.HandleListUsers)
-	admin.Post("/users", adminCtrl.HandleCreateUser)
-	admin.Patch("/users/:id", adminCtrl.HandleUpdateUser)
-	admin.Delete("/users/:id", adminCtrl.HandleDeleteUser)
-	admin.Get("/menus", menuCtrl.HandleListMenus)
-	admin.Post("/menus", menuCtrl.HandleCreateMenu)
-	admin.Patch("/menus/:id", menuCtrl.HandleUpdateMenu)
-	admin.Get("/meetings/scheduled", adminMeetCtrl.HandleListScheduled)
-	admin.Delete("/meetings/scheduled/:id", adminMeetCtrl.HandleCancelScheduled)
-	admin.Get("/meetings/history", adminMeetCtrl.HandleHistory)
-	admin.Get("/meetings/:roomId/recording-download", adminMeetCtrl.HandleRecordingDownload)
+	// Every admin route carries its own operation permission from the RBAC
+	// catalog (spec §3.3); the built-in admin role always passes.
+	admin := protected.Group("/admin")
+	admin.Get("/users", authCtrl.RequirePermission(models.PermissionUsersRead), adminCtrl.HandleListUsers)
+	admin.Post("/users", authCtrl.RequirePermission(models.PermissionUsersCreate), adminCtrl.HandleCreateUser)
+	admin.Patch("/users/:id", authCtrl.RequirePermission(models.PermissionUsersUpdate), adminCtrl.HandleUpdateUser)
+	admin.Delete("/users/:id", authCtrl.RequirePermission(models.PermissionUsersUpdate), adminCtrl.HandleDeleteUser)
+	admin.Get("/menus", authCtrl.RequirePermission(models.PermissionMenusRead), menuCtrl.HandleListMenus)
+	admin.Post("/menus", authCtrl.RequirePermission(models.PermissionMenusCreate), menuCtrl.HandleCreateMenu)
+	admin.Patch("/menus/:id", authCtrl.RequirePermission(models.PermissionMenusUpdate), menuCtrl.HandleUpdateMenu)
+	admin.Get("/meetings/scheduled", authCtrl.RequirePermission(models.PermissionScheduledRead), adminMeetCtrl.HandleListScheduled)
+	admin.Delete("/meetings/scheduled/:id", authCtrl.RequirePermission(models.PermissionScheduledCancel), adminMeetCtrl.HandleCancelScheduled)
+	admin.Get("/meetings/history", authCtrl.RequirePermission(models.PermissionHistoryRead), adminMeetCtrl.HandleHistory)
+	admin.Get("/meetings/:roomId/recording-download", authCtrl.RequirePermission(models.PermissionHistoryRecDownload), adminMeetCtrl.HandleRecordingDownload)
 
-	// System settings routes
+	// System settings routes are registered by systemsettingshttp.RegisterRoutes
+	// with the same RequirePermission middleware.
+
+	if roleCtrl != nil {
+		admin.Get("/permissions", authCtrl.RequirePermission(models.PermissionRolesRead), roleCtrl.HandlePermissions)
+		admin.Get("/roles", authCtrl.RequirePermission(models.PermissionRolesRead), roleCtrl.HandleListRoles)
+		admin.Post("/roles", authCtrl.RequirePermission(models.PermissionRolesCreate), roleCtrl.HandleCreateRole)
+		admin.Patch("/roles/:id", authCtrl.RequirePermission(models.PermissionRolesUpdate), roleCtrl.HandleUpdateRole)
+		admin.Delete("/roles/:id", authCtrl.RequirePermission(models.PermissionRolesDelete), roleCtrl.HandleDeleteRole)
+	}
 }
 
 // emailCodeLimiterKey isolates the per-minute email-code limit by trusted

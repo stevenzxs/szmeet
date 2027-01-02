@@ -443,8 +443,9 @@ func TestGetSMTPRuntimeConfigAndSendTestEmailShareTransport(t *testing.T) {
 	assert.Contains(t, msgs[0].To, "admin-test@example.invalid")
 	assert.Equal(t, "smtp-user", msgs[0].AuthUser)
 	assert.Equal(t, "smtp-pass", msgs[0].AuthPass)
-	assert.Contains(t, msgs[0].Data, "[会聚会议] SMTP 配置测试")
+	assert.Contains(t, msgs[0].Data, "Subject: [云会议] SMTP 配置测试")
 	assert.True(t, strings.Contains(msgs[0].Data, "这是一封测试邮件"))
+	assert.Contains(t, msgs[0].Data, "云会议（szmeet.whclaw.top）")
 }
 
 func TestGetSMTPRuntimeConfigErrors(t *testing.T) {

@@ -20,6 +20,7 @@ type ProductUser struct {
 	Email           string     `gorm:"column:email;type:varchar(255);not null;uniqueIndex:idx_product_users_email"`
 	PasswordHash    string     `gorm:"column:password_hash;type:varchar(255);not null"`
 	Role            string     `gorm:"column:role;type:varchar(32);not null;default:'user'"`
+	ChineseName     string     `gorm:"column:chinese_name;type:varchar(64);not null;default:''"`
 	Status          string     `gorm:"column:status;type:varchar(32);not null;default:'active'"`
 	EmailVerifiedAt *time.Time `gorm:"column:email_verified_at"`
 	CreatedAt       time.Time  `gorm:"column:created_at;not null;autoCreateTime"`

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
 	"github.com/sirupsen/logrus"
@@ -31,10 +32,13 @@ func NewProductAdminUserModel(db *gorm.DB, auth *ProductAuthModel, logger *logru
 	return &ProductAdminUserModel{db: db, logger: logger.WithField("model", "product_admin_user")}
 }
 
+// DBHandle exposes the underlying DB handle for sibling models (tests, DI).
+func (m *ProductAdminUserModel) DBHandle() *gorm.DB { return m.db }
+
 // ListUsers returns one page of users together with the total count after
 // keyword/email/status/role filtering. An empty email keeps the legacy
 // behavior (no email condition).
-func (m *ProductAdminUserModel) ListUsers(ctx context.Context, keyword, email, status, role string, page, pageSize int) ([]dbmodels.ProductUser, int64, error) {
+func (m *ProductAdminUserModel) ListUsers(ctx context.Context, keyword, chineseName, email, status, role string, page, pageSize int) ([]dbmodels.ProductUser, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -45,7 +49,10 @@ func (m *ProductAdminUserModel) ListUsers(ctx context.Context, keyword, email, s
 	keyword = strings.TrimSpace(keyword)
 	if keyword != "" {
 		like := "%" + strings.ToLower(keyword) + "%"
-		q = q.Where("LOWER(username) LIKE ? OR LOWER(email) LIKE ?", like, like)
+		q = q.Where("LOWER(username) LIKE ? OR LOWER(email) LIKE ? OR LOWER(chinese_name) LIKE ?", like, like, like)
+	}
+	if chineseName = strings.TrimSpace(chineseName); chineseName != "" {
+		q = q.Where("LOWER(chinese_name) LIKE ?", "%"+strings.ToLower(chineseName)+"%")
 	}
 	if email = strings.TrimSpace(email); email != "" {
 		q = q.Where("LOWER(email) LIKE ?", "%"+strings.ToLower(email)+"%")
@@ -53,7 +60,7 @@ func (m *ProductAdminUserModel) ListUsers(ctx context.Context, keyword, email, s
 	if status == dbmodels.UserStatusActive || status == dbmodels.UserStatusDisabled {
 		q = q.Where("status = ?", status)
 	}
-	if role == dbmodels.RoleAdmin || role == dbmodels.RoleUser {
+	if role = strings.TrimSpace(role); role != "" {
 		q = q.Where("role = ?", role)
 	}
 	var total int64
@@ -65,11 +72,44 @@ func (m *ProductAdminUserModel) ListUsers(ctx context.Context, keyword, email, s
 	return users, total, err
 }
 
-func (m *ProductAdminUserModel) CreateUser(ctx context.Context, username, email, password string, generate bool) (*dbmodels.ProductUser, string, error) {
+// ChineseNameMaxRunes is the maximum length (in Unicode code points) of the
+// optional display name stored on product_users.chinese_name.
+const ChineseNameMaxRunes = 64
+
+// NormalizeChineseName trims a Chinese display name and rejects values that
+// exceed the 64-rune column limit. Empty values are allowed.
+func NormalizeChineseName(raw string) (string, error) {
+	name := strings.TrimSpace(raw)
+	if utf8.RuneCountInString(name) > ChineseNameMaxRunes {
+		return "", ErrInvalidUserInput
+	}
+	return name, nil
+}
+
+// CreateUser creates a product user. The role must be an existing enabled
+// role code (defaults to the built-in "user" role). The caller (admin
+// controller) is responsible for rejecting the built-in "admin" role on
+// creation.
+func (m *ProductAdminUserModel) CreateUser(ctx context.Context, username, email, password, chineseName, role string, generate bool) (*dbmodels.ProductUser, string, error) {
 	username = strings.ToLower(strings.TrimSpace(username))
 	email = strings.ToLower(strings.TrimSpace(email))
 	if !usernamePattern.MatchString(username) || !emailPattern.MatchString(email) {
 		return nil, "", ErrInvalidUserInput
+	}
+	chineseName, err := NormalizeChineseName(chineseName)
+	if err != nil {
+		return nil, "", err
+	}
+	role = strings.TrimSpace(role)
+	if role == "" {
+		role = dbmodels.RoleUser
+	}
+	role, err = (&ProductAdminRoleModel{DB: m.db, logger: m.logger}).ValidateAssignableRole(ctx, role)
+	if err != nil {
+		if errors.Is(err, ErrInvalidUserInput) {
+			return nil, "", ErrInvalidUserInput
+		}
+		return nil, "", err
 	}
 	plain := password
 	if generate || plain == "" {
@@ -91,7 +131,8 @@ func (m *ProductAdminUserModel) CreateUser(ctx context.Context, username, email,
 		Username:        username,
 		Email:           email,
 		PasswordHash:    string(hash),
-		Role:            dbmodels.RoleUser,
+		Role:            role,
+		ChineseName:     chineseName,
 		Status:          dbmodels.UserStatusActive,
 		EmailVerifiedAt: &now,
 	}
@@ -115,6 +156,9 @@ type ProductUserUpdateInput struct {
 	NewPassword string
 	Email       string
 	Role        string
+	// ChineseName is optional; when non-nil the trimmed value is written
+	// (an empty string clears it).
+	ChineseName *string
 }
 
 // UpdateUser applies an atomic partial update to a product user. All fields
@@ -126,15 +170,31 @@ func (m *ProductAdminUserModel) UpdateUser(ctx context.Context, actorID, targetI
 	role := strings.TrimSpace(in.Role)
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	password := in.NewPassword
+	hasChineseName := in.ChineseName != nil
+	chineseName := ""
+	if hasChineseName {
+		var err error
+		chineseName, err = NormalizeChineseName(*in.ChineseName)
+		if err != nil {
+			return nil, err
+		}
+	}
 
-	if status == "" && role == "" && email == "" && password == "" {
+	if status == "" && role == "" && email == "" && password == "" && !hasChineseName {
 		return nil, ErrInvalidUserInput
 	}
 	if status != "" && status != dbmodels.UserStatusActive && status != dbmodels.UserStatusDisabled {
 		return nil, ErrInvalidUserInput
 	}
-	if role != "" && role != dbmodels.RoleAdmin && role != dbmodels.RoleUser {
-		return nil, ErrInvalidUserInput
+	if role != "" {
+		var err error
+		role, err = (&ProductAdminRoleModel{DB: m.db, logger: m.logger}).ValidateAssignableRole(ctx, role)
+		if err != nil {
+			if errors.Is(err, ErrInvalidUserInput) {
+				return nil, ErrInvalidUserInput
+			}
+			return nil, err
+		}
 	}
 	if email != "" && !emailPattern.MatchString(email) {
 		return nil, ErrInvalidUserInput
@@ -195,6 +255,9 @@ func (m *ProductAdminUserModel) UpdateUser(ctx context.Context, actorID, targetI
 		if email != "" && email != target.Email {
 			updates["email"] = email
 		}
+		if hasChineseName && chineseName != target.ChineseName {
+			updates["chinese_name"] = chineseName
+		}
 		if password != "" {
 			hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 			if err != nil {
@@ -227,6 +290,9 @@ func (m *ProductAdminUserModel) UpdateUser(ctx context.Context, actorID, targetI
 		}
 		if _, ok := updates["password_hash"]; ok {
 			fields["password_reset"] = true
+		}
+		if _, ok := updates["chinese_name"]; ok {
+			fields["chinese_name_changed"] = true
 		}
 		m.logger.WithFields(fields).Info("admin user audit")
 		return nil
