@@ -141,7 +141,7 @@ test:
 
     fb:
       enabled: false
-      description: "用户反馈 2027-01-02（验证码邮件发件人 plugNmeet 应为云会议；权限管理内置管理员/普通用户期望可读可写；邀请链接 #/join/<roomId> 已登录/未登录落地；用户反馈自动收录；由 test bot 通过 docs/test/verify-user-feedback-20270102.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
+      description: "用户反馈 2027-01-02（验证码邮件发件人 plugNmeet 应为云会议；权限管理内置管理员/普通用户期望可读可写；邀请链接 #/join/<roomId> 已登录/未登录落地；用户反馈自动收录；由 test bot 通过 docs/test/verify-user-feedback-20270102.mjs 与 verify-user-feedback-20270102-mobile-logout.mjs（TC-FB-005 移动端首页登出入口）浏览器黑盒执行，纯 REST 回归跳过）"
       priority: ["P0", "P1"]
 
 notification:
