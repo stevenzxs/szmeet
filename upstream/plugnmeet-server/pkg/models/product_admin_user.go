@@ -87,9 +87,9 @@ func NormalizeChineseName(raw string) (string, error) {
 }
 
 // CreateUser creates a product user. The role must be an existing enabled
-// role code (defaults to the built-in "user" role). The caller (admin
-// controller) is responsible for rejecting the built-in "admin" role on
-// creation.
+// role code (defaults to the built-in "user" role). Any enabled role is
+// accepted, including the built-in "admin" role and custom roles; unknown or
+// disabled role codes are rejected with ErrInvalidUserInput.
 func (m *ProductAdminUserModel) CreateUser(ctx context.Context, username, email, password, chineseName, role string, generate bool) (*dbmodels.ProductUser, string, error) {
 	username = strings.ToLower(strings.TrimSpace(username))
 	email = strings.ToLower(strings.TrimSpace(email))

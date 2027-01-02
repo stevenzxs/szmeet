@@ -352,7 +352,8 @@ func TestRoleCRUDAndAssignmentHTTP(t *testing.T) {
 		t.Fatalf("disabled role assignment must be 400, got %d %+v", resp.StatusCode, body)
 	}
 
-	// POST /users accepts custom role codes but still rejects admin.
+	// POST /users accepts any existing enabled role code, including built-in
+	// admin and custom roles (architecture §3.1).
 	resp, customUser := doJSON(app, "POST", "/api/v1/admin/users", adminTok, map[string]any{
 		"username": "customcreate", "email": "customcreate@example.com", "generate_password": true, "role": "user",
 		"chineseName": "自定义创建",
@@ -360,10 +361,16 @@ func TestRoleCRUDAndAssignmentHTTP(t *testing.T) {
 	if resp.StatusCode != 200 || customUser["user"].(map[string]any)["chineseName"] != "自定义创建" {
 		t.Fatalf("create with chinese name failed: %d %+v", resp.StatusCode, customUser)
 	}
-	if resp, _ := doJSON(app, "POST", "/api/v1/admin/users", adminTok, map[string]any{
+	resp, adminCreate := doJSON(app, "POST", "/api/v1/admin/users", adminTok, map[string]any{
 		"username": "admincreate", "email": "admincreate@example.com", "generate_password": true, "role": "admin",
-	}); resp.StatusCode != 400 {
-		t.Fatalf("create with admin role must stay 400, got %d", resp.StatusCode)
+	})
+	if resp.StatusCode != 200 || adminCreate["user"].(map[string]any)["role"] != "admin" {
+		t.Fatalf("create with admin role must succeed, got %d %+v", resp.StatusCode, adminCreate)
+	}
+	if resp, body := doJSON(app, "POST", "/api/v1/admin/users", adminTok, map[string]any{
+		"username": "superusercreate", "email": "superusercreate@example.com", "generate_password": true, "role": "superuser",
+	}); resp.StatusCode != 400 || body["status"] != false {
+		t.Fatalf("create with unknown access role must be 400, got %d %+v", resp.StatusCode, body)
 	}
 }
 

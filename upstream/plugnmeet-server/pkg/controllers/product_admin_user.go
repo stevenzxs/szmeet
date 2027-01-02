@@ -75,9 +75,6 @@ func (ac *ProductAdminUserController) HandleCreateUser(c fiber.Ctx) error {
 	if strings.TrimSpace(req.ChineseName) == "" {
 		req.ChineseName = req.ChineseNameSnake
 	}
-	if role := strings.TrimSpace(req.Role); role == dbmodels.RoleBuiltinAdmin {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "admin can only create normal users"})
-	}
 	user, initialPassword, err := ac.AdminModel.CreateUser(c.RequestCtx(), req.Username, req.Email, req.Password, req.ChineseName, req.Role, req.GeneratePassword)
 	if err != nil {
 		if errors.Is(err, models.ErrUsernameTaken) {

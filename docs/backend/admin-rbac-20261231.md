@@ -20,7 +20,7 @@
 | DELETE | `/api/v1/admin/roles/:id` | 删除自定义角色 | `roles:delete` |
 | GET | `/api/v1/admin/permissions` | 操作权限目录（6 组 18 项） | `roles:read` |
 | GET | `/api/v1/admin/users` | 用户列表，支持 `keyword` / `chinese_name` / `email` / `status` / `role` / `page` / `page_size` | `users:read` |
-| POST | `/api/v1/admin/users` | 创建用户，可选 `chineseName`（兼容 `chinese_name`），禁止 `role:"admin"` | `users:create` |
+| POST | `/api/v1/admin/users` | 创建用户，可选 `chineseName`（兼容 `chinese_name`），`role` 为已存在且启用的角色 code（含内置 `admin` 与自定义角色） | `users:create` |
 | PATCH | `/api/v1/admin/users/:id` | 编辑用户，可选 `chineseName`（兼容 `chinese_name`，允许置空） | `users:update` |
 | DELETE | `/api/v1/admin/users/:id` | 删除用户 | `users:update` |
 | GET/POST/PATCH | `/api/v1/admin/menus`（`:id`） | 菜单维护（既有） | `menus:read/create/update` |
@@ -54,7 +54,7 @@
 - `POST /api/v1/admin/users`
   - 请求体新增可选 `chineseName`；同时接受 `chinese_name` 别名（仅当 `chineseName` 为空时采用别名）。
   - 响应：`{status:true, user:{..., chineseName}, initial_password}`。
-  - 角色：`role` 必须是已存在且启用的角色 code（默认 `user`）；`role:"admin"` 仍返回 400 `admin can only create normal users`（保留既有测试 `TestProductAdminUserRBACAndCreate` 的约束，见 §5 偏差 D1）。
+  - 角色：`role` 必须是已存在且启用的角色 code（默认 `user`）；可创建内置 `admin`、`user` 及任意启用的自定义角色；`superuser` 等不存在 code 或已停用角色 → 400（`ErrInvalidUserInput`，见 §3 与 §5 D1）。
 - `PATCH /api/v1/admin/users/:id`
   - 请求体可选 `chineseName`（`*string`，nil = 不修改；`""` = 清空）；接受 `chinese_name` 别名。
   - 其他字段保持不变（`status` / `new_password` / `email` / `role`）。
@@ -179,7 +179,7 @@
 
 - `POST/PATCH /api/v1/admin/users` 的 `role` 必须是 `admin_roles` 中已存在且 `status=active` 的 code；`superuser` 等未知 code → 400（`models.ErrInvalidUserInput`）。
 - 内置 `admin` / `user` 即使 `admin_roles` 缺失也视为有效（兼容旧库与单测）。
-- 保留既有约束：`POST /admin/users` 的 `role:"admin"` 仍 400 `admin can only create normal users`；`PATCH` 不提供创建入口给 `admin`（可提升已有用户为 `admin`，受 `ErrCannotDemoteSelf` / `ErrLastActiveAdmin` 保护）。
+- `POST /admin/users` 允许 `role:"admin"`（内置 admin 启用时）与任意启用的自定义角色；已停用角色 → 400。`PATCH` 同样可提升/降级，受 `ErrCannotDemoteSelf`（不能降级自己）/ `ErrLastActiveAdmin`（不能停用最后一个活跃 admin）保护；不设超级管理员（无 `superuser` 角色，`role:"superuser"` → 400）。
 
 ## 4. 会议纪要关闭选项（架构 §5）
 
@@ -225,7 +225,7 @@
 
 | # | 架构 / 前端期望 | 实际实现 | 原因 |
 |---|---|---|---|
-| D1 | 架构 §3.1 要求 `POST /admin/users` 的 `role` 可为任意已存在且启用的角色 code（含自定义） | 自定义角色与 `user` 可创建；`role:"admin"` 仍返回 400 `admin can only create normal users` | 保留既有测试 `TestProductAdminUserRBACAndCreate`；admin 只能通过提升已有用户（PATCH）获得，不设超级管理员 |
+| D1 | 架构 §3.1 要求 `POST /admin/users` 的 `role` 可为任意已存在且启用的角色 code（含自定义） | **已对齐（合并前修正）**：`POST /admin/users` 允许任意已存在且启用的角色（含内置 `admin` 与自定义角色）；仅不存在/停用 code → 400（含 `superuser`）；保留 PATCH 的 `ErrCannotDemoteSelf` / `ErrLastActiveAdmin` 与「不设超级管理员」 | 架构师合并前核对：UI 新增用户弹窗角色下拉读取启用角色（含 admin）；`TestProductAdminUserRBACAndCreate` 已改为断言创建 `role:"admin"` 成功（200、role=admin、可用生成密码登录并拥有 18 项权限），并新增 `superuser` → 400、自定义角色创建成功、停用角色 → 400 断言 |
 | D2 | 架构 §3.4 错误体「沿用现有 `{"error","message"}`」 | 用户/角色相关管理接口沿用 `{"status":false,"msg":"..."}`；授权拒绝额外带 `"error":"FORBIDDEN"`（`{"status":false,"msg":"forbidden","error":"FORBIDDEN"}`） | 与现有 product 管理接口（`/admin/users` 等）及前端 `api.ts` 的 `msg/error/code` 读取方式保持一致 |
 | D3 | 架构 §3.4 `GET /api/v1/admin/permissions` 返回 `[{group, items:[...]}]` 数组 | 返回 `{status:true, groups:[{group, items:[...]}]}` | 与 `GET /admin/roles` 的 `{status:true, roles:[...]}` 风格统一；前端 `getAdminPermissions` 明确兼容 `res.groups` |
 | D4 | 前端 §4 提到 `GET /api/v1/admin/auth/me` | 实际路径为 `GET /api/v1/auth/me`（架构 §3.4 与前端 `AdminManagerPage.tsx` 实际调用均为 `/api/v1/auth/me`） | 以后端路由与架构文档为准 |
@@ -240,7 +240,7 @@
 
 - 模型测试：`pkg/models/product_admin_role_test.go`（角色 CRUD/内置保护/重名重 code/非法 key/授权解析/实时生效/中文名校验与搜索）、`pkg/models/product_admin_user_list_test.go`（含 `chinese_name` 筛选）、`pkg/models/meeting_notes_status_test.go`（`enabled`/`provider=off`/`provider=off+enabled=false`/缺表未知状态/`setRoomDefaults` 的 `extraData.meetingNotesEnabled`）、`pkg/models/product_admin_role_test.go`、`pkg/models/meeting_notes_status_test.go`。
 - 控制器测试：`pkg/controllers/product_admin_role_test.go`（角色与权限目录、角色 CRUD、分配与即时生效、内置 admin 全通与 user 全 403、中文名创建/更新/登录/`/auth/me`/`keyword` 与 `chinese_name` 筛选、系统设置权限、`provider=off` 后会议纪要接口 403 `MEETING_NOTES_DISABLED`、quick/join/invite-info `meetingNotesEnabled` 开关、自定义角色权限矩阵）。
-- 既有测试：`pkg/controllers/product_admin_user_test.go`（`role:"admin"` → 400 保留）、`pkg/controllers/product_admin_menu_test.go`、`pkg/services/systemsettings/model_test.go`（中文 SMTP 测试邮件）、`pkg/services/mailer/mailer_test.go`（中文模板契约）、`pkg/models/product_email_code_test.go`。
+- 既有测试：`pkg/controllers/product_admin_user_test.go`（`TestProductAdminUserRBACAndCreate`：创建 `role:"admin"` → 200，`superuser` → 400，自定义角色创建成功，停用角色 → 400）、`pkg/controllers/product_admin_menu_test.go`、`pkg/services/systemsettings/model_test.go`（中文 SMTP 测试邮件）、`pkg/services/mailer/mailer_test.go`（中文模板契约）、`pkg/models/product_email_code_test.go`。
 - 其它：`pkg/systemsettings/merge/merge_test.go`（`ValidateProvider("off")`、`off` 强制禁用并保留配置）、`pkg/systemsettings/runtime/runtime_test.go`（`provider=off` 强制 `Enabled=false`）、`pkg/services/db/db_service_test.go`（旧卷缺 RBAC 表时按需建表并 seed 内置角色）。
 
 验证命令（WSL Ubuntu-24.04，`GOTOOLCHAIN=auto`）：

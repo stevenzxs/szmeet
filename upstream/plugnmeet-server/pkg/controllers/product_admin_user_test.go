@@ -64,12 +64,15 @@ func TestProductAdminUserRBACAndCreate(t *testing.T) {
 		t.Fatalf("user list leaked credential material: %s", rawList)
 	}
 
+	// Unknown role code is rejected with 400 (architecture §3.1 keeps the
+	// legacy superuser rejection).
 	if resp, _ := doJSON(app, "POST", "/api/v1/admin/users", adminTok, map[string]any{
-		"username": "generated1", "email": "gen1@example.com", "generate_password": true, "role": "admin",
+		"username": "superuser1", "email": "superuser1@example.com", "generate_password": true, "role": "superuser",
 	}); resp.StatusCode != 400 {
-		t.Fatalf("expected 400 when requesting role=admin, got %d", resp.StatusCode)
+		t.Fatalf("expected 400 when requesting unknown role=superuser, got %d", resp.StatusCode)
 	}
 
+	// Default role stays the built-in normal user.
 	resp, createRes := doJSON(app, "POST", "/api/v1/admin/users", adminTok, map[string]any{
 		"username": "generated1", "email": "gen1@example.com", "generate_password": true,
 	})
@@ -81,10 +84,74 @@ func TestProductAdminUserRBACAndCreate(t *testing.T) {
 		t.Fatalf("expected 16-char initial_password, got %q", initPwd)
 	}
 	if createRes["user"].(map[string]any)["role"] != "user" {
-		t.Fatalf("admin create must only create normal users: %+v", createRes["user"])
+		t.Fatalf("default created user role must be user: %+v", createRes["user"])
 	}
 	if respLogin, _ := doJSON(app, "POST", "/api/v1/auth/login", "", map[string]any{"username": "generated1", "password": initPwd}); respLogin.StatusCode != 200 {
 		t.Fatalf("new user could not login with generated password: %d", respLogin.StatusCode)
+	}
+
+	// Creating a built-in admin user is allowed (architecture §3.1 role must
+	// be an existing enabled role code; UI new-user dialog lists admin too).
+	resp, adminCreate := doJSON(app, "POST", "/api/v1/admin/users", adminTok, map[string]any{
+		"username": "generatedadmin1", "email": "genadmin1@example.com", "generate_password": true, "role": "admin",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("expected 200 when creating role=admin user, got %d %+v", resp.StatusCode, adminCreate)
+	}
+	adminPwd, _ := adminCreate["initial_password"].(string)
+	if len(adminPwd) != 16 {
+		t.Fatalf("expected 16-char initial_password for new admin, got %q", adminPwd)
+	}
+	if adminCreate["user"].(map[string]any)["role"] != "admin" {
+		t.Fatalf("created user should carry role=admin: %+v", adminCreate["user"])
+	}
+	adminLoginResp, adminLogin := doJSON(app, "POST", "/api/v1/auth/login", "", map[string]any{"username": "generatedadmin1", "password": adminPwd})
+	if adminLoginResp.StatusCode != 200 {
+		t.Fatalf("new admin could not login with generated password: %d %+v", adminLoginResp.StatusCode, adminLogin)
+	}
+	if resp, me := doJSON(app, "GET", "/api/v1/auth/me", adminLogin["token"].(string), nil); resp.StatusCode != 200 || len(me["permissions"].([]any)) != 18 {
+		t.Fatalf("new admin must have full admin access: %d %+v", resp.StatusCode, me)
+	}
+
+	// Custom enabled role can also be assigned on create; a disabled role is
+	// rejected with 400.
+	if resp, body := doJSON(app, "POST", "/api/v1/admin/roles", adminTok, map[string]any{
+		"name": "创建用角色", "permissionCodes": []string{"users:read"},
+	}); resp.StatusCode != 200 {
+		t.Fatalf("create custom role failed: %d %+v", resp.StatusCode, body)
+	}
+	_, rolesRes := doJSON(app, "GET", "/api/v1/admin/roles", adminTok, nil)
+	var customRoleID, customRoleCode string
+	for _, raw := range rolesRes["roles"].([]any) {
+		r := raw.(map[string]any)
+		if r["name"] == "创建用角色" {
+			customRoleID = strconv.FormatUint(uint64(r["id"].(float64)), 10)
+			customRoleCode = r["code"].(string)
+		}
+	}
+	if customRoleCode == "" {
+		t.Fatalf("custom role not found in list: %+v", rolesRes)
+	}
+	resp, customCreate := doJSON(app, "POST", "/api/v1/admin/users", adminTok, map[string]any{
+		"username": "customroleuser1", "email": "customroleuser1@example.com", "generate_password": true, "role": customRoleCode,
+	})
+	if resp.StatusCode != 200 || customCreate["user"].(map[string]any)["role"] != customRoleCode {
+		t.Fatalf("expected custom role create success, got %d %+v", resp.StatusCode, customCreate)
+	}
+	_, roleDetail := doJSON(app, "GET", "/api/v1/admin/roles", adminTok, nil)
+	for _, raw := range roleDetail["roles"].([]any) {
+		r := raw.(map[string]any)
+		if r["code"] == customRoleCode {
+			customRoleID = strconv.FormatUint(uint64(r["id"].(float64)), 10)
+		}
+	}
+	if resp, body := doJSON(app, "PATCH", "/api/v1/admin/roles/"+customRoleID, adminTok, map[string]any{"name": "停用角色", "status": "disabled"}); resp.StatusCode != 200 {
+		t.Fatalf("disable custom role failed: %d %+v", resp.StatusCode, body)
+	}
+	if resp, body := doJSON(app, "POST", "/api/v1/admin/users", adminTok, map[string]any{
+		"username": "disabledroleuser1", "email": "disabledroleuser1@example.com", "generate_password": true, "role": customRoleCode,
+	}); resp.StatusCode != 400 {
+		t.Fatalf("expected 400 when creating user with disabled role, got %d %+v", resp.StatusCode, body)
 	}
 }
 
