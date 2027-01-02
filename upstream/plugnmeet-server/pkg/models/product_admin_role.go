@@ -15,24 +15,26 @@ import (
 )
 
 const (
-	PermissionUsersRead          = "users:read"
-	PermissionUsersCreate        = "users:create"
-	PermissionUsersUpdate        = "users:update"
-	PermissionUsersResetPassword = "users:reset-password"
-	PermissionScheduledRead      = "scheduled:read"
-	PermissionScheduledCancel    = "scheduled:cancel"
-	PermissionHistoryRead        = "history:read"
-	PermissionHistoryRecDownload = "history:recording-download"
-	PermissionRolesRead          = "roles:read"
-	PermissionRolesCreate        = "roles:create"
-	PermissionRolesUpdate        = "roles:update"
-	PermissionRolesDelete        = "roles:delete"
-	PermissionMenusRead          = "menus:read"
-	PermissionMenusCreate        = "menus:create"
-	PermissionMenusUpdate        = "menus:update"
-	PermissionMenusDelete        = "menus:delete"
-	PermissionSettingsRead       = "settings:read"
-	PermissionSettingsUpdate     = "settings:update"
+	// Permission code constants are aliases of the canonical catalog in
+	// dbmodels so the startup seeder and the RBAC model cannot drift apart.
+	PermissionUsersRead          = dbmodels.PermissionUsersRead
+	PermissionUsersCreate        = dbmodels.PermissionUsersCreate
+	PermissionUsersUpdate        = dbmodels.PermissionUsersUpdate
+	PermissionUsersResetPassword = dbmodels.PermissionUsersResetPassword
+	PermissionScheduledRead      = dbmodels.PermissionScheduledRead
+	PermissionScheduledCancel    = dbmodels.PermissionScheduledCancel
+	PermissionHistoryRead        = dbmodels.PermissionHistoryRead
+	PermissionHistoryRecDownload = dbmodels.PermissionHistoryRecDownload
+	PermissionRolesRead          = dbmodels.PermissionRolesRead
+	PermissionRolesCreate        = dbmodels.PermissionRolesCreate
+	PermissionRolesUpdate        = dbmodels.PermissionRolesUpdate
+	PermissionRolesDelete        = dbmodels.PermissionRolesDelete
+	PermissionMenusRead          = dbmodels.PermissionMenusRead
+	PermissionMenusCreate        = dbmodels.PermissionMenusCreate
+	PermissionMenusUpdate        = dbmodels.PermissionMenusUpdate
+	PermissionMenusDelete        = dbmodels.PermissionMenusDelete
+	PermissionSettingsRead       = dbmodels.PermissionSettingsRead
+	PermissionSettingsUpdate     = dbmodels.PermissionSettingsUpdate
 	roleCodeMaxLen               = 64
 	roleNameMaxLen               = 128
 	roleDescriptionMaxLen        = 512
@@ -122,11 +124,16 @@ var (
 	ErrRoleNotFound         = errors.New("role not found")
 	ErrRoleNameTaken        = errors.New("role name already exists")
 	ErrInvalidRoleInput     = errors.New("invalid role parameters")
-	ErrBuiltinRoleImmutable = errors.New("built-in roles cannot be modified or deleted")
+	ErrBuiltinRoleImmutable = errors.New("built-in roles cannot be deleted")
 	ErrRoleInUse            = errors.New("role is still assigned to users")
 	ErrRoleCodeTaken        = errors.New("role code already exists")
 	ErrInvalidRoleStatus    = errors.New("role status must be active or disabled")
-	errCustomRoleCode       = errors.New("invalid role code")
+	// Built-in admin protections (spec TC-FB-002 §2.1): the admin role may
+	// be edited but must remain active and keep the core role-management
+	// permissions so administrators cannot lock themselves out.
+	ErrBuiltinAdminCannotDisable          = errors.New("built-in admin role cannot be disabled")
+	ErrBuiltinAdminRequiresCorePermission = errors.New("built-in admin role must retain roles:read and roles:update permissions")
+	errCustomRoleCode                     = errors.New("invalid role code")
 )
 
 type ProductAdminRoleModel struct {
@@ -154,24 +161,11 @@ func (m *ProductAdminRoleModel) ensureLogger() *ProductAdminRoleModel {
 	return m
 }
 
-// SeedDefaultAdminRoles inserts the built-in admin/user roles when missing.
-// It is idempotent and never overwrites existing rows or custom roles.
+// SeedDefaultAdminRoles inserts the built-in admin/user roles when missing and
+// initializes their default grants exactly once. Existing roles and their
+// grants (including manual edits) are never overwritten on later startups.
 func SeedDefaultAdminRoles(ctx context.Context, db *gorm.DB) error {
-	roles := dbmodels.DefaultAdminRoles()
-	for i := range roles {
-		var existing dbmodels.AdminRole
-		err := db.WithContext(ctx).Where("code = ?", roles[i].Code).First(&existing).Error
-		if err == nil {
-			continue
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		if err := db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&roles[i]).Error; err != nil {
-			return err
-		}
-	}
-	return nil
+	return dbmodels.SeedDefaultAdminRoles(ctx, db)
 }
 
 // RoleDTO is the admin-facing role shape from §3.4.
@@ -243,12 +237,6 @@ func (m *ProductAdminRoleModel) roleDTOs(ctx context.Context, roles []dbmodels.A
 		userCountByCode[c.Role] = c.Count
 	}
 
-	allCodes := AllPermissionCodes()
-	allMenuKeys := make([]string, 0, len(menus))
-	for _, mn := range menus {
-		allMenuKeys = append(allMenuKeys, mn.Key)
-	}
-
 	for i := range roles {
 		role := roles[i]
 		dto := RoleDTO{
@@ -262,19 +250,13 @@ func (m *ProductAdminRoleModel) roleDTOs(ctx context.Context, roles []dbmodels.A
 			MenuKeys:        []string{},
 			PermissionCodes: []string{},
 		}
-		switch {
-		case role.Code == dbmodels.RoleBuiltinAdmin:
-			dto.PermissionCodes = append([]string{}, allCodes...)
-			dto.MenuKeys = append([]string{}, allMenuKeys...)
-		case role.Code == dbmodels.RoleBuiltinUser:
-			// built-in normal user has no admin access
-		default:
-			if keys := menusByRole[role.ID]; len(keys) > 0 {
-				dto.MenuKeys = normalizeStrings(keys)
-			}
-			if codes := permsByRole[role.ID]; len(codes) > 0 {
-				dto.PermissionCodes = normalizePermissionCodes(codes)
-			}
+		// Built-in roles are stored like any other role: their grants come
+		// from admin_role_menus/admin_role_permissions, not hardcoded defaults.
+		if keys := menusByRole[role.ID]; len(keys) > 0 {
+			dto.MenuKeys = normalizeStrings(keys)
+		}
+		if codes := permsByRole[role.ID]; len(codes) > 0 {
+			dto.PermissionCodes = normalizePermissionCodes(codes)
 		}
 		out = append(out, dto)
 	}
@@ -541,8 +523,10 @@ type RoleUpdateInput struct {
 	PermissionCodes *[]string
 }
 
-// UpdateRole updates a custom role. Built-in roles are immutable for
-// name/description/status/menus/permissions (400).
+// UpdateRole updates a role. Built-in admin/user roles may edit
+// name/description/status/menuKeys/permissionCodes (code is never mutable),
+// subject to the admin safety guards: the built-in admin role cannot be
+// disabled and must keep roles:read and roles:update.
 func (m *ProductAdminRoleModel) UpdateRole(ctx context.Context, id uint64, in RoleUpdateInput) (*RoleDTO, error) {
 	m.ensureLogger()
 	if in.Name == nil && in.Description == nil && in.Status == nil && in.MenuKeys == nil && in.PermissionCodes == nil {
@@ -592,17 +576,36 @@ func (m *ProductAdminRoleModel) UpdateRole(ctx context.Context, id uint64, in Ro
 			}
 			return err
 		}
-		if target.IsBuiltin || target.Code == dbmodels.RoleBuiltinAdmin || target.Code == dbmodels.RoleBuiltinUser {
-			// Built-in roles can only be updated with a no-op payload; any
-			// attempted change returns 400.
-			if (in.Name != nil && name != target.Name) ||
-				(in.Description != nil && desc != target.Description) ||
-				(in.Status != nil && status != target.Status) ||
-				in.MenuKeys != nil || in.PermissionCodes != nil {
-				return ErrBuiltinRoleImmutable
+		if target.Code == dbmodels.RoleBuiltinAdmin {
+			if in.Status != nil && status == dbmodels.AdminRoleStatusDisabled {
+				return ErrBuiltinAdminCannotDisable
 			}
-			updated = target
-			return nil
+			finalPerms := perms
+			if in.PermissionCodes == nil {
+				// Permission codes omitted: the stored grants are retained and
+				// must still satisfy the admin safety requirement.
+				var rows []dbmodels.AdminRolePermission
+				if err := tx.Where("role_id = ?", id).Find(&rows).Error; err != nil {
+					return err
+				}
+				finalPerms = make([]string, 0, len(rows))
+				for _, row := range rows {
+					finalPerms = append(finalPerms, row.PermissionCode)
+				}
+			}
+			finalPerms = normalizeStrings(finalPerms)
+			hasRolesRead, hasRolesUpdate := false, false
+			for _, code := range finalPerms {
+				switch code {
+				case dbmodels.PermissionRolesRead:
+					hasRolesRead = true
+				case dbmodels.PermissionRolesUpdate:
+					hasRolesUpdate = true
+				}
+			}
+			if !hasRolesRead || !hasRolesUpdate {
+				return ErrBuiltinAdminRequiresCorePermission
+			}
 		}
 		updates := map[string]any{}
 		if in.Name != nil && name != target.Name {
@@ -708,10 +711,11 @@ func (m *ProductAdminRoleModel) DeleteRole(ctx context.Context, id uint64) error
 }
 
 // ResolveAccess returns the effective menus (non-disabled only) and
-// operation permission codes for a user role. Built-in admin receives every
-// non-disabled menu and every permission code; built-in user and unknown or
-// disabled roles get empty arrays. Results are read from the database on each
-// call so permission changes take effect immediately without re-login.
+// operation permission codes for a user role. Every role, including built-in
+// admin and user, is resolved uniformly from admin_roles.status and the
+// grant tables; unknown or disabled roles get empty arrays. Results are read
+// from the database on each call so permission changes take effect
+// immediately without re-login.
 func (m *ProductAdminRoleModel) ResolveAccess(ctx context.Context, roleCode string) ([]dbmodels.AdminMenu, []string, error) {
 	m.ensureLogger()
 	emptyMenus := []dbmodels.AdminMenu{}
@@ -726,12 +730,7 @@ func (m *ProductAdminRoleModel) ResolveAccess(ctx context.Context, roleCode stri
 		menus = emptyMenus
 	}
 
-	switch roleCode {
-	case "":
-		return emptyMenus, emptyPerms, nil
-	case dbmodels.RoleBuiltinAdmin:
-		return menus, AllPermissionCodes(), nil
-	case dbmodels.RoleBuiltinUser:
+	if roleCode == "" {
 		return emptyMenus, emptyPerms, nil
 	}
 
@@ -775,10 +774,7 @@ func (m *ProductAdminRoleModel) ResolveAccess(ctx context.Context, roleCode stri
 // RoleHasPermission reports whether a role is allowed a given permission code.
 func (m *ProductAdminRoleModel) RoleHasPermission(ctx context.Context, roleCode, permission string) (bool, error) {
 	m.ensureLogger()
-	if roleCode == dbmodels.RoleBuiltinAdmin {
-		return true, nil
-	}
-	if roleCode == "" || roleCode == dbmodels.RoleBuiltinUser || !IsKnownPermissionCode(permission) {
+	if roleCode == "" || !IsKnownPermissionCode(permission) {
 		return false, nil
 	}
 	_, perms, err := m.ResolveAccess(ctx, roleCode)

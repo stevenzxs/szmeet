@@ -52,6 +52,12 @@ func testAppConfig(secret string) *config.AppConfig {
 	return &config.AppConfig{Client: config.ClientInfo{Secret: secret}}
 }
 
+func testAppConfigWithFromName(secret, fromName string) *config.AppConfig {
+	cfg := testAppConfig(secret)
+	cfg.ProductAuth = &config.ProductAuthConfig{Email: config.EmailConfig{FromName: fromName}}
+	return cfg
+}
+
 func boolPtr(v bool) *bool       { return &v }
 func stringPtr(v string) *string { return &v }
 
@@ -436,6 +442,8 @@ func TestGetSMTPRuntimeConfigAndSendTestEmailShareTransport(t *testing.T) {
 	assert.Equal(t, port, cfg.Port)
 	assert.Equal(t, "smtp-user", cfg.Username)
 	assert.Equal(t, "smtp-pass", cfg.Password)
+	// Legacy saved 会聚会议 falls back to default 云会议 when startup config is empty.
+	assert.Equal(t, "云会议", cfg.FromName)
 
 	require.NoError(t, model.SendTestEmail(ctx, "admin-test@example.invalid"))
 	msgs := srv.Messages()
@@ -443,9 +451,146 @@ func TestGetSMTPRuntimeConfigAndSendTestEmailShareTransport(t *testing.T) {
 	assert.Contains(t, msgs[0].To, "admin-test@example.invalid")
 	assert.Equal(t, "smtp-user", msgs[0].AuthUser)
 	assert.Equal(t, "smtp-pass", msgs[0].AuthPass)
+	assert.Contains(t, msgs[0].Data, "From: 云会议 <noreply@example.invalid>")
 	assert.Contains(t, msgs[0].Data, "Subject: [云会议] SMTP 配置测试")
 	assert.True(t, strings.Contains(msgs[0].Data, "这是一封测试邮件"))
 	assert.Contains(t, msgs[0].Data, "云会议（szmeet.whclaw.top）")
+}
+
+func TestSMTPFromNameResolutionAndSettingsResponse(t *testing.T) {
+	ctx := context.Background()
+	srv, err := smtptest.New("", "")
+	require.NoError(t, err)
+	defer srv.Close()
+	host, port := srv.Addr()
+
+	cases := []struct {
+		name        string
+		saved       string
+		startup     string
+		wantRuntime string
+		wantGet     string
+	}{
+		{"saved current brand", "云会议", "启动自定义", "云会议", "云会议"},
+		{"saved legacy plugNmeet falls back to startup", "plugNmeet", "启动自定义", "启动自定义", "启动自定义"},
+		{"saved legacy 会聚会议 falls back to startup", "会聚会议", "启动自定义", "启动自定义", "启动自定义"},
+		{"saved legacy comparison trims and ignores case", "  PlugNMeEt  ", "启动自定义", "启动自定义", "启动自定义"},
+		{"saved empty falls back to startup", "   ", "启动自定义", "启动自定义", "启动自定义"},
+		{"custom saved value preserved", "  我的会议  ", "启动自定义", "我的会议", "我的会议"},
+		{"startup empty falls back to default", "plugNmeet", "", "云会议", "云会议"},
+		{"startup legacy falls back to default", "会聚会议", "会聚会议", "云会议", "云会议"},
+		{"both empty falls back to default", "", "", "云会议", "云会议"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gdb := newSystemSettingsTestDB(t)
+			model := NewProductAdminSystemSettingsModel(gdb, testAppConfigWithFromName(testServerSecret, tc.startup), testLogger())
+			raw, err := json.Marshal(SmtpConfig{
+				Server: host, Port: port, Encryption: "NONE",
+				FromAddress: "noreply@example.invalid", FromName: tc.saved,
+			})
+			require.NoError(t, err)
+			require.NoError(t, gdb.Create(&systemSettingsRecord{
+				ID: systemSettingsSingleton, Theme: "light", SmtpConfig: string(raw),
+			}).Error)
+
+			cfg, err := model.GetSMTPRuntimeConfig(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantRuntime, cfg.FromName)
+
+			settings, err := model.GetSettings(ctx)
+			require.NoError(t, err)
+			smtp := settings["smtp"].(map[string]interface{})
+			assert.Equal(t, tc.wantGet, smtp["fromName"])
+
+			// The database retains the admin's explicit saved value; only the
+			// API response/runtime apply fallback resolution.
+			var row systemSettingsRecord
+			require.NoError(t, gdb.First(&row, systemSettingsSingleton).Error)
+			var stored SmtpConfig
+			require.NoError(t, json.Unmarshal([]byte(row.SmtpConfig), &stored))
+			assert.Equal(t, tc.saved, stored.FromName)
+		})
+	}
+}
+
+func TestUpdateSMTPFromNameValidationSaveAndImmediateEffect(t *testing.T) {
+	ctx := context.Background()
+	srv, err := smtptest.New("", "")
+	require.NoError(t, err)
+	defer srv.Close()
+	host, port := srv.Addr()
+
+	baseCfg := func(fromName string) SmtpConfig {
+		return SmtpConfig{
+			Server: host, Port: port, Encryption: "NONE",
+			FromAddress: "noreply@example.invalid", FromName: fromName,
+		}
+	}
+
+	t.Run("invalid values rejected with 400-mapped sentinel", func(t *testing.T) {
+		gdb := newSystemSettingsTestDB(t)
+		model := NewProductAdminSystemSettingsModel(gdb, testAppConfigWithFromName(testServerSecret, "启动自定义"), testLogger())
+		for _, raw := range []string{
+			strings.Repeat("名", 129),
+			"bad\r\nname",
+			"bad\nname",
+			"bad\x00name",
+			string([]byte{0xff, 0xfe}),
+		} {
+			err := model.UpdateSMTP(ctx, 1, baseCfg(raw))
+			require.ErrorIs(t, err, ErrInvalidSMTPFromName, "fromName %q", raw)
+		}
+		var count int64
+		require.NoError(t, gdb.Model(&systemSettingsRecord{}).Count(&count).Error)
+		assert.Zero(t, count, "invalid fromName must not persist settings")
+	})
+
+	t.Run("save trims, takes effect immediately, empty falls back, legacy falls back", func(t *testing.T) {
+		gdb := newSystemSettingsTestDB(t)
+		model := NewProductAdminSystemSettingsModel(gdb, testAppConfigWithFromName(testServerSecret, "启动自定义"), testLogger())
+
+		// Explicit valid custom/current value is trimmed and stored as saved.
+		require.NoError(t, model.UpdateSMTP(ctx, 1, baseCfg("  云会议  ")))
+		cfg, err := model.GetSMTPRuntimeConfig(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, "云会议", cfg.FromName)
+		settings, err := model.GetSettings(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, "云会议", settings["smtp"].(map[string]interface{})["fromName"])
+		require.NoError(t, model.SendTestEmail(ctx, "first@example.invalid"))
+		msgs := srv.Messages()
+		require.Len(t, msgs, 1)
+		assert.Contains(t, msgs[0].Data, "From: 云会议 <noreply@example.invalid>")
+
+		// Empty is allowed and falls back to startup config.
+		require.NoError(t, model.UpdateSMTP(ctx, 1, baseCfg("   ")))
+		cfg, err = model.GetSMTPRuntimeConfig(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, "启动自定义", cfg.FromName)
+		settings, err = model.GetSettings(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, "启动自定义", settings["smtp"].(map[string]interface{})["fromName"])
+		require.NoError(t, model.SendTestEmail(ctx, "second@example.invalid"))
+		msgs = srv.Messages()
+		require.Len(t, msgs, 2)
+		assert.Contains(t, msgs[1].Data, "From: 启动自定义 <noreply@example.invalid>")
+
+		// Legacy value is stored explicitly but resolves to startup config.
+		require.NoError(t, model.UpdateSMTP(ctx, 1, baseCfg("plugNmeet")))
+		cfg, err = model.GetSMTPRuntimeConfig(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, "启动自定义", cfg.FromName)
+		var row systemSettingsRecord
+		require.NoError(t, gdb.First(&row, systemSettingsSingleton).Error)
+		var stored SmtpConfig
+		require.NoError(t, json.Unmarshal([]byte(row.SmtpConfig), &stored))
+		assert.Equal(t, "plugNmeet", stored.FromName)
+		require.NoError(t, model.SendTestEmail(ctx, "third@example.invalid"))
+		msgs = srv.Messages()
+		require.Len(t, msgs, 3)
+		assert.Contains(t, msgs[2].Data, "From: 启动自定义 <noreply@example.invalid>")
+	})
 }
 
 func TestGetSMTPRuntimeConfigErrors(t *testing.T) {

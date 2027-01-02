@@ -8,9 +8,13 @@ import (
 
 // Snapshot contains the persisted fields needed to build a sanitized settings response.
 type Snapshot struct {
-	Theme                                string
-	SmtpConfigJSON                       string
-	MeetingNotesJSON                     string
+	Theme            string
+	SmtpConfigJSON   string
+	MeetingNotesJSON string
+	// ResolvedFromName is the effective outbound sender name resolved from the
+	// saved smtp.fromName plus the startup config. When non-empty it overrides
+	// the raw saved value in the admin response.
+	ResolvedFromName                     string
 	SmtpPasswordNeedsReentry             bool
 	BailianAsrApiKeyNeedsReentry         bool
 	BailianLlmApiKeyNeedsReentry         bool
@@ -27,13 +31,17 @@ func SettingsResponse(snapshot Snapshot) map[string]interface{} {
 	if snapshot.SmtpConfigJSON != "" {
 		var smtpCfg types.SmtpConfig
 		if err := json.Unmarshal([]byte(snapshot.SmtpConfigJSON), &smtpCfg); err == nil {
+			fromName := smtpCfg.FromName
+			if snapshot.ResolvedFromName != "" {
+				fromName = snapshot.ResolvedFromName
+			}
 			result["smtp"] = map[string]interface{}{
 				"server":               smtpCfg.Server,
 				"port":                 smtpCfg.Port,
 				"encryption":           smtpCfg.Encryption,
 				"username":             smtpCfg.Username,
 				"fromAddress":          smtpCfg.FromAddress,
-				"fromName":             smtpCfg.FromName,
+				"fromName":             fromName,
 				"passwordConfigured":   smtpCfg.Password != "",
 				"passwordNeedsReentry": snapshot.SmtpPasswordNeedsReentry,
 			}

@@ -143,18 +143,41 @@ func TestRoleAndPermissionCatalogHTTP(t *testing.T) {
 		t.Fatalf("user must show no admin grants: %+v", userRole)
 	}
 	adminRoleID := fmt.Sprintf("%.0f", adminRole["id"].(float64))
+	// Built-in admin protection: cannot be disabled, cannot drop roles:read or
+	// roles:update, cannot collide with another role name, cannot be deleted.
 	for _, tc := range []struct {
 		method, path string
 		body         map[string]any
 	}{
-		{"PATCH", "/api/v1/admin/roles/" + adminRoleID, map[string]any{"name": "改名"}},
-		{"PATCH", "/api/v1/admin/roles/" + adminRoleID, map[string]any{"permissionCodes": []string{}}},
 		{"PATCH", "/api/v1/admin/roles/" + adminRoleID, map[string]any{"status": "disabled"}},
+		{"PATCH", "/api/v1/admin/roles/" + adminRoleID, map[string]any{"permissionCodes": []string{}}},
+		{"PATCH", "/api/v1/admin/roles/" + adminRoleID, map[string]any{"permissionCodes": []string{"roles:update"}}},
+		{"PATCH", "/api/v1/admin/roles/" + adminRoleID, map[string]any{"permissionCodes": []string{"roles:read"}}},
+		{"PATCH", "/api/v1/admin/roles/" + adminRoleID, map[string]any{"name": "普通用户"}},
 		{"DELETE", "/api/v1/admin/roles/" + adminRoleID, nil},
 	} {
 		if resp, body := doJSON(app, tc.method, tc.path, adminTok, tc.body); resp.StatusCode != 400 || body["status"] != false {
-			t.Fatalf("built-in protection %s %s: want 400, got %d %+v", tc.method, tc.path, resp.StatusCode, body)
+			t.Fatalf("built-in admin protection %s %s: want 400, got %d %+v", tc.method, tc.path, resp.StatusCode, body)
 		}
+	}
+
+	// Built-in admin is editable for name/description/status/menus/permissions
+	// within the safety guards, and changes take effect immediately.
+	resp, upd := doJSON(app, "PATCH", "/api/v1/admin/roles/"+adminRoleID, adminTok, map[string]any{
+		"name": "系统管理员", "description": "可编辑的内置管理员", "status": "active",
+		"menuKeys": []string{"permissions"}, "permissionCodes": []string{"roles:read", "roles:update"},
+	})
+	if resp.StatusCode != 200 || upd["status"] != true {
+		t.Fatalf("edit built-in admin: %d %+v", resp.StatusCode, upd)
+	}
+	updRole := upd["role"].(map[string]any)
+	if updRole["name"] != "系统管理员" || updRole["description"] != "可编辑的内置管理员" ||
+		updRole["isBuiltin"] != true || len(updRole["permissionCodes"].([]any)) != 2 ||
+		len(updRole["menuKeys"].([]any)) != 1 {
+		t.Fatalf("unexpected edited admin role: %+v", updRole)
+	}
+	if resp, _ := doJSON(app, "GET", "/api/v1/admin/users", adminTok, nil); resp.StatusCode != 403 {
+		t.Fatalf("removed admin users:read must deny immediately, got %d", resp.StatusCode)
 	}
 
 	// Permission catalog shape.
@@ -427,6 +450,71 @@ func TestMeAndBuiltinRolesAccess(t *testing.T) {
 		if resp, body := doJSONRaw(app, tc.method, tc.path, userTok, `{}`); resp.StatusCode != 403 || body["error"] != "FORBIDDEN" {
 			t.Fatalf("user %s %s: want 403 FORBIDDEN got %d %+v", tc.method, tc.path, resp.StatusCode, body)
 		}
+	}
+}
+
+func TestBuiltinUserRoleEditableAndImmediateEffectHTTP(t *testing.T) {
+	app, adminTok, userTok := newAdminTestApp(t)
+	userRole := builtinRole(t, app, adminTok, "user")
+	userRoleID := fmt.Sprintf("%.0f", userRole["id"].(float64))
+
+	// Built-in user role is fully editable (name/description/status/menus/perms).
+	resp, updated := doJSON(app, "PATCH", "/api/v1/admin/roles/"+userRoleID, adminTok, map[string]any{
+		"name": "普通成员", "description": "可查看用户", "status": "active",
+		"menuKeys": []string{"users"}, "permissionCodes": []string{"users:read"},
+	})
+	if resp.StatusCode != 200 || updated["status"] != true {
+		t.Fatalf("edit built-in user role: %d %+v", resp.StatusCode, updated)
+	}
+	role := updated["role"].(map[string]any)
+	if role["name"] != "普通成员" || role["description"] != "可查看用户" || role["isBuiltin"] != true ||
+		len(role["permissionCodes"].([]any)) != 1 || len(role["menuKeys"].([]any)) != 1 {
+		t.Fatalf("unexpected edited user role: %+v", role)
+	}
+
+	// The built-in user immediately gains the granted endpoint and /auth/me data.
+	if resp, body := doJSON(app, "GET", "/api/v1/admin/users", userTok, nil); resp.StatusCode != 200 {
+		t.Fatalf("granted built-in user users:read: want 200, got %d %+v", resp.StatusCode, body)
+	}
+	_, me := doJSON(app, "GET", "/api/v1/auth/me", userTok, nil)
+	if got := permissionsOf(t, me); len(got) != 1 || got[0] != "users:read" {
+		t.Fatalf("built-in user permissions not refreshed immediately: %v", got)
+	}
+	if got := menuKeysOf(t, me); len(got) != 1 || got[0] != "users" {
+		t.Fatalf("built-in user menus not refreshed immediately: %v", got)
+	}
+
+	// Revoking the grant takes effect immediately (same token).
+	resp, revoked := doJSON(app, "PATCH", "/api/v1/admin/roles/"+userRoleID, adminTok, map[string]any{
+		"menuKeys": []string{}, "permissionCodes": []string{},
+	})
+	if resp.StatusCode != 200 || revoked["status"] != true {
+		t.Fatalf("revoke built-in user grants: %d %+v", resp.StatusCode, revoked)
+	}
+	if resp, body := doJSON(app, "GET", "/api/v1/admin/users", userTok, nil); resp.StatusCode != 403 || body["error"] != "FORBIDDEN" {
+		t.Fatalf("revoked built-in user users:read: want 403 FORBIDDEN, got %d %+v", resp.StatusCode, body)
+	}
+	_, me = doJSON(app, "GET", "/api/v1/auth/me", userTok, nil)
+	if got := permissionsOf(t, me); len(got) != 0 {
+		t.Fatalf("revoked built-in user permissions must be empty: %v", got)
+	}
+
+	// Disabling the built-in user role removes any remaining access immediately.
+	resp, disabled := doJSON(app, "PATCH", "/api/v1/admin/roles/"+userRoleID, adminTok, map[string]any{"status": "disabled"})
+	if resp.StatusCode != 200 || disabled["role"].(map[string]any)["status"] != "disabled" {
+		t.Fatalf("disable built-in user role: %d %+v", resp.StatusCode, disabled)
+	}
+	_, me = doJSON(app, "GET", "/api/v1/auth/me", userTok, nil)
+	if got := permissionsOf(t, me); len(got) != 0 {
+		t.Fatalf("disabled built-in user role must resolve no permissions: %v", got)
+	}
+
+	// Built-in user role still cannot be deleted; duplicate name is rejected.
+	if resp, body := doJSON(app, "DELETE", "/api/v1/admin/roles/"+userRoleID, adminTok, nil); resp.StatusCode != 400 || body["status"] != false {
+		t.Fatalf("delete built-in user role: want 400, got %d %+v", resp.StatusCode, body)
+	}
+	if resp, body := doJSON(app, "PATCH", "/api/v1/admin/roles/"+userRoleID, adminTok, map[string]any{"name": "管理员"}); resp.StatusCode != 400 || body["status"] != false {
+		t.Fatalf("duplicate built-in role name: want 400, got %d %+v", resp.StatusCode, body)
 	}
 }
 

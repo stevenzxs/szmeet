@@ -55,7 +55,7 @@ func handleProductAuthSettings(appCnf *AppConfig) {
 		appCnf.ProductAuth.Email.SMTPPort = 587
 	}
 	if appCnf.ProductAuth.Email.FromName == "" {
-		appCnf.ProductAuth.Email.FromName = "plugNmeet"
+		appCnf.ProductAuth.Email.FromName = "云会议"
 	}
 	if appCnf.ProductAuth.Email.ReturnDevCode {
 		logrus.Warn("SECURITY WARNING: product_auth.email.return_dev_code is enabled; verification codes are exposed in API responses. Never enable this in production.")

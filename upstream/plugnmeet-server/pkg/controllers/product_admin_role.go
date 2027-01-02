@@ -34,6 +34,8 @@ func writeAdminRoleError(c fiber.Ctx, err error) error {
 	case errors.Is(err, models.ErrInvalidRoleInput),
 		errors.Is(err, models.ErrInvalidRoleStatus),
 		errors.Is(err, models.ErrBuiltinRoleImmutable),
+		errors.Is(err, models.ErrBuiltinAdminCannotDisable),
+		errors.Is(err, models.ErrBuiltinAdminRequiresCorePermission),
 		errors.Is(err, models.ErrRoleInUse):
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": err.Error()})
 	default:

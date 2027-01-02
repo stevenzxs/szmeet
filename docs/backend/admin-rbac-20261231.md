@@ -70,10 +70,10 @@
 
 ### 2.1 数据表
 
-- `admin_roles`：`id, code(unique), name(unique), description, is_builtin, status(active|disabled), created_at, updated_at`（`pkg/dbmodels/admin_role.go`，均经 `config.FormatDBTable`）。
+- `admin_roles`：`id, code(unique), name(unique), description, is_builtin, status(active|disabled), grants_initialized, created_at, updated_at`（`pkg/dbmodels/admin_role.go`，均经 `config.FormatDBTable`）。`grants_initialized` 标记该内置角色的默认授权是否已初始化（一次性回填用）。
 - `admin_role_menus`：`role_id, menu_id`（联合唯一）。
 - `admin_role_permissions`：`role_id, permission_code`（联合唯一）。
-- 启动/迁移时 `seedInitialData` 幂等写入两个内置角色：`admin`（is_builtin=true，全菜单全权限，不可删改）与 `user`（is_builtin=true，无任何管理权限）；旧数据卷缺表时按需 `AutoMigrate` 后写入。
+- 启动/迁移时 `seedInitialData` 幂等调用 `SeedDefaultAdminRoles`：仅在内置角色缺失时创建 `admin`（全菜单 + 全部 18 项权限）与 `user`（无任何管理权限）；旧库已有角色且 `grants_initialized=false` 时仅做一次默认授权回填并置 `true`；此后每次启动都不再覆盖已存在角色的名称/描述/状态与授权（含管理员清空全部授权的场景）。
 
 ### 2.2 操作权限目录（`pkg/models/product_admin_role.go` · `PermissionCatalog()`）
 
@@ -121,19 +121,21 @@
 ```
 
 - `GET /api/v1/admin/roles` → `{status:true, roles:[RoleDTO...]}`；`userCount` 实时统计 `product_users.role = code`。
-  - 内置 `admin` 返回全部权限 code 与全部启用的菜单 key（即使表内无授予行）；内置 `user` 返回空数组。
+  - 所有角色（含内置 `admin` / `user`）统一读取 `admin_role_menus` 与 `admin_role_permissions` 中的实际授予行，不再硬编码内置角色的全权限/空权限；内置 `admin` 的默认授权仅由首次初始化写入，之后可按管理员编辑结果返回。
 - `POST /api/v1/admin/roles` → `{status:true, role:RoleDTO}`（HTTP 200）。
   - 请求体：`{name, description?, code?, menuKeys?, permissionCodes?}`（同时接受 `menu_keys` / `permission_codes` 别名）。
   - `name` 必填且唯一；`code` 可选，服务端生成 `role_<hex>`，显式 `code` 唯一且不能为 `admin` / `user`；重名/重 code → 400；未知 menu key 或 permission code → 400；`status` 仅 `active|disabled`。
 - `PATCH /api/v1/admin/roles/:id` → `{status:true, role:RoleDTO}`。
-  - 可改 `name / description / status / menuKeys / permissionCodes`；字段缺省不变，显式 `[]` 清空授权。
-  - 内置角色 `admin` / `user` 任意修改 → 400（`ErrBuiltinRoleImmutable`）。
+  - 可改 `name / description / status / menuKeys / permissionCodes`；字段缺省不变，显式 `[]` 清空授权；`code` 不可修改。
+  - 内置 `admin` / `user` 同样可编辑名称、描述、状态、菜单与权限（`isBuiltin` 保持 `true`，删除仍受保护）。
+  - 内置 `admin` 保护：`status=disabled` → 400（`ErrBuiltinAdminCannotDisable`）；最终 `permissionCodes` 必须包含 `roles:read` 与 `roles:update`（请求缺省该字段时按现有授权校验），缺失 → 400（`ErrBuiltinAdminRequiresCorePermission`）；其余权限与菜单可自由增减。
+  - 内置 `user` 无额外安全保护，可自由编辑；禁用后其用户解析为空授权。
   - 未知 id → 404；重名/重 code / 非法 key / 非法状态 → 400。
-- `DELETE /api/v1/admin/roles/:id` → `{status:true}`；内置角色 → 400；仍被用户引用 → 400；未知 id → 404。
+- `DELETE /api/v1/admin/roles/:id` → `{status:true}`；内置角色 → 400（`ErrBuiltinRoleImmutable`，错误信息 `built-in roles cannot be deleted`）；仍被用户引用 → 400；未知 id → 404。
 - `GET /api/v1/admin/permissions` → `{status:true, groups:[{group, items:[{code, name, description}]}]}`。
 - 权限即时生效：`RequirePermission` 每次请求按 `productUser.role` 实时查库（`ResolveAccess` / `RoleHasPermission`），不做长缓存；角色停用或授权变更后旧 token 也立即生效，`/auth/me` 下次拉取即新权限。
 - 无权限 → `403 {"status":false,"msg":"forbidden","error":"FORBIDDEN"}`。
-- 内置 `admin` 全部放行（中间件直接 `Next`）；`user` 及无权限的自定义角色一律 403。
+- 所有角色（包括内置 `admin` 与 `user`）一律按 `ResolveAccess` 的数据库授权结果鉴权，中间件不再对 `role=="admin"` 做整体放行短路；`admin` 仅因初始授权而拥有全部权限，被移除某项权限后对应接口立即 403。
 
 ### 2.4 `GET /api/v1/auth/me`
 
@@ -148,9 +150,9 @@
 }
 ```
 
-- 内置 `admin`：全部未停用菜单 + 全部 18 项权限。
-- 自定义角色：仅返回其角色被授予且菜单未停用的项（`admin_menus.status = 'normal'`）；角色 `disabled` 时返回空数组。
-- 内置 `user` 或未知角色：`menus: []`，`permissions: []`。
+- 所有角色（含内置 `admin` / `user`）统一按 `ResolveAccess` 读取 `admin_roles.status` 与授权表：角色启用时返回已授予且菜单未停用的项（`admin_menus.status = 'normal'`）；角色缺失或 `status=disabled` 时返回 `menus: []`、`permissions: []`。
+- 内置 `admin` 仅在初始化后默认拥有全部未停用菜单与 18 项权限；被管理员编辑后按编辑后的实际授权返回（需保留 `roles:read` 与 `roles:update`）。
+- 内置 `user` 初始化默认 `menus: []`、`permissions: []`；授予菜单/权限后立即返回对应项，收回/停用后立即为空。
 
 ### 2.5 路由权限矩阵（`pkg/controllers/product_routes.go`、`pkg/app/router.go`）
 
@@ -178,7 +180,7 @@
 ## 3. 用户与角色校验（架构 §3.1）
 
 - `POST/PATCH /api/v1/admin/users` 的 `role` 必须是 `admin_roles` 中已存在且 `status=active` 的 code；`superuser` 等未知 code → 400（`models.ErrInvalidUserInput`）。
-- 内置 `admin` / `user` 即使 `admin_roles` 缺失也视为有效（兼容旧库与单测）。
+- 内置 `admin` / `user` 在 `admin_roles` 缺失时仍兼容旧库与单测的创建校验；但实际权限解析（`ResolveAccess`）要求角色存在且启用，缺失或停用一律视为无权限。
 - `POST /admin/users` 允许 `role:"admin"`（内置 admin 启用时）与任意启用的自定义角色；已停用角色 → 400。`PATCH` 同样可提升/降级，受 `ErrCannotDemoteSelf`（不能降级自己）/ `ErrLastActiveAdmin`（不能停用最后一个活跃 admin）保护；不设超级管理员（无 `superuser` 角色，`role:"superuser"` → 400）。
 
 ## 4. 会议纪要关闭选项（架构 §5）
@@ -235,13 +237,14 @@
 | D8 | 架构 §3.1「修改角色权限即时生效」 | 每次请求查库（无缓存），已满足；`/auth/me` 下次拉取即新权限 | 无偏差 |
 | D9 | 架构 §8 要求容器内 `go test ./... -count=1`、`go build ./...` | 本环境 Docker 不可用，改用 WSL Ubuntu-24.04 + Go 1.27 工具链执行（结果见 §6） | 共享 deploy/dev 不允许操作；WSL 与 Linux 容器同构 |
 | D10 | 架构 §3.4 `POST /admin/roles` 允许 201/200 | 返回 HTTP 200 | 与现有管理接口 JSON 200 风格一致；前端按 `res.role` 读取，不依赖状态码 |
+| D11 | 用户反馈 TC-FB-002 以前：内置角色只读、`admin` 硬编码全权限且中间件直接放行 | **已按 2027-01-02 规格修正**：内置 `admin` / `user` 可编辑名称/描述/状态/菜单/权限（`code` 不可改，删除仍 400）；`admin` 不可停用且必须保留 `roles:read` + `roles:update`；`ResolveAccess` / `roleDTOs` / `RequirePermission` 全部改为读库授权，无 `role=="admin"` 权限短路；启动 seed 仅首次初始化默认授权（`grants_initialized` 一次性回填），不覆盖人工编辑 | 权威规格 `docs/architecture/user-feedback-20270102-fixes.md` §2；前端需同步解除内置角色编辑/授权按钮禁用，保留删除禁用与 `code` 只读 |
 
 ## 6. 测试与验证
 
-- 模型测试：`pkg/models/product_admin_role_test.go`（角色 CRUD/内置保护/重名重 code/非法 key/授权解析/实时生效/中文名校验与搜索）、`pkg/models/product_admin_user_list_test.go`（含 `chinese_name` 筛选）、`pkg/models/meeting_notes_status_test.go`（`enabled`/`provider=off`/`provider=off+enabled=false`/缺表未知状态/`setRoomDefaults` 的 `extraData.meetingNotesEnabled`）、`pkg/models/product_admin_role_test.go`、`pkg/models/meeting_notes_status_test.go`。
-- 控制器测试：`pkg/controllers/product_admin_role_test.go`（角色与权限目录、角色 CRUD、分配与即时生效、内置 admin 全通与 user 全 403、中文名创建/更新/登录/`/auth/me`/`keyword` 与 `chinese_name` 筛选、系统设置权限、`provider=off` 后会议纪要接口 403 `MEETING_NOTES_DISABLED`、quick/join/invite-info `meetingNotesEnabled` 开关、自定义角色权限矩阵）。
-- 既有测试：`pkg/controllers/product_admin_user_test.go`（`TestProductAdminUserRBACAndCreate`：创建 `role:"admin"` → 200，`superuser` → 400，自定义角色创建成功，停用角色 → 400）、`pkg/controllers/product_admin_menu_test.go`、`pkg/services/systemsettings/model_test.go`（中文 SMTP 测试邮件）、`pkg/services/mailer/mailer_test.go`（中文模板契约）、`pkg/models/product_email_code_test.go`。
-- 其它：`pkg/systemsettings/merge/merge_test.go`（`ValidateProvider("off")`、`off` 强制禁用并保留配置）、`pkg/systemsettings/runtime/runtime_test.go`（`provider=off` 强制 `Enabled=false`）、`pkg/services/db/db_service_test.go`（旧卷缺 RBAC 表时按需建表并 seed 内置角色）。
+- 模型测试：`pkg/models/product_admin_role_test.go`（角色 CRUD、内置角色可编辑与 admin 停用/核心权限保护、内置 user 授权即时生效、内置角色删除 400、重名重 code/非法 key/授权解析/实时生效、re-seed 不覆盖已编辑内置 admin 授权、中文名校验与搜索）、`pkg/models/product_admin_user_list_test.go`（含 `chinese_name` 筛选）、`pkg/models/meeting_notes_status_test.go`（`enabled`/`provider=off`/`provider=off+enabled=false`/缺表未知状态/`setRoomDefaults` 的 `extraData.meetingNotesEnabled`）。
+- 控制器测试：`pkg/controllers/product_admin_role_test.go`（角色与权限目录、角色 CRUD、分配与即时生效、内置 admin 可编辑且停用/移除 `roles:read`/`roles:update`/重名/删除均 400、内置 user 编辑与授权/收回/停用即时生效、无 admin 权限短路、中文名创建/更新/登录/`/auth/me`/`keyword` 与 `chinese_name` 筛选、系统设置权限、`provider=off` 后会议纪要接口 403 `MEETING_NOTES_DISABLED`、quick/join/invite-info `meetingNotesEnabled` 开关、自定义角色权限矩阵）。
+- 既有测试：`pkg/controllers/product_admin_user_test.go`（`TestProductAdminUserRBACAndCreate`：创建 `role:"admin"` → 200，`superuser` → 400，自定义角色创建成功，停用角色 → 400）、`pkg/controllers/product_admin_menu_test.go`、`pkg/services/systemsettings/model_test.go`（中文 SMTP 测试邮件、fromName 解析/校验/保存即时生效）、`pkg/services/mailer/mailer_test.go`（中文模板契约、发件人名称解析与规范化）、`pkg/models/product_email_code_test.go`（保存/启动 SMTP 发件人名称解析矩阵）。
+- 其它：`pkg/systemsettings/merge/merge_test.go`（`ValidateProvider("off")`、`off` 强制禁用并保留配置）、`pkg/systemsettings/runtime/runtime_test.go`（`provider=off` 强制 `Enabled=false`）、`pkg/services/db/db_service_test.go`（旧卷缺 RBAC 表时按需建表并 seed 内置角色）、`pkg/config/product_auth_test.go`（默认 `fromName=云会议`）。
 
 验证命令（WSL Ubuntu-24.04，`GOTOOLCHAIN=auto`）：
 
@@ -270,3 +273,4 @@ go test ./... -count=1
 
 - 验证码仍为 6 位、有效期 10 分钟不变。
 - SMTP 测试邮件（`pkg/services/systemsettings/model.go` 的 `sendSMTPEmail`）：主题 `[云会议] SMTP 配置测试`，正文提及 `云会议（szmeet.whclaw.top）`。
+- 发件人显示名称（TC-FB-001）：默认 `云会议`；运行时统一解析保存在 `smtp_config.fromName` 的值——trim 后为空或为历史遗留值（`plugNmeet`、`会聚会议`，忽略大小写与首尾空白）时回退到启动配置 `product_auth.email.from_name`（默认 `云会议`，同样为空/遗留时回退默认 `云会议`），其他显式自定义值原样生效。验证码邮件、启动 SMTP mailer、测试邮件与 `SendSMTPMessage` / `BuildSMTPMessage` 共用同一解析规则，解析结果幂等。

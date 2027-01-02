@@ -156,7 +156,46 @@ func TestRoleCRUDAndValidation(t *testing.T) {
 	}
 }
 
-func TestBuiltinRolesImmutableAndRoleInUse(t *testing.T) {
+func TestSeedDefaultAdminRolesPreservesEditedBuiltinGrants(t *testing.T) {
+	m, _, _, _, _ := newRoleTestModel(t)
+	ctx := context.Background()
+
+	admin := listRoleByCode(t, m, dbmodels.RoleBuiltinAdmin)
+	if admin == nil {
+		t.Fatal("seeded admin role missing")
+	}
+	newName := "已编辑管理员"
+	newMenus := []string{"permissions"}
+	newPerms := []string{PermissionRolesRead, PermissionRolesUpdate}
+	updated, err := m.UpdateRole(ctx, admin.ID, RoleUpdateInput{
+		Name:            &newName,
+		MenuKeys:        &newMenus,
+		PermissionCodes: &newPerms,
+	})
+	if err != nil {
+		t.Fatalf("edit built-in admin: %v", err)
+	}
+	if updated.Name != newName || len(updated.MenuKeys) != 1 || len(updated.PermissionCodes) != 2 {
+		t.Fatalf("unexpected edited admin: %+v", updated)
+	}
+
+	// Simulate a server restart re-running the startup seed: the edited
+	// metadata and grants (a strict subset of the defaults) must survive.
+	if err := SeedDefaultAdminRoles(ctx, m.DB); err != nil {
+		t.Fatalf("re-seed roles: %v", err)
+	}
+	after := listRoleByCode(t, m, dbmodels.RoleBuiltinAdmin)
+	if after == nil || after.Name != newName {
+		t.Fatalf("re-seed overwrote edited admin name: %+v", after)
+	}
+	if len(after.MenuKeys) != 1 || after.MenuKeys[0] != "permissions" || len(after.PermissionCodes) != 2 ||
+		!containsString(after.PermissionCodes, PermissionRolesRead) ||
+		!containsString(after.PermissionCodes, PermissionRolesUpdate) {
+		t.Fatalf("re-seed overwrote edited admin grants: %+v", after)
+	}
+}
+
+func TestBuiltinRolesEditableAndProtected(t *testing.T) {
 	m, users, _, auth, codes := newRoleTestModel(t)
 	ctx := context.Background()
 	roles, _ := m.ListRoles(ctx)
@@ -169,16 +208,110 @@ func TestBuiltinRolesImmutableAndRoleInUse(t *testing.T) {
 			userID = r.ID
 		}
 	}
-	// Built-in cannot be edited or deleted.
-	all := AllPermissionCodes()
-	if _, err := m.UpdateRole(ctx, adminID, RoleUpdateInput{PermissionCodes: &all}); !errors.Is(err, ErrBuiltinRoleImmutable) {
-		t.Fatalf("admin role edit: %v", err)
+
+	// Built-in admin can edit name/description/status/menu/permission as long
+	// as it stays active and keeps roles:read + roles:update.
+	newName := "系统管理员"
+	newDesc := "可编辑的内置管理员"
+	newMenus := []string{"users", "permissions"}
+	newPerms := []string{PermissionRolesRead, PermissionRolesUpdate, PermissionUsersRead}
+	updated, err := m.UpdateRole(ctx, adminID, RoleUpdateInput{
+		Name:            &newName,
+		Description:     &newDesc,
+		Status:          strPtr(dbmodels.AdminRoleStatusActive),
+		MenuKeys:        &newMenus,
+		PermissionCodes: &newPerms,
+	})
+	if err != nil {
+		t.Fatalf("edit built-in admin: %v", err)
 	}
-	if _, err := m.UpdateRole(ctx, userID, RoleUpdateInput{Status: strPtr(dbmodels.AdminRoleStatusDisabled)}); !errors.Is(err, ErrBuiltinRoleImmutable) {
-		t.Fatalf("user role edit: %v", err)
+	if updated.Name != newName || updated.Description != newDesc || !updated.IsBuiltin ||
+		len(updated.PermissionCodes) != 3 || len(updated.MenuKeys) != 2 {
+		t.Fatalf("unexpected edited admin: %+v", updated)
+	}
+	if allowed, _ := m.RoleHasPermission(ctx, dbmodels.RoleBuiltinAdmin, PermissionUsersRead); !allowed {
+		t.Fatal("granted admin permission must apply immediately")
+	}
+	if allowed, _ := m.RoleHasPermission(ctx, dbmodels.RoleBuiltinAdmin, PermissionUsersCreate); allowed {
+		t.Fatal("removed admin permission must be denied immediately")
+	}
+	adminMenus, adminPerms, err := m.ResolveAccess(ctx, dbmodels.RoleBuiltinAdmin)
+	if err != nil || len(adminMenus) != 2 || len(adminPerms) != 3 {
+		t.Fatalf("admin ResolveAccess must use stored grants: menus=%+v perms=%v err=%v", adminMenus, adminPerms, err)
+	}
+
+	// Omitting permissionCodes keeps the stored grants and remains valid.
+	renamed := "系统管理员二号"
+	if _, err := m.UpdateRole(ctx, adminID, RoleUpdateInput{Name: &renamed}); err != nil {
+		t.Fatalf("admin metadata edit with omitted permissions: %v", err)
+	}
+
+	// Admin safety guards.
+	if _, err := m.UpdateRole(ctx, adminID, RoleUpdateInput{Status: strPtr(dbmodels.AdminRoleStatusDisabled)}); !errors.Is(err, ErrBuiltinAdminCannotDisable) {
+		t.Fatalf("disabling built-in admin: want ErrBuiltinAdminCannotDisable, got %v", err)
+	}
+	missingRead := []string{PermissionRolesUpdate, PermissionUsersRead}
+	if _, err := m.UpdateRole(ctx, adminID, RoleUpdateInput{PermissionCodes: &missingRead}); !errors.Is(err, ErrBuiltinAdminRequiresCorePermission) {
+		t.Fatalf("admin missing roles:read: want core-permission error, got %v", err)
+	}
+	missingUpdate := []string{PermissionRolesRead, PermissionUsersRead}
+	if _, err := m.UpdateRole(ctx, adminID, RoleUpdateInput{PermissionCodes: &missingUpdate}); !errors.Is(err, ErrBuiltinAdminRequiresCorePermission) {
+		t.Fatalf("admin missing roles:update: want core-permission error, got %v", err)
+	}
+	emptyPerms := []string{}
+	if _, err := m.UpdateRole(ctx, adminID, RoleUpdateInput{PermissionCodes: &emptyPerms}); !errors.Is(err, ErrBuiltinAdminRequiresCorePermission) {
+		t.Fatalf("admin empty permissions: want core-permission error, got %v", err)
+	}
+	if _, err := m.UpdateRole(ctx, adminID, RoleUpdateInput{Name: strPtr("普通用户")}); !errors.Is(err, ErrRoleNameTaken) {
+		t.Fatalf("duplicate built-in name: want ErrRoleNameTaken, got %v", err)
 	}
 	if err := m.DeleteRole(ctx, adminID); !errors.Is(err, ErrBuiltinRoleImmutable) {
 		t.Fatalf("admin role delete: %v", err)
+	}
+
+	// Built-in user is fully editable and its grants resolve immediately.
+	userName := "普通成员"
+	userDesc := "可查看用户"
+	userMenus := []string{"users"}
+	userPerms := []string{PermissionUsersRead}
+	userUpdated, err := m.UpdateRole(ctx, userID, RoleUpdateInput{
+		Name:            &userName,
+		Description:     &userDesc,
+		MenuKeys:        &userMenus,
+		PermissionCodes: &userPerms,
+	})
+	if err != nil {
+		t.Fatalf("edit built-in user: %v", err)
+	}
+	if userUpdated.Name != userName || userUpdated.Description != userDesc || len(userUpdated.PermissionCodes) != 1 || len(userUpdated.MenuKeys) != 1 {
+		t.Fatalf("unexpected edited user role: %+v", userUpdated)
+	}
+	if allowed, _ := m.RoleHasPermission(ctx, dbmodels.RoleBuiltinUser, PermissionUsersRead); !allowed {
+		t.Fatal("user role grant must apply immediately")
+	}
+	userMenusResolved, userPermsResolved, err := m.ResolveAccess(ctx, dbmodels.RoleBuiltinUser)
+	if err != nil || len(userMenusResolved) != 1 || len(userPermsResolved) != 1 || userPermsResolved[0] != PermissionUsersRead {
+		t.Fatalf("user ResolveAccess must use stored grants: menus=%+v perms=%v err=%v", userMenusResolved, userPermsResolved, err)
+	}
+	// Revoke everything: access disappears immediately.
+	noMenus := []string{}
+	noPerms := []string{}
+	if _, err := m.UpdateRole(ctx, userID, RoleUpdateInput{MenuKeys: &noMenus, PermissionCodes: &noPerms}); err != nil {
+		t.Fatalf("revoke user grants: %v", err)
+	}
+	if allowed, _ := m.RoleHasPermission(ctx, dbmodels.RoleBuiltinUser, PermissionUsersRead); allowed {
+		t.Fatal("revoked user permission must be denied immediately")
+	}
+	if menusResolved, permsResolved, _ := m.ResolveAccess(ctx, dbmodels.RoleBuiltinUser); len(menusResolved) != 0 || len(permsResolved) != 0 {
+		t.Fatalf("revoked user grants must resolve empty: %+v %v", menusResolved, permsResolved)
+	}
+	// Disabled built-in user resolves empty even if grants exist.
+	userPermsAgain := []string{PermissionUsersRead}
+	if _, err := m.UpdateRole(ctx, userID, RoleUpdateInput{PermissionCodes: &userPermsAgain, Status: strPtr(dbmodels.AdminRoleStatusDisabled)}); err != nil {
+		t.Fatalf("disable user role: %v", err)
+	}
+	if menusResolved, permsResolved, _ := m.ResolveAccess(ctx, dbmodels.RoleBuiltinUser); len(menusResolved) != 0 || len(permsResolved) != 0 {
+		t.Fatalf("disabled built-in user must resolve empty: %+v %v", menusResolved, permsResolved)
 	}
 	if err := m.DeleteRole(ctx, userID); !errors.Is(err, ErrBuiltinRoleImmutable) {
 		t.Fatalf("user role delete: %v", err)

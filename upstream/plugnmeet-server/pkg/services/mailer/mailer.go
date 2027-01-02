@@ -66,7 +66,7 @@ func (s *SMTPMailer) SendVerificationCode(ctx context.Context, toEmail, code str
 		Username:    s.cfg.SMTPUsername,
 		Password:    s.cfg.SMTPPassword,
 		FromAddress: s.cfg.FromAddress,
-		FromName:    s.cfg.FromName,
+		FromName:    ResolveFromName("", s.cfg.FromName),
 	}, toEmail, VerificationCodeSubject,
 		VerificationCodeBody(code),
 		10*time.Second)

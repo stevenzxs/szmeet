@@ -116,6 +116,7 @@ func TestSMTPMailerUsesSharedTransport(t *testing.T) {
 		t.Fatalf("unexpected SMTP messages: %+v", msgs)
 	}
 	for _, want := range []string{
+		"From: 云会议 <noreply@example.invalid>",
 		"Subject: " + VerificationCodeSubject,
 		"您正在使用云会议（szmeet.whclaw.top）进行邮箱验证，本次验证码为：123456",
 		"验证码 10 分钟内有效。请勿将验证码泄露给他人。",
@@ -124,6 +125,92 @@ func TestSMTPMailerUsesSharedTransport(t *testing.T) {
 		if !strings.Contains(msgs[0].Data, want) {
 			t.Fatalf("verification mail missing %q: %q", want, msgs[0].Data)
 		}
+	}
+}
+
+func TestResolveFromNameRules(t *testing.T) {
+	cases := []struct {
+		name, saved, startup, want string
+	}{
+		{"saved current brand", "云会议", "其他启动值", "云会议"},
+		{"saved legacy plugNmeet falls back to startup", "plugNmeet", "启动发件人", "启动发件人"},
+		{"saved legacy 会聚会议 falls back to startup", "会聚会议", "启动发件人", "启动发件人"},
+		{"legacy comparison trims and ignores case", "  PlugNMeEt  ", "启动发件人", "启动发件人"},
+		{"saved empty falls back to startup", "   ", "启动发件人", "启动发件人"},
+		{"custom saved value preserved", "  我的会议  ", "启动发件人", "我的会议"},
+		{"startup empty falls back to default", "plugNmeet", "", "云会议"},
+		{"startup legacy falls back to default", "会聚会议", "会聚会议", "云会议"},
+		{"both empty falls back to default", "", "", "云会议"},
+		{"custom startup preserved when saved empty", "", "  自定义启动值  ", "自定义启动值"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ResolveFromName(tc.saved, tc.startup); got != tc.want {
+				t.Fatalf("ResolveFromName(%q, %q) = %q, want %q", tc.saved, tc.startup, got, tc.want)
+			}
+			// Resolving an effective custom name again is idempotent.
+			if got := ResolveFromName(tc.want, tc.startup); got != tc.want {
+				t.Fatalf("ResolveFromName is not idempotent for %q: got %q", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestNormalizeFromNameValidation(t *testing.T) {
+	if got, ok := NormalizeFromName("  云会议  "); !ok || got != "云会议" {
+		t.Fatalf("trim valid fromName: got %q ok=%v", got, ok)
+	}
+	if got, ok := NormalizeFromName("   "); !ok || got != "" {
+		t.Fatalf("empty fromName allowed and trimmed: got %q ok=%v", got, ok)
+	}
+	if got, ok := NormalizeFromName(strings.Repeat("名", MaxFromNameLen)); !ok || len([]rune(got)) != MaxFromNameLen {
+		t.Fatalf("128-rune fromName should be accepted: ok=%v", ok)
+	}
+	invalid := []string{
+		strings.Repeat("名", MaxFromNameLen+1),
+		"bad\r\nname",
+		"bad\nname",
+		"bad\tname",
+		"bad\x00name",
+		string([]byte{0xff, 0xfe}),
+	}
+	for _, raw := range invalid {
+		if got, ok := NormalizeFromName(raw); ok {
+			t.Fatalf("invalid fromName %q should be rejected, got %q", raw, got)
+		}
+	}
+}
+
+func TestSendSMTPMessageNormalizesLegacyButKeepsCustomFromName(t *testing.T) {
+	srv, err := smtptest.New("", "")
+	if err != nil {
+		t.Fatalf("start fake SMTP: %v", err)
+	}
+	defer srv.Close()
+	host, port := srv.Addr()
+	base := SMTPConfig{
+		Server: host, Port: port, Encryption: "NONE",
+		FromAddress: "noreply@example.invalid",
+	}
+	legacy := base
+	legacy.FromName = "plugNmeet"
+	if err := SendSMTPMessage(legacy, "to@example.invalid", "s", "b", 0); err != nil {
+		t.Fatalf("send legacy: %v", err)
+	}
+	custom := base
+	custom.FromName = "我的会议"
+	if err := SendSMTPMessage(custom, "to@example.invalid", "s", "b", 0); err != nil {
+		t.Fatalf("send custom: %v", err)
+	}
+	msgs := srv.Messages()
+	if len(msgs) != 2 {
+		t.Fatalf("expected 2 messages, got %d", len(msgs))
+	}
+	if !strings.Contains(msgs[0].Data, "From: 云会议 <noreply@example.invalid>") {
+		t.Fatalf("legacy sender name not normalized: %q", msgs[0].Data)
+	}
+	if !strings.Contains(msgs[1].Data, "From: 我的会议 <noreply@example.invalid>") {
+		t.Fatalf("custom sender name not preserved: %q", msgs[1].Data)
 	}
 }
 
