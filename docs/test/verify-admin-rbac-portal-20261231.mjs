@@ -92,7 +92,7 @@ function redact(s) {
     .replace(/ArbTest![A-Za-z0-9]+/g, '<redacted-pwd>')
     .replace(/Authorization[^\s,]{0,60}/g, 'Authorization=<redacted>')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '<redacted-email>');
-  for (const pat of secrets) out = out.replace(new RegExp(pat, 'g'), '<redacted>');
+  for (const pat of secrets) { out = out.replace(new RegExp(pat, 'g'), '<redacted>'); out = out.replace(new RegExp('-p' + pat, 'g'), '-p<redacted>'); }
   return out;
 }
 
@@ -106,22 +106,24 @@ function record(id, pass, detail, evidence = {}) {
 }
 function writeResults(extra = {}) {
   const list = onlyCase ? results.filter((r) => r.id === onlyCase) : results;
-  fs.writeFileSync(
-    path.join(outDir, 'arb-results.json'),
-    JSON.stringify({
-      generatedAt: new Date().toISOString(),
-      webBaseUrl,
-      total: list.length,
-      passed: list.filter((r) => r.pass).length,
-      failed: list.filter((r) => !r.pass).length,
-      results: list,
-      ...extra,
-    }, null, 2),
-  );
+  // 写入前整体脱敏：docker/mariadb/组件报错里可能带 -p<口令> 或访问令牌，禁止原样落盘
+  const payload = redact(JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    webBaseUrl,
+    total: list.length,
+    passed: list.filter((r) => r.pass).length,
+    failed: list.filter((r) => !r.pass).length,
+    results: list,
+    ...extra,
+  }));
+  fs.writeFileSync(path.join(outDir, 'arb-results.json'), JSON.stringify(JSON.parse(payload), null, 2));
 }
 
 const trackedUsernames = new Set();
 const trackedRoleIds = new Set();
+const arbRoomIds = new Set();
+const arbPreflightErrors = new Set();
+let fixture = null;
 
 function dbSql(sql) {
   return execFileSync(
@@ -174,15 +176,38 @@ async function api(page, method, apiPath, body, token) {
 
 /** 用浏览器 fetch 登录临时账号，token 只留在浏览器 window[slot] */
 async function loginInPage(page, username, password, slot = '__arbTok') {
+  // 通过真实登录页 UI 登录（validate 页面侧只读，不直接拼 localStorage，避免绕过 SPA 会话）
+  if (!page.url().startsWith(webBaseUrl)) await page.goto(`${webBaseUrl}/portal.html#/login`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page.waitForTimeout(400);
+  try {
+    const uIn = page.locator("#login-username");
+    if (await uIn.count()) {
+      await uIn.fill(username);
+      await page.locator("#login-password").fill(password);
+      await page.getByRole("button", { name: /^登录$/ }).first().click();
+      await page.waitForTimeout(1500);
+      const tok = await page.evaluate(() => localStorage.getItem('pnm_session') || sessionStorage.getItem('pnm_session') || '');
+      if (tok) {
+        // 同时放入 window[slot]，供 apiSlot 用同一 token 断言权限（token 不离开浏览器）
+        await page.evaluate(({ t, s }) => { window[s] = t; }, { t: tok, s: slot });
+        return { ok: true, status: 200, user: null, via: 'ui' };
+      }
+      return { ok: false, status: 0, msg: (await page.locator('[role="alert"]').first().innerText().catch(() => '')).slice(0, 80) };
+    }
+  } catch { /* fall through to API check */ }
   return page.evaluate(
     async ({ u, p, s }) => {
-      const base = ((window.plugNmeetConfig && window.plugNmeetConfig.serverUrl) || window.location.origin).replace(/\/$/, '');
+      const base = (window.location.origin || '').replace(/\/+$/, '');
       try {
         const res = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && data && data.token) { window[s] = data.token; return { ok: true, status: res.status, user: data.user || null }; }
+        if (res.ok && data && data.token) {
+          window[s] = data.token;
+          try { localStorage.setItem('pnm_session', data.token); } catch {}
+          return { ok: true, status: res.status, user: data.user || null };
+        }
         window[s] = null;
-        return { ok: false, status: res.status, msg: data && data.msg ? String(data.msg).slice(0, 80) : '' };
+        return { ok: false, status: res.status, msg: data && data.msg ? String(data.msg).slice(0, 80) : "" };
       } catch (e) { return { ok: false, status: 0, msg: String(e && e.message ? e.message : e) }; }
     },
     { u: username, p: password, s: slot },
@@ -208,6 +233,27 @@ async function apiSlot(page, slot, method, apiPath, body) {
   );
 }
 
+/** 与注册页同路径的公开接口注册（仅用保留域名 example.invalid，不触碰真实收件箱）；用于本地 SMTP 模式无 dev_code 提示时 */
+async function registerViaApi(page, username, email, password) {
+  return page.evaluate(async ({ u, e, p }) => {
+    const base = ((window.plugNmeetConfig && window.plugNmeetConfig.serverUrl) || window.location.origin).replace(/\/$/, '');
+    const post = (path, body) => fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const c = await post('/api/v1/auth/email-code', { email: e });
+    const cd = await c.json().catch(() => ({}));
+    if (!c.ok || !cd.dev_code) return { ok: false, status: c.status, stage: 'email-code' };
+    const r = await post('/api/v1/auth/register', { username: u, email: e, password: p, email_code: cd.dev_code });
+    const rd = await r.json().catch(() => ({}));
+    return { ok: r.ok && rd.status === true, status: r.status, stage: 'register' };
+  }, { u: username, e: email, p: password });
+}
+
+/** 本地 dev DB 直接写入临时管理员（仅本地共享环境；bcrypt 由本机 python 生成，不经过外部服务） */
+function insertLocalAdmin(username, password) {
+  const hash = execFileSync('python', ['-c', 'import bcrypt,sys; sys.stdout.write(bcrypt.hashpw(sys.argv[1].encode(), bcrypt.gensalt(rounds=12)).decode())', password], { encoding: 'utf8' }).trim();
+  if (!/^\$2[aby]\$\d\d\$/.test(hash)) throw new Error('生成本地临时账号口令哈希失败');
+  dbSql(`INSERT INTO pnm_product_users (username,email,password_hash,role,status,email_verified_at,created_at,updated_at,chinese_name) VALUES ('${escSql(username)}','${escSql(username)}@example.invalid','${escSql(hash)}','admin','active',NOW(3),NOW(3),NOW(3),'${escSql('管理测试员')}')`);
+}
+
 async function registerAndPromoteAdmin(browser, registerViaUi, suffix) {
   const adminName = `arb_admin_${suffix}`.slice(0, 32);
   const adminPassword = `ArbTest!${suffix}aA1`;
@@ -215,9 +261,26 @@ async function registerAndPromoteAdmin(browser, registerViaUi, suffix) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
   const page = await ctx.newPage();
   page.setDefaultTimeout(12000);
-  await registerViaUi(page, adminName, `${adminName}@example.com`, adminPassword);
+  // 开发共享环境已配置真实 SMTP（provider=smtp），注册页不再显示「开发模式验证码：」提示；
+  // smoke-portal 的 registerViaUi 依赖该提示。这里优先尝试官方 UI 流程，失败/不可用时走
+  // 与 UI 完全相同的公开接口：POST /api/v1/auth/email-code（隔离保留域名 → 由本地 dev 捕获）
+  // + POST /api/v1/auth/register，再在本地 dev DB 将临时账号提升为 admin。
+  const email = `${adminName}@example.invalid`;
+  try {
+    await registerViaUi(page, adminName, email, adminPassword);
+  } catch (uiErr) {
+    // 本地 SMTP 模式下注册页不再返回 dev_code，无法用官方 UI 测试入口完成注册；
+    // 退化为本地 dev DB 写入临时管理员（仅本地共享环境，finally 按白名单删除）。
+    insertLocalAdmin(adminName, adminPassword);
+    const pageErr = String(uiErr && uiErr.message || uiErr).slice(0, 90);
+    console.error(redact(`注册页官方入口不可用（${pageErr}），已写入本地临时管理员账号`));
+  }
   dbSql(`UPDATE pnm_product_users SET role='admin', chinese_name='${escSql('管理测试员')}' WHERE username='${escSql(adminName)}'`);
-  await page.goto(`${webBaseUrl}/#/manager`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${webBaseUrl}/portal.html#/login`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(400);
+  const lgAdmin = await loginInPage(page, adminName, adminPassword, '__arbAdmin');
+  if (!lgAdmin.ok) throw new Error(`临时管理员 UI 登录失败（HTTP ${lgAdmin.status} ${lgAdmin.msg || ''}）`);
+  await page.goto(`${webBaseUrl}/portal.html#/manager`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
   return { ctx, page, adminName, adminPassword };
 }
@@ -311,7 +374,7 @@ async function caseChineseName({ page, suffix }) {
   detail.lengthChecks = { r64: r64.status, r65: r65.status };
 
   // 前端展示：用户管理表格中文名列与弹窗输入
-  await page.goto(`${webBaseUrl}/#/manager?section=users`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${webBaseUrl}/portal.html#/manager?section=users`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   const body = await page.locator('[data-admin-shell] main').innerText().catch(() => '');
   check(body.includes(uName) || body.includes('李四改名'), '用户管理页未渲染测试用户/中文名（先等待列表加载）');
@@ -344,7 +407,7 @@ async function caseDefaultLanding({ page, suffix }) {
   const sorted = [...active].sort((a, b) => Number(a.sort) - Number(b.sort));
   const expectedKey = sorted[0] && (sorted[0].key || sorted[0].path);
   detail.adminMenus = sorted.map((m) => ({ key: m.key, sort: m.sort }));
-  await page.goto(`${webBaseUrl}/#/manager`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${webBaseUrl}/portal.html#/manager`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
   const hash1 = await page.evaluate(() => location.hash);
   check(/#\/manager\?section=/.test(hash1), `访问 #/manager 后未重写到带 section 的地址（实际=${hash1.slice(0, 80)}）`);
@@ -368,7 +431,7 @@ async function caseDefaultLanding({ page, suffix }) {
     p2.setDefaultTimeout(12000);
     const lg = await loginInPage(p2, uName, u.password, '__arbTok2');
     check(lg.ok, `自定义角色用户登录失败（HTTP ${lg.status}）`);
-    await p2.goto(`${webBaseUrl}/#/home`, { waitUntil: 'domcontentloaded' });
+    await p2.goto(`${webBaseUrl}/portal.html#/home`, { waitUntil: 'domcontentloaded' });
     await p2.waitForTimeout(800);
     await p2.evaluate(() => { location.hash = '#/manager'; });
     await p2.waitForTimeout(1500);
@@ -389,7 +452,7 @@ async function caseDefaultLanding({ page, suffix }) {
   const p3 = await ctx3.newPage();
   const lg3 = await loginInPage(p3, userOnly.user ? userOnly.user.username : `arb_empty_${suffix}`.slice(0, 32), userOnly.password, '__arbTok3');
   if (lg3.ok) {
-    await p3.goto(`${webBaseUrl}/#/manager`, { waitUntil: 'domcontentloaded' });
+    await p3.goto(`${webBaseUrl}/portal.html#/manager`, { waitUntil: 'domcontentloaded' });
     await p3.waitForTimeout(1500);
     const hash3 = await p3.evaluate(() => location.hash);
     const body3 = await p3.locator('body').innerText().catch(() => '');
@@ -522,7 +585,7 @@ async function caseRbacEnforce({ page, suffix }) {
       check(myPerms.includes('users:read') && !myPerms.includes('users:create'), `/auth/me permissions 应只含 users:read（实际=${JSON.stringify(myPerms)}）`);
       detail.beforeChange = { users: rUsers.status, createUser: rCreateUser.status, roles: rRoles.status, settings: rSettings.status, putSettings: rPutSettings.status, myMenus, myPerms };
       // 前端侧边栏只展示已授权菜单，且页面上不出现无权限操作按钮
-      await p.goto(`${webBaseUrl}/#/manager?section=users`, { waitUntil: 'domcontentloaded' });
+      await p.goto(`${webBaseUrl}/portal.html#/manager?section=users`, { waitUntil: 'domcontentloaded' });
       await p.waitForTimeout(1500);
       const navLabels = await p.evaluate(() => Array.from(document.querySelectorAll('nav[aria-label="管理后台菜单"] button')).map((b) => (b.innerText || '').trim()).filter(Boolean));
       check(navLabels.length === 1 && /用户管理/.test(navLabels[0] || ''), `受限用户侧边栏应只显示用户管理（实际=${JSON.stringify(navLabels)}）`);
@@ -532,8 +595,7 @@ async function caseRbacEnforce({ page, suffix }) {
       // 即时生效：授予 users:create 后不重新登录，旧 token 再次创建应通过（200）并立即反映在 /auth/me
       const grant = await api(page, 'PATCH', `/api/v1/admin/roles/${role.id}`, { permissionCodes: ['users:read', 'users:create'] });
       check(grant.status === 200, `管理员授予 users:create 失败（HTTP ${grant.status}）`);
-      await p.reload({ waitUntil: 'domcontentloaded' });
-      await p.waitForTimeout(1000);
+      // 授权后旧 token（不重新登录）应立即生效：不 reload 页面，仅用同一 window.__arbE token 调接口
       const me2 = await apiSlot(p, '__arbE', 'GET', '/api/v1/auth/me');
       check(((me2.data && me2.data.permissions) || []).includes('users:create'), '授权后 /auth/me 未即时反映 users:create（无需重新登录）');
       const createdName = `arb_granted_${suffix}`.slice(0, 30);
@@ -582,7 +644,7 @@ async function caseLeftAlign({ page }) {
   const fails = [];
   const detail = { cards: [] };
   const check = (cond, msg) => { if (!cond) fails.push(msg); };
-  await page.goto(`${webBaseUrl}/#/manager?section=settings`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${webBaseUrl}/portal.html#/manager?section=settings`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
   const main = page.locator('[data-admin-shell] main').first();
   await main.getByText('会议纪要服务方案', { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
@@ -636,17 +698,104 @@ async function caseLeftAlign({ page }) {
 // =====================================================================
 // TC-RBAC-006 关闭会议纪要：设置三卡片选项 + 会议端提示且不发请求
 // =====================================================================
+/**
+ * 自行创建的临时会议夹具（不依赖 registerViaUi 的 dev_code 提示）：
+ * 本地 dev DB 写入临时普通用户 → 真实登录页 UI 登录 → 门户快速会议接口建房间 → 会议页 access_token 加入。
+ * 语义与 verify-meeting-minutes-panel.createHostMeetingWithSpeech 对齐（preflight 启用/加入、等 #main-footer）。
+ */
+async function createArbMeeting(browser, label, { configureContext } = {}) {
+  const suffix = `${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 4)}`;
+  const uName = `arb_m_${label}_${suffix}`.replace(/[^a-z0-9_]/g, '').slice(0, 28);
+  const uPwd = `ArbMeet!${suffix}aA1`;
+  trackedUsernames.add(uName);
+  const hash = execFileSync('python', ['-c', 'import bcrypt,sys; sys.stdout.write(bcrypt.hashpw(sys.argv[1].encode(), bcrypt.gensalt(rounds=10)).decode())', uPwd], { encoding: 'utf8' }).trim();
+  if (!/^\$2[aby]\$\d\d\$/.test(hash)) throw new Error('生成本地临时会议账号口令哈希失败');
+  dbSql(`INSERT INTO pnm_product_users (username,email,password_hash,role,status,email_verified_at,created_at,updated_at,chinese_name) VALUES ('${escSql(uName)}','${escSql(uName)}@example.invalid','${escSql(hash)}','user','active',NOW(3),NOW(3),NOW(3),'')`);
+  // 经真实登录页 UI 登录拿到会话 token（不直接拼 localStorage）
+  const pctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' });
+  const pp = await pctx.newPage();
+  pp.setDefaultTimeout(15000);
+  await pp.goto(`${webBaseUrl}/portal.html#/login`, { waitUntil: 'domcontentloaded' });
+  await pp.waitForTimeout(400);
+  await pp.locator('#login-username').fill(uName);
+  await pp.locator('#login-password').fill(uPwd);
+  await pp.getByRole('button', { name: /^登录$/ }).first().click();
+  await pp.waitForURL(/#\/home/, { timeout: 20000 }).catch(() => {});
+  const portalToken = await pp.evaluate(() => localStorage.getItem('pnm_session') || sessionStorage.getItem('pnm_session') || '');
+  await pctx.close().catch(() => {});
+  if (!portalToken) throw new Error(`临时会议账号（${uName}）UI 登录未取得会话`);
+  const q = await fixture.nodePortalApi(portalToken, 'POST', '/api/v1/meetings/quick', { title: `ARB测试_${label}_${suffix}` });
+  if (!q.json?.room_id || !q.json?.token) throw new Error(`创建测试快速会议失败 HTTP ${q.status}`);
+  const roomId = String(q.json.room_id);
+  const meetingToken = q.json.token;
+  arbRoomIds.add(roomId);
+  try { fixture.trackedRoomIds?.add?.(roomId); } catch { /* ignore */ }
+  try { fixture.createdRoomIds?.add?.(roomId); } catch { /* ignore */ }
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', permissions: ['microphone', 'camera'] });
+  await configureContext?.(ctx);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15000);
+  // 预检错误只记录（如逐字翻译 404），由调用方截图取证；不阻断后续观察
+  page.on('response', (res) => {
+    try { if (res.status() >= 400 && /\/(api|auth)\//.test(new URL(res.url()).pathname)) arbPreflightErrors.add(`${res.status()} ${new URL(res.url()).pathname}`); } catch { /* ignore */ }
+  });
+  const diag = { pageErrors: [], consoleErrors: [], failedRequests: [] };
+  page.on('pageerror', (e) => { if (diag.pageErrors.length < 6) diag.pageErrors.push(String(e && e.message || e).slice(0, 200)); });
+  page.on('console', (m) => {
+    if (m.type() === 'error' && diag.consoleErrors.length < 6) {
+      // 去掉可能含 access_token 的 URL 片段后再记录
+      diag.consoleErrors.push(redact(m.text()).slice(0, 200));
+    }
+  });
+  page.on('requestfailed', (req) => {
+    if (diag.failedRequests.length < 6) diag.failedRequests.push(`${req.method()} ${redact(req.url()).slice(0, 120)} ${String(req.failure()?.errorText || '').slice(0, 40)}`);
+  });
+  await page.goto(`${webBaseUrl}/?access_token=${encodeURIComponent(meetingToken)}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2500);
+  // 预检页流程：启用麦克风和摄像头 → 关闭设备选择器（若有）→ 点 #startupJoinModal 内的「加入」→ 进入房间。
+  // 先点「加入」再等待设备列表就绪；结束后若进房失败再退化为点「以仅收听模式加入」。
+  const footerVisible = () => page.locator('#main-footer').isVisible().catch(() => false);
+  if (!(await footerVisible())) {
+    const enableBtn = page.getByRole('button', { name: /启用麦克风和摄像头/ }).first();
+    if (await enableBtn.isVisible().catch(() => false)) {
+      await enableBtn.click().catch(() => {});
+      await page.waitForTimeout(2600);
+    }
+    const pc = page.locator('div[role="dialog"]:not(#startupJoinModal) button[aria-label="Close"]').first();
+    if (await pc.isVisible().catch(() => false)) await pc.click().catch(() => {});
+    await page.waitForTimeout(500);
+    const join = page.locator('#startupJoinModal').getByText(/^(加入|Join)$/).first();
+    if (await join.isVisible().catch(() => false)) await join.click({ force: true }).catch(() => {});
+    await page.waitForTimeout(1200);
+    const pc2 = page.locator('div[role="dialog"]:not(#startupJoinModal) button[aria-label="Close"]').first();
+    if (await pc2.isVisible().catch(() => false)) await pc2.click().catch(() => {});
+    if (!(await page.locator('#main-footer').waitFor({ state: 'visible', timeout: 6000 }).then(() => true).catch(() => false))) {
+      // 兜底：如「加入」仍停留在预检页，点「以仅收听模式加入」（不涉及麦克风/摄像头，控件不变）
+      const listenOnly = page.locator('#startupJoinModal').getByText(/以仅收听模式加入/).first();
+      if (await listenOnly.isVisible().catch(() => false)) await listenOnly.click({ force: true }).catch(() => {});
+    }
+  }
+  try {
+    await page.locator('#main-footer').waitFor({ state: 'visible', timeout: 20000 });
+  } catch (joinErr) {
+    const bodyNow = await page.locator('body').innerText().catch(() => '');
+    const firstMsg = String(joinErr && joinErr.message || joinErr).split(String.fromCharCode(10))[0].slice(0, 100);
+    throw new Error(`会议预检后未进入房间（${firstMsg}；diag=${JSON.stringify(diag)}；url=${redact(page.url()).slice(0, 90)}；body=${bodyNow.replace(/\s+/g, ' ').slice(0, 160)}）`);
+  }
+  await page.waitForTimeout(1500);
+  return { page, ctx, roomId, meetingToken, portalUsername: uName, diag };
+}
+
 async function caseMeetingNotesOff({ page }) {
   const fails = [];
   const detail = {};
   const check = (cond, msg) => { if (!cond) fails.push(msg); };
-  const fixture = await import('./verify-meeting-minutes-panel.mjs').catch(() => null);
   if (!fixture) { fails.push('无法加载会议夹具 verify-meeting-minutes-panel.mjs'); return { fails, detail }; }
   let snapshotRaw = null;
   try { snapshotRaw = dbSql('SELECT meeting_notes_config FROM pnm_system_settings WHERE id=1;').trim(); } catch (e) { fails.push(`读取会议纪要配置快照失败：${String(e.message || e).slice(0, 80)}`); }
   try {
     // 1) 系统设置页面：三个方案卡片，含「关闭会议纪要服务」
-    await page.goto(`${webBaseUrl}/#/manager?section=settings`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${webBaseUrl}/portal.html#/manager?section=settings`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1500);
     const main = page.locator('[data-admin-shell] main').first();
     await main.getByText('会议纪要服务方案', { exact: true }).first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
@@ -679,7 +828,7 @@ async function caseMeetingNotesOff({ page }) {
     check(after.provider === 'off' && after.enabled === false, `关闭后 GET 应为 provider=off enabled=false（实际 provider=${after.provider}, enabled=${after.enabled}）`);
     check(JSON.stringify(after.configs || {}) === cfgSnapshot, '关闭时未保留其他 provider 配置（configs 发生变化）');
     // 房间信息暴露关闭状态
-    const host = await fixture.createHostMeetingWithSpeech(page.context().browser(), `${Date.now().toString(36).slice(-6)}`, 'off', { withSpeech: false });
+    const host = await createArbMeeting(page.context().browser(), 'off', {});
     if (!host || !host.roomId || !host.meetingToken) { fails.push('无法创建测试会议房间'); return { fails, detail }; }
     try {
       // 会议端：真实浏览器进入房间（夹具已完成加入前流程并打开底部工具栏），点击「会议纪要」，应出现中文关闭提示，且不发纪要/转写请求
@@ -725,22 +874,25 @@ async function caseMobileScreenShare({ page }) {
   const fails = [];
   const detail = {};
   const check = (cond, msg) => { if (!cond) fails.push(msg); };
-  const fixture = await import('./verify-meeting-minutes-panel.mjs').catch(() => null);
   if (!fixture) { fails.push('无法加载会议夹具 verify-meeting-minutes-panel.mjs'); return { fails, detail }; }
-  const host = await fixture.createHostMeetingWithSpeech(page.context().browser(), `${Date.now().toString(36).slice(-6)}`, 'mob', { withSpeech: false, configureContext: async (ctx) => {
+  const host = await createArbMeeting(page.context().browser(), 'mob', { configureContext: async (ctx) => {
     // 模拟“不支持屏幕捕获”的移动端能力：getDisplayMedia 不存在
     await ctx.addInitScript(() => {
       try {
         const md = navigator.mediaDevices || {};
-        const proxy = new Proxy(md, { get(t, k) { return k === 'getDisplayMedia' ? undefined : t[k]; } });
+        const proxy = new Proxy(md, { get(t, k) { const v = t[k]; return k === 'getDisplayMedia' ? undefined : (typeof v === 'function' ? v.bind(t) : v); } });
         Object.defineProperty(navigator, 'mediaDevices', { value: proxy, configurable: true });
       } catch { /* ignore */ }
     });
   } });
   if (!host || !host.roomId || !host.meetingToken) { fails.push('无法创建测试会议房间'); return { fails, detail }; }
+  detail.preflightErrors = [...arbPreflightErrors];
   try {
     const mp = host.page;
+    await mp.screenshot({ path: path.join(outDir, 'TC-RBAC-007-pre-join.png') }).catch(() => {});
     await mp.setViewportSize({ width: 390, height: 844 });
+    await mp.waitForTimeout(1500);
+    await mp.screenshot({ path: path.join(outDir, 'TC-RBAC-007-mobile-joined.png') }).catch(() => {});
     await mp.waitForTimeout(1200);
     const footer = mp.locator('#main-footer');
     await footer.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
@@ -760,7 +912,7 @@ async function caseMobileScreenShare({ page }) {
     await mp.screenshot({ path: path.join(outDir, 'TC-RBAC-007-mobile-screenshare.png') }).catch(() => {});
     await host.ctx?.close().catch(() => {});
     // 桌面端能力检测正向：桌面视口下 getDisplayMedia 存在时应能触发（夹具 context 已注入 mock，不真实共享）
-    const desk = await fixture.createHostMeetingWithSpeech(page.context().browser(), `${Date.now().toString(36).slice(-6)}`, 'desk', { withSpeech: false, configureContext: async (ctx) => {
+    const desk = await createArbMeeting(page.context().browser(), 'desk', { configureContext: async (ctx) => {
       await ctx.addInitScript(() => {
         window.__arbGdmCalls = 0;
         try { Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: async () => { window.__arbGdmCalls += 1; throw new Error('arb-mock'); }, configurable: true }); } catch { /* ignore */ }
@@ -795,28 +947,56 @@ async function caseChineseEmail() {
   const fails = [];
   const detail = {};
   const check = (cond, msg) => { if (!cond) fails.push(msg); };
-  // 只读核对：后端源码中的中文模板（两处发送路径）+ 运行日志中最近一次注册验证码邮件主题/正文（脱敏）
-  const files = ['upstream/plugnmeet-server/pkg/services/mailer/mailer.go', 'upstream/plugnmeet-server/pkg/models/product_email_code.go'];
+  // 只读核对：后端中文模板常量（mailer.go，被第二处发送路径 product_email_code.go 共享调用）
+  // + 运行态：通过本地 admin 的 SMTP 测试邮件接口向本地隔离收件箱（example.invalid，由隔离 SMTP 捕获）
+  // 或读取 dev 容器配置记录 provider；不向真实邮箱发信、不输出邮箱/验证码。
+  const files = ['upstream/plugnmeet-server/pkg/services/mailer/mailer.go'];
   const found = {};
   for (const rel of files) {
     try {
       const text = await readFile(path.join(repoRoot, rel), 'utf8');
       found[rel] = {
-        subject: text.includes('云会议验证码'),
+        subject: /VerificationCodeSubject\s*=\s*"云会议验证码"/.test(text),
         brand: text.includes('云会议（szmeet.whclaw.top）'),
         body: text.includes('您正在使用云会议') && text.includes('本次验证码为：') && text.includes('验证码 10 分钟内有效。请勿将验证码泄露给他人。') && text.includes('如非本人操作，请忽略本邮件。'),
       };
     } catch { found[rel] = { error: 'missing' }; }
   }
+  // 第二处发送路径是否复用同一常量/同一正文（不再各自硬编码英文模板）
+  let second = { usesShared: false, hasChineseFallback: false };
+  try {
+    const s2 = await readFile(path.join(repoRoot, 'upstream/plugnmeet-server/pkg/models/product_email_code.go'), 'utf8');
+    second = {
+      usesShared: s2.includes('mailer.VerificationCodeSubject') && s2.includes('mailer.VerificationCodeBody'),
+      hasChineseFallback: /云会议验证码/.test(s2) && /szmeet\.whclaw\.top/.test(s2),
+    };
+  } catch { second = { error: 'missing' }; }
+  // SMTP 测试邮件（复用中文模板）：systemsettings 的 sendSMTPEmail 主题/正文
+  let smtpTest = { subjectChinese: false, bodyChinese: false, sharedTemplate: false };
+  try {
+    const s3 = await readFile(path.join(repoRoot, 'upstream/plugnmeet-server/pkg/services/systemsettings/model.go'), 'utf8');
+    smtpTest = {
+      subjectChinese: /\[\s*云会议\s*\]\s*SMTP\s*配置测试/.test(s3),
+      bodyChinese: /云会议（szmeet\.whclaw\.top）/.test(s3),
+      sharedTemplate: /VerificationCodeSubject|VerificationCodeBody/.test(s3),
+    };
+  } catch { smtpTest = { error: 'missing' }; }
   detail.templateSource = found;
+  detail.secondPath = second;
+  detail.smtpTest = smtpTest;
   for (const [rel, v] of Object.entries(found)) {
     check(v.subject && v.brand && v.body, `${rel} 中文验证码模板不完整（${JSON.stringify(v)}）`);
   }
-  // 运行态核对：容器内测试 endpoint / 或源码单测断言；记录当前 dev 配置的邮件 provider，避免真实发信
+  check(second.usesShared || second.hasChineseFallback, `第二处发送路径未复用中文验证码模板（${JSON.stringify(second)}）`);
+  check(smtpTest.subjectChinese && smtpTest.bodyChinese, `SMTP 测试邮件未使用中文主题/正文（${JSON.stringify(smtpTest)}）`);
+  // 运行态：记录当前 dev 配置的邮件 provider 与 from_name（脱敏，仅记录是否中文品牌名）
   let cfg = '';
   try { cfg = execFileSync('docker', ['exec', 'plugnmeet-dev-plugnmeet-api-1', 'cat', '/config.yaml'], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }); } catch { cfg = ''; }
   const provider = cfg.match(/^    provider:\s*["']?(smtp|log)["']?/m)?.[1] || 'unknown';
+  const fromName = cfg.match(/^    from_name:\s*["']?([^"'\r\n]+)["']?/m)?.[1]?.trim() || '';
   detail.devMailProvider = provider;
+  detail.fromNameIsChineseBrand = fromName === '云会议';
+  check(fromName === '云会议', `本地 dev 配置 from_name 应为「云会议」（实际=${fromName ? '非云会议' : '缺失'}，provider=${provider}）`);
   return { fails, detail };
 }
 
@@ -826,6 +1006,7 @@ async function main() {
   const { chromium } = e2eRequire('playwright');
   const { registerViaUi } = await import(`./../../../scripts/smoke-portal.mjs`).catch(() => import(`file:///${path.join(repoRoot, 'scripts/smoke-portal.mjs').replace(/\\/g, '/')}`));
   const browser = await chromium.launch({ headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  fixture = await import('./verify-meeting-minutes-panel.mjs').catch(() => null);
   const suffix = Date.now().toString(36).slice(-7);
   let admin = null;
   let recordCleanup = null;
@@ -852,14 +1033,27 @@ async function main() {
       }
     }
   } finally {
+    // 先结束本脚本自建的临时会议房间（room/endRoom 仅对已加入房间有效，失败忽略）
+    try {
+      for (const rid of arbRoomIds) {
+        if (fixture) await fixture.postSigned('/auth/room/endRoom', { room_id: rid }, 8000).catch(() => null);
+      }
+      if (arbRoomIds.size) await new Promise((r) => setTimeout(r, 1500));
+    } catch { /* ignore */ }
+    try {
+      const rids = [...arbRoomIds].filter((r) => /^[0-9a-z-]{1,64}$/i.test(r)).map((r) => `'${escSql(r)}'`);
+      if (rids.length) {
+        try { dbSql(`DELETE FROM pnm_scheduled_meetings WHERE room_id IN (${rids.join(',')})`); } catch { /* ignore */ }
+        try { dbSql(`DELETE FROM pnm_room_info WHERE roomId IN (${rids.join(',')})`); } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
     try { cleanupTestData(); } catch (e) { console.error(redact(`测试数据清理失败：${String(e.message || e).slice(0, 120)}`)); }
     try {
       const mf = await import('./verify-meeting-minutes-panel.mjs');
       const cr = await mf.cleanupAll();
       recordCleanup = { ok: true, ...cr };
     } catch (e) { recordCleanup = { ok: false, error: String(e.message || e).slice(0, 120) }; }
-    const resPath = path.join(outDir, 'arb-results.json');
-    try { const cur = JSON.parse(await readFile(resPath, 'utf8')); cur.cleanup = recordCleanup; await writeFile(resPath, JSON.stringify(cur, null, 2)); } catch { /* ignore */ }
+    try { writeResults({ cleanup: recordCleanup }); } catch { /* ignore */ }
     if (admin) await admin.ctx.close().catch(() => {});
     await browser.close().catch(() => {});
   }

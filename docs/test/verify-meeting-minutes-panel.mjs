@@ -2324,7 +2324,7 @@ async function main() {
   process.exit(ran.length > 0 && ran.every((r) => r.pass) && cleanupReport && !cleanupReport.leftoverTestUsers && !cleanupReport.leftoverRunningTestRooms ? 0 : 1);
 }
 
-export { webBaseUrl, dbQuery, postSigned, nodePortalApi, createHostMeetingWithSpeech, cleanupAll, minutesApi };
+export { webBaseUrl, dbQuery, postSigned, nodePortalApi, createHostMeetingWithSpeech, cleanupAll, minutesApi, sleep, createdRoomIds, trackedRoomIds };
 
 if (isCli) main().catch((err) => {
   console.error(redact(`MI 脚本异常终止: ${err && err.stack ? err.stack : err}`));

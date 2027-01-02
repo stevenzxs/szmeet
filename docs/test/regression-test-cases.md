@@ -2473,4 +2473,4 @@
 
 **以后巡检如何执行**：后端/前端完成七项需求并部署到本地共享 `deploy/dev` 后，在仓库根目录运行全量 `node docs/test/verify-admin-rbac-portal-20261231.mjs` 或按 `--case TC-RBAC-00x` 单跑；查看 `arb-results.json` 中每个用例 `pass`/`detail` 与截图。 节负责人：后端 RBAC/中文名/邮件/meeting-notes 相关归 `backend-bot`，管理后台 UI/会议端 UI 相关归 `frontend-bot`。
 
-**状态**：⏳ 测试资产已就绪（脚本语法检查通过），等待后端/前端实现合入并部署到本地 `deploy/dev` 后执行真实浏览器验收并输出时间戳报告。
+**状态**：🟢 2027-01-02 13:23 全量复测（main `3c90bc9`，dev `from_name` 已改「云会议」）：**通过 8 / 8，失败 0，未验证 0**，脚本退出码 `0`、无异常、清理成功（残留 0）。`TC-RBAC-001`~`007` 保持 PASS（含 004 权限即时生效、006 关闭纪要 toast 且零请求、007 移动端能力提示与桌面 getDisplayMedia）；`TC-RBAC-008` 复测 PASS（源码模板、共享模板、SMTP 测试邮件均符合；运行配置 `from_name=云会议`、`provider=smtp`）。最终报告：`docs/test/reports/test-report-20270102-1325-admin-rbac-portal-final.md`；证据：`artifacts/test-reports/arb-20270102-1323/`（`arb-results.json` + 11 张截图），单跑 `artifacts/test-reports/arb-20270102-1325-rbac008/`。上一版 7/8 留痕：`docs/test/reports/test-report-20270102-1318-admin-rbac-portal.md`。脚本修正：自建临时管理员/会议夹具（dev SMTP 无 dev_code）、TC-RBAC-004 去 reload、TC-RBAC-007 绑定方法 Proxy、结果整体脱敏与房间/用户清理。
