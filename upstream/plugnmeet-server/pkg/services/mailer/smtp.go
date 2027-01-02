@@ -92,8 +92,10 @@ func (c SMTPConfig) Validate() error {
 }
 
 // BuildSMTPMessage builds the plain-text UTF-8 message used for both
-// verification codes and admin test emails.
+// verification codes and admin test emails. Empty or legacy sender names are
+// normalized to the current default; valid custom names are preserved.
 func BuildSMTPMessage(fromName, from, to, subject, body string) []byte {
+	fromName = ResolveFromName(fromName, "")
 	return []byte(fmt.Sprintf(
 		"From: %s <%s>\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n",
 		fromName, from, to, subject, body,
@@ -117,6 +119,7 @@ func SendSMTPMessage(cfg SMTPConfig, toEmail, subject, body string, timeout time
 	if from == "" {
 		from = "noreply@localhost"
 	}
+	cfg.FromName = ResolveFromName(cfg.FromName, "")
 	msg := BuildSMTPMessage(cfg.FromName, from, toEmail, subject, body)
 
 	var auth smtp.Auth

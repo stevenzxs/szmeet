@@ -245,6 +245,9 @@ func TestSendCodeUsesSavedSMTPOverStartupLog(t *testing.T) {
 	if msgs[0].AuthUser != "smtp-user" || msgs[0].AuthPass != "smtp-pass" {
 		t.Fatalf("SMTP credentials were not decrypted and used")
 	}
+	if !strings.Contains(msgs[0].Data, "From: 云会议 <noreply@example.invalid>") {
+		t.Fatalf("legacy saved fromName must resolve to 云会议: %q", msgs[0].Data)
+	}
 	code := extractVerificationCode(t, msgs[0].Data)
 	if err := m.VerifyAndConsume(ctx, "saved@example.com", code); err != nil {
 		t.Fatalf("code delivered over SMTP did not verify: %v", err)
@@ -341,6 +344,59 @@ func TestSendCodeRetrySucceedsAfterSavedSMTPFailureWithoutCooldown(t *testing.T)
 	}
 }
 
+func TestSendCodeResolvesSavedSMTPFromName(t *testing.T) {
+	cases := []struct {
+		name, saved, startup, want string
+	}{
+		{"saved current brand", "云会议", "启动自定义", "云会议"},
+		{"saved legacy plugNmeet uses startup", "plugNmeet", "启动自定义", "启动自定义"},
+		{"saved legacy 会聚会议 uses startup", "会聚会议", "启动自定义", "启动自定义"},
+		{"saved empty uses startup", "", "启动自定义", "启动自定义"},
+		{"custom saved value preserved", "我的会议", "启动自定义", "我的会议"},
+		{"startup empty falls back to default", "plugNmeet", "", "云会议"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gdb := newEmailCodeTestDB(t)
+			srv, err := smtptest.New("", "")
+			if err != nil {
+				t.Fatalf("start fake SMTP: %v", err)
+			}
+			defer srv.Close()
+			host, port := srv.Addr()
+			app := &config.AppConfig{
+				Client: config.ClientInfo{Secret: testEmailCodeSecret},
+				ProductAuth: &config.ProductAuthConfig{Email: config.EmailConfig{
+					Provider: "log",
+					FromName: tc.startup,
+				}},
+			}
+			logger := testLogger()
+			m := NewProductEmailCodeModel(gdb, mailer.New(app, logger), app, logger)
+
+			raw, err := json.Marshal(map[string]any{
+				"server": host, "port": port, "encryption": "NONE",
+				"fromAddress": "noreply@example.invalid", "fromName": tc.saved,
+			})
+			if err != nil {
+				t.Fatalf("marshal config: %v", err)
+			}
+			saveTestSMTPConfig(t, gdb, string(raw))
+			if _, err := m.SendCode(context.Background(), "fromname@example.com"); err != nil {
+				t.Fatalf("SendCode failed: %v", err)
+			}
+			msgs := srv.Messages()
+			if len(msgs) != 1 {
+				t.Fatalf("expected 1 message, got %d", len(msgs))
+			}
+			wantHeader := "From: " + tc.want + " <noreply@example.invalid>"
+			if !strings.Contains(msgs[0].Data, wantHeader) {
+				t.Fatalf("want %q in mail, got %q", wantHeader, msgs[0].Data)
+			}
+		})
+	}
+}
+
 func TestSendCodeFallsBackToStartupSMTPWithoutSavedConfig(t *testing.T) {
 	gdb := newEmailCodeTestDB(t)
 	srv, err := smtptest.New("", "")
@@ -372,6 +428,9 @@ func TestSendCodeFallsBackToStartupSMTPWithoutSavedConfig(t *testing.T) {
 	}
 	if len(srv.Messages()) != 1 {
 		t.Fatalf("expected 1 message from startup SMTP, got %d", len(srv.Messages()))
+	}
+	if got := srv.Messages()[0].Data; !strings.Contains(got, "From: 云会议 <noreply@example.invalid>") {
+		t.Fatalf("legacy startup fromName must resolve to 云会议: %q", got)
 	}
 	if got := countEmailCodeRecords(t, gdb, "startup@example.com"); got != 1 {
 		t.Fatalf("expected 1 verification record, got %d", got)

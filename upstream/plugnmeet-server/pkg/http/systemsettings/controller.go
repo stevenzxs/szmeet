@@ -91,6 +91,11 @@ func (c *ProductAdminSystemSettingsController) HandleUpdateSMTP(ctx fiber.Ctx) e
 				"error":   "INVALID_SMTP_CONFIG",
 				"message": "Invalid server address or port",
 			})
+		case errors.Is(err, systemsettingservice.ErrInvalidSMTPFromName):
+			return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"error":   "INVALID_SMTP_CONFIG",
+				"message": "Invalid sender name: at most 128 characters and no control characters",
+			})
 		case errors.Is(err, systemsettingservice.ErrSMTPConnectionFailed):
 			return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 				"error":   "SMTP_CONNECTION_FAILED",

@@ -48,9 +48,9 @@
 
 ### 3.1 角色模型
 
-- 内置角色（`is_builtin = true`，不可删除、不可改 code）：
-  - `admin`：管理员。**始终拥有全部菜单与全部操作权限**（不可编辑权限，避免把自己锁死）。
-  - `user`：普通用户。无管理后台访问权限（`/api/v1/admin/*` 返回 403）。
+- 内置角色（`is_builtin = true`，不可删除、不可改 code；名称/描述/状态/菜单权限/操作权限可编辑，删除仍返回 400）：
+  - `admin`：管理员。初始默认拥有全部菜单与全部操作权限；可按管理员编辑结果收紧或调整，但**不可停用**（`status=disabled` → 400），且**必须保留 `roles:read` 与 `roles:update`**（缺失 → 400），避免把自己锁死；其余菜单/权限可自由增减，变更即时生效。
+  - `user`：普通用户。初始默认无管理后台访问权限（`/api/v1/admin/*` 返回 403）；可自由编辑名称/描述/状态/菜单/权限，授予后对应角色用户即可访问，收回或停用后立即无权限。
 - 自定义角色：管理员在权限管理页新增/编辑/删除；可分配菜单权限与操作权限。
 - 角色字段：`id`（自增或 uuid，沿用项目风格）、`code`（唯一，内置为 `admin`/`user`，自定义由服务端生成如 `role_<id>` 或用户输入且唯一）、`name`（唯一）、`description`、`is_builtin`、`status`（active/disabled）、时间戳。
 - 用户表 `product_users.role` 继续存角色 code（字符串），既有 `admin`/`user` 数据自动兼容，无需数据迁移。`PATCH /users/:id` 的 `role` 校验必须为已存在且启用的角色 code（继续拒绝不存在的 code，现有测试 `role: superuser` → 400 保留）。
@@ -59,7 +59,7 @@
 
 ### 3.2 数据表（新增，均为 `config.FormatDBTable(...)` 前缀）
 
-- `admin_roles`：`id, code, name, description, is_builtin, status, created_at, updated_at`。
+- `admin_roles`：`id, code, name, description, is_builtin, status, grants_initialized, created_at, updated_at`。`grants_initialized` 仅用于旧库一次性回填内置默认授权；启动时仅创建缺失的内置角色并写入初始默认授权（admin = 全部菜单 + 全部 18 项权限，user = 空），之后不再覆盖已存在角色的元数据与授权（含人工编辑）。
 - `admin_role_menus`：`role_id, menu_id`（联合唯一）。菜单来源 `admin_menus`。
 - `admin_role_permissions`：`role_id, permission_code`（联合唯一）。
 - 操作权限定义目录：放在后端代码常量（不建表），通过接口返回，供前端勾选展示。
@@ -80,8 +80,8 @@
 - 菜单权限：控制是否看到/进入对应后台页面（`users / scheduled / permissions / menus / history / settings` 以及自定义菜单）。
 - 操作权限：控制页面内按钮是否显示/可点，同时后端接口校验。
 - 后端校验规则：
-  - 内置 `admin` 放行全部。
-  - 其他角色：`/api/v1/admin/*` 需要对应操作权限；无权限返回 403（`{"error":"FORBIDDEN", ...}` 或沿用现有错误体）。只读接口（列表/详情）需要 `*:read`，写接口需要对应写权限。
+  - 所有角色（包括内置 `admin` / `user`）统一读库授权：每次请求按 `admin_roles.status` + `admin_role_menus`（仅未停用菜单）+ `admin_role_permissions` 解析（`ResolveAccess` / `RoleHasPermission`），不做 `role=="admin"` 放行短路；角色缺失或停用视为无任何权限。
+  - `/api/v1/admin/*` 需要对应操作权限；无权限返回 403（`{"error":"FORBIDDEN", ...}` 或沿用现有错误体）。只读接口（列表/详情）需要 `*:read`，写接口需要对应写权限。
   - 用户对某个菜单有操作权限但无该菜单权限时：后端仍以操作权限为准，但前端不展示该菜单；授权 UI 建议勾选操作权限前先勾选菜单（不强制）。
   - 菜单被停用时，该菜单不在 `/auth/me` 的可用菜单中。
 
@@ -97,15 +97,15 @@
     "permissions": ["users:read", "users:create", "..."]
   }
   ```
-  - 内置 `admin` 返回全部未停用菜单与全部权限 code；其他角色返回其角色被授予且未停用的菜单与权限；`user` 返回空数组。
+  - 所有角色（含内置 `admin` / `user`）统一返回其角色被授予且未停用的菜单与权限；内置 `admin` 仅因初始默认授权而拥有全部未停用菜单与 18 项权限；角色缺失或停用返回空数组（`user` 初始默认空）。
   - 既有字段不删除，保持向后兼容。
-- `GET /api/v1/admin/roles`：角色列表（含内置），每项含 `id, code, name, description, isBuiltin, status, userCount, menuKeys: string[], permissionCodes: string[]`。需要 `roles:read`（内置 admin 始终可用）。
+- `GET /api/v1/admin/roles`：角色列表（含内置），每项含 `id, code, name, description, isBuiltin, status, userCount, menuKeys: string[], permissionCodes: string[]`；授权字段来自数据库实际授予行，不再硬编码内置角色。需要 `roles:read`。
 - `POST /api/v1/admin/roles`：`{name, description?, menuKeys?: string[], permissionCodes?: string[]}` → 201/200 返回创建对象。重名/非法 key 返回 400。
-- `PATCH /api/v1/admin/roles/:id`：可改 `name/description/status/menuKeys/permissionCodes`；对内置角色修改 `menuKeys/permissionCodes/status/name` 返回 400（仅允许无操作或 400）。
+- `PATCH /api/v1/admin/roles/:id`：可改 `name/description/status/menuKeys/permissionCodes`；`code` 不可改；内置 `admin` / `user` 同样可编辑，其中内置 `admin` 不可停用且最终 `permissionCodes` 必须包含 `roles:read` 与 `roles:update`（否则 400）。
 - `DELETE /api/v1/admin/roles/:id`：内置角色或被用户引用 → 400；成功 200。
 - `GET /api/v1/admin/permissions`：返回操作权限目录 `[{group, items:[{code,name,description}]}]`。
 - `GET /api/v1/admin/menus` 保持现状（管理员可维护菜单），但非 admin 按 `menus:read` 等权限控制。
-- 其他管理接口（users / scheduled / history / system-settings 等）按 3.3 加权限校验；内置 admin 不受影响，现有测试应继续通过（admin token 全通过）。
+- 其他管理接口（users / scheduled / history / system-settings 等）统一按 3.3 权限校验；角色授权变更即时生效（无须重新登录，`/auth/me` 下次拉取即新权限）。
 
 ### 3.5 前端权限管理页
 
@@ -166,6 +166,6 @@
 ## 8. 交付与验收
 
 - 分支：后端 `feat/admin-rbac-backend`、门户前端 `feat/admin-portal`、会议端 `feat/meeting-client-fixes`（可合并为更少分支，但互不覆盖文件）。
-- 后端：容器内 `go test ./... -count=1`、`go build ./...` 通过；新增控制器/模型测试覆盖角色 CRUD、授权、权限拒绝 403、内置 admin 全通、中文名、`provider=off`、中文邮件。
+- 后端：容器内 `go test ./... -count=1`、`go build ./...` 通过；新增控制器/模型测试覆盖角色 CRUD、授权、权限拒绝 403、内置角色可编辑与 admin 安全保护（不可停用/保留 `roles:read`+`roles:update`）、内置角色删除 400、角色授权变更即时生效、中文名、`provider=off`、中文邮件。
 - 前端：`pnpm test`（或仓库现有前端测试命令）+ 构建通过；更新受影响旧测试。
 - 集成验收（test-bot）：本地 Docker 部署最新镜像后真实浏览器验证 7 项需求 + 权限强制校验（自定义角色、无权限菜单/操作、admin 全通）+ 回归登录/用户管理/会议纪要/验证码邮件。

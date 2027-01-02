@@ -12,6 +12,7 @@ import (
 
 type DatabaseService struct {
 	db     *gorm.DB
+	ctx    context.Context
 	logger *logrus.Entry
 }
 
@@ -25,6 +26,7 @@ type Args struct {
 func New(args Args) *DatabaseService {
 	s := &DatabaseService{
 		db:     args.Db.WithContext(args.Ctx),
+		ctx:    args.Ctx,
 		logger: args.Logger.WithField("service", "database"),
 	}
 
@@ -99,18 +101,22 @@ func (s *DatabaseService) seedInitialData(log *logrus.Entry) error {
 			return err
 		}
 	}
-	// Seed the two built-in roles (admin/user) idempotently; existing custom
-	// roles and any edited metadata for these codes are preserved. Older data
-	// volumes (and focused unit tests) may predate the RBAC tables, so create
-	// them on demand before seeding.
+	// Seed the two built-in roles (admin/user) idempotently. Default grants are
+	// written only once (admin = all menus + all 18 permissions, user = empty);
+	// existing role metadata and any later manual grant edits are preserved.
+	// Older data volumes (and focused unit tests) may predate the RBAC tables,
+	// so create them on demand before seeding.
 	if !s.db.Migrator().HasTable(&dbmodels.AdminRole{}) {
 		if err := s.db.AutoMigrate(&dbmodels.AdminRole{}, &dbmodels.AdminRoleMenu{}, &dbmodels.AdminRolePermission{}); err != nil {
 			log.WithError(err).Error("Failed to migrate admin role tables")
 			return err
 		}
 	}
-	defaultRoles := dbmodels.DefaultAdminRoles()
-	if err := s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&defaultRoles).Error; err != nil {
+	seedCtx := s.ctx
+	if seedCtx == nil {
+		seedCtx = context.Background()
+	}
+	if err := dbmodels.SeedDefaultAdminRoles(seedCtx, s.db); err != nil {
 		log.WithError(err).Error("Failed to seed default admin roles")
 		return err
 	}

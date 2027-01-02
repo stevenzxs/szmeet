@@ -50,7 +50,7 @@
     "encryption": "STARTTLS",
     "username": "mailer@example.com",
     "fromAddress": "noreply@example.com",
-    "fromName": "会聚会议",
+    "fromName": "云会议",
     "passwordConfigured": true
   },
   "meetingNotes": {
@@ -80,6 +80,7 @@
 ### 说明
 
 - `smtp` 仅在已保存配置时返回。
+- `smtp.fromName` 返回按下方「发件人名称解析规则」计算后的**生效值**，数据库仍保留管理员显式保存的原始值。
 - `meetingNotes` 仅在已保存配置时返回。
 - `*Configured` 字段表示密钥是否已配置。
 - 接口不返回 SMTP 密码、ASR API Key、LLM API Key、管理平台 API Key 原文。
@@ -173,7 +174,7 @@
   "username": "mailer@example.com",
   "password": "new-password",
   "fromAddress": "noreply@example.com",
-  "fromName": "会聚会议"
+  "fromName": "云会议"
 }
 ```
 
@@ -185,7 +186,7 @@
 - `username`: SMTP 用户名
 - `password`: SMTP 密码，可选
 - `fromAddress`: 发件地址
-- `fromName`: 发件人名称
+- `fromName`: 发件人名称，可选；保存前去除首尾空白，最长 128 个字符（按 rune 计），不得包含控制字符 / CR / LF / 非法 UTF-8，超过或非法 → 400（`INVALID_SMTP_CONFIG`）。空字符串允许保存，运行时按解析规则回退（默认 `云会议`）；保存后立即生效，无需重启。
 
 ### 成功响应 200
 
@@ -204,6 +205,15 @@
 {
   "error": "INVALID_SMTP_CONFIG",
   "message": "Invalid server address or port"
+}
+```
+
+#### 400
+
+```json
+{
+  "error": "INVALID_SMTP_CONFIG",
+  "message": "Invalid sender name: at most 128 characters and no control characters"
 }
 ```
 
@@ -241,6 +251,12 @@
 - `password` 为空时保留原密码。
 - 密码只在非加密状态下加密后保存。
 - 该接口只更新 SMTP 字段，不覆盖主题或会议纪要配置。
+- 发件人名称解析规则（`GetSMTPRuntimeConfig`、启动 SMTP mailer、验证码邮件、测试邮件与 `SendSMTPMessage` / `BuildSMTPMessage` 共用）：
+  1. 取已保存的 `smtp.fromName` 并去除首尾空白；
+  2. 若为空，或等于历史遗留名称 `plugNmeet` / `会聚会议`（忽略大小写与首尾空白），回退到启动配置 `product_auth.email.from_name`；
+  3. 若启动配置同样为空或为遗留值，回退到默认值 `云会议`（`pkg/config/product_auth.go` 默认值亦为 `云会议`）；
+  4. 其他显式自定义值（例如 `我的会议`）原样生效，解析结果幂等。
+- 该规则只影响运行时与 `GET /api/v1/admin/system-settings` 返回的生效值；`PUT` 保存的显式值（trim 后）仍按原样保存在 `pnm_system_settings.smtp_config.fromName`。
 
 ---
 
@@ -319,6 +335,7 @@
 - 只使用已保存的 SMTP 配置。
 - 不接受临时 SMTP 参数。
 - 配置不完整时返回 `SMTP_NOT_CONFIGURED`。
+- 测试邮件发件人名称与验证码邮件使用同一解析规则（保存值 → 启动配置 → 默认 `云会议`）。
 
 ---
 
@@ -518,6 +535,8 @@
 7. 更新单方案不影响另一方案
 8. 密钥为空时保留旧值
 9. 房间级旧纪要配置删除统计
+10. `fromName` 空/遗留值（`plugNmeet` / `会聚会议`）回退启动配置与默认 `云会议`、自定义值保留
+11. `fromName` 超长/控制字符/非法 UTF-8 返回 400、保存后运行时与 `GET` 立即生效
 
 ## 相关文件
 

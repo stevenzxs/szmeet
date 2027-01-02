@@ -230,18 +230,14 @@ func (pc *ProductAuthController) RequireAdmin(c fiber.Ctx) error {
 }
 
 // RequirePermission enforces an operation permission code from the RBAC
-// catalog. The built-in admin role always passes. Every other role (including
-// custom roles and the built-in user role) is checked against the grants
-// stored in the database on each request, so role edits take effect
-// immediately without re-login.
+// catalog. Every role (built-in admin/user included, as well as custom roles)
+// is checked against the grants stored in the database on each request, so
+// role edits take effect immediately without re-login.
 func (pc *ProductAuthController) RequirePermission(code string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		user := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
 		if user == nil {
 			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": "forbidden", "error": "FORBIDDEN"})
-		}
-		if user.Role == dbmodels.RoleAdmin {
-			return c.Next()
 		}
 		rm := pc.roleModel()
 		if rm == nil {

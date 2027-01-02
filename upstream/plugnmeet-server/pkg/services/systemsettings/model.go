@@ -29,6 +29,7 @@ var (
 	ErrSMTPNotConfigured        = errors.New("SMTP settings are not configured")
 	ErrInvalidTheme             = errors.New("theme must be 'light' or 'dark'")
 	ErrInvalidSMTPConfig        = errors.New("invalid SMTP configuration")
+	ErrInvalidSMTPFromName      = errors.New("invalid SMTP sender name: at most 128 characters and no control characters")
 	ErrSMTPConnectionFailed     = errors.New("cannot connect to SMTP server")
 	ErrEmailSendFailed          = errors.New("failed to send test email")
 	ErrInvalidNotesConfig       = errors.New("invalid meeting notes configuration")
@@ -45,20 +46,26 @@ type MeetingNotesConfig = systemsettingstypes.MeetingNotesConfig
 type MeetingNotesRuntimeConfig = systemsettingstypes.MeetingNotesRuntimeConfig
 
 type ProductAdminSystemSettingsModel struct {
-	db        *gorm.DB
-	secretKey string
-	logger    *logrus.Entry
+	db              *gorm.DB
+	secretKey       string
+	startupFromName string
+	logger          *logrus.Entry
 }
 
 func NewProductAdminSystemSettingsModel(db *gorm.DB, appConfig *config.AppConfig, logger *logrus.Logger) *ProductAdminSystemSettingsModel {
 	secretKey := ""
+	startupFromName := ""
 	if appConfig != nil {
 		secretKey = appConfig.Client.Secret
+		if appConfig.ProductAuth != nil {
+			startupFromName = appConfig.ProductAuth.Email.FromName
+		}
 	}
 	return &ProductAdminSystemSettingsModel{
-		db:        db,
-		secretKey: secretKey,
-		logger:    logger.WithField("model", "product_admin_system_settings"),
+		db:              db,
+		secretKey:       secretKey,
+		startupFromName: startupFromName,
+		logger:          logger.WithField("model", "product_admin_system_settings"),
 	}
 }
 
@@ -71,10 +78,18 @@ func (m *ProductAdminSystemSettingsModel) GetSettings(ctx context.Context) (map[
 	}
 
 	reentry := m.inspectCredentialReentry(settings.SmtpConfig, settings.MeetingNotesConfig)
+	resolvedFromName := ""
+	if settings.SmtpConfig != "" {
+		var smtpCfg SmtpConfig
+		if err := json.Unmarshal([]byte(settings.SmtpConfig), &smtpCfg); err == nil {
+			resolvedFromName = mailer.ResolveFromName(smtpCfg.FromName, m.startupFromName)
+		}
+	}
 	return systemsettingssanitize.SettingsResponse(systemsettingssanitize.Snapshot{
 		Theme:                                settings.Theme,
 		SmtpConfigJSON:                       settings.SmtpConfig,
 		MeetingNotesJSON:                     settings.MeetingNotesConfig,
+		ResolvedFromName:                     resolvedFromName,
 		SmtpPasswordNeedsReentry:             reentry.SmtpPassword,
 		BailianAsrApiKeyNeedsReentry:         reentry.BailianAsr,
 		BailianLlmApiKeyNeedsReentry:         reentry.BailianLlm,
@@ -168,6 +183,14 @@ func (m *ProductAdminSystemSettingsModel) UpdateTheme(ctx context.Context, actor
 
 // UpdateSMTP updates SMTP configuration with connection test
 func (m *ProductAdminSystemSettingsModel) UpdateSMTP(ctx context.Context, actorID uint64, cfg SmtpConfig) error {
+	// Validate and normalize the sender display name. Empty is allowed and
+	// resolved at runtime through product_auth.email.from_name / 云会议.
+	fromName, ok := mailer.NormalizeFromName(cfg.FromName)
+	if !ok {
+		return ErrInvalidSMTPFromName
+	}
+	cfg.FromName = fromName
+
 	// Validate encryption type
 	if cfg.Encryption != "NONE" && cfg.Encryption != "STARTTLS" && cfg.Encryption != "SSL/TLS" {
 		return ErrInvalidSMTPConfig
@@ -303,7 +326,7 @@ func (m *ProductAdminSystemSettingsModel) GetSMTPRuntimeConfig(ctx context.Conte
 		Username:    cfg.Username,
 		Password:    cfg.Password,
 		FromAddress: cfg.FromAddress,
-		FromName:    cfg.FromName,
+		FromName:    mailer.ResolveFromName(cfg.FromName, m.startupFromName),
 	}, nil
 }
 

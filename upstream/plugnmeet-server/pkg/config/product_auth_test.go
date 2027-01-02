@@ -31,6 +31,9 @@ func TestProductAuthDefaults(t *testing.T) {
 	if got.ProductAuth.Email.SMTPPort != 587 {
 		t.Fatalf("expected Email.SMTPPort 587, got %d", got.ProductAuth.Email.SMTPPort)
 	}
+	if got.ProductAuth.Email.FromName != "云会议" {
+		t.Fatalf("expected Email.FromName default '云会议', got %q", got.ProductAuth.Email.FromName)
+	}
 }
 
 func TestProductAuthExplicitValuesPreserved(t *testing.T) {
