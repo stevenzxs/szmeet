@@ -139,6 +139,11 @@ test:
       description: "管理后台 RBAC 与门户/会议端优化（admin-rbac-portal-updates-20261231：用户中文名/默认落地页/角色 CRUD 与 403 强制/系统管理左对齐/关闭会议纪要服务/移动端共享屏幕提示/中文验证码邮件模板；docs/test/verify-admin-rbac-portal-20261231.mjs；TC-RBAC-001~008；纯 REST 回归跳过）"
       priority: ["P0", "P1"]
 
+    fb:
+      enabled: false
+      description: "用户反馈 2027-01-02（验证码邮件发件人 plugNmeet 应为云会议；权限管理内置管理员/普通用户期望可读可写；邀请链接 #/join/<roomId> 已登录/未登录落地；用户反馈自动收录；由 test bot 通过 docs/test/verify-user-feedback-20270102.mjs 浏览器黑盒执行，纯 REST 回归跳过）"
+      priority: ["P0", "P1"]
+
 notification:
   enabled: false
   trigger: "on_failure"

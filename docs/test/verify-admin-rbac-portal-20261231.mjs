@@ -98,9 +98,11 @@ function redact(s) {
 
 const results = [];
 function record(id, pass, detail, evidence = {}) {
-  const r = { id, name: CASE_NAMES[id], pass: Boolean(pass), detail: redact(detail), evidence: JSON.parse(redact(JSON.stringify(evidence))) };
+  // detail 为结构化对象（检查项/实测值），失败原因在 detail.failReasons；不再用 redact(string) 截断。
+  const r = { id, name: CASE_NAMES[id], pass: Boolean(pass), detail: JSON.parse(redact(JSON.stringify(detail === undefined ? null : detail))), evidence: JSON.parse(redact(JSON.stringify(evidence))) };
   results.push(r);
-  console.log(`[${r.pass ? 'PASS' : 'FAIL'}] ${r.id} ${r.name} — ${r.detail}`);
+  const brief = r.pass ? '通过' : (Array.isArray(r.detail && r.detail.failReasons) && r.detail.failReasons.length ? r.detail.failReasons.join('；') : '未通过');
+  console.log(`[${r.pass ? 'PASS' : 'FAIL'}] ${r.id} ${r.name} — ${brief}`);
   writeResults();
   return r;
 }
@@ -153,14 +155,14 @@ const safeError = (e) => redact(String(e && e.stack ? e.stack : e)).slice(0, 500
 /** 浏览器上下文内原生 fetch（不把 token 带出浏览器；返回值已脱敏） */
 async function api(page, method, apiPath, body, token) {
   return page.evaluate(
-    async ({ m, p, b, tok }) => {
+    async ({ m, p: apiPath, b, tok }) => {
       const base = ((window.plugNmeetConfig && window.plugNmeetConfig.serverUrl) || window.location.origin).replace(/\/$/, '');
       const t = tok !== undefined && tok !== null ? tok : localStorage.getItem('pnm_session') || sessionStorage.getItem('pnm_session');
       const headers = {};
       if (b !== undefined) headers['Content-Type'] = 'application/json';
       if (t) headers.Authorization = `Bearer ${t}`;
       try {
-        const res = await fetch(`${base}${p}`, { method: m, headers, body: b !== undefined ? JSON.stringify(b) : undefined });
+        const res = await fetch(`${base}${apiPath}`, { method: m, headers, body: b !== undefined ? JSON.stringify(b) : undefined });
         const text = await res.text();
         let data = null;
         try { data = JSON.parse(text); } catch { data = { _nonJson: String(text).slice(0, 160) }; }
@@ -473,6 +475,8 @@ async function caseDefaultLanding({ page, suffix }) {
 async function caseRolesCrud({ page, suffix }) {
   const fails = [];
   const detail = {};
+  const builtinEvidence = {};
+  detail.builtin = builtinEvidence;
   const check = (cond, msg) => { if (!cond) fails.push(msg); };
   const list0 = await api(page, 'GET', '/api/v1/admin/roles');
   const roles0 = (list0.data && (list0.data.roles || list0.data)) || [];
@@ -518,12 +522,103 @@ async function caseRolesCrud({ page, suffix }) {
     const afterP = (await api(page, 'GET', '/api/v1/admin/roles')).data;
     const rp = ((afterP && (afterP.roles || afterP)) || []).find((r) => r.id === role.id);
     check(patched.status === 200 && rp && rp.name === `${name}_x` && rp.menuKeys.includes('scheduled') && rp.permissionCodes.includes('scheduled:read'), `PATCH 修改名称/授权未持久化（HTTP ${patched.status}, name=${rp && rp.name}, menus=${JSON.stringify(rp && rp.menuKeys)}）`);
-    // 内置角色保护
+    // 内置角色（2027-01-02 规格 docs/architecture/user-feedback-20270102-fixes.md §2）：可编辑/授权（code 只读、
+    // 不可删除、内置 admin 不可停用且须保留 roles:read+roles:update），编辑后即时生效，测完按快照原样恢复。
+    const normPerm = (r) => ({ name: r.name, description: r.description || '', status: r.status, menuKeys: [...(r.menuKeys || [])].sort(), permissionCodes: [...(r.permissionCodes || [])].sort() });
     for (const builtin of [adminR, userR].filter(Boolean)) {
-      const pe = await api(page, 'PATCH', `/api/v1/admin/roles/${builtin.id}`, { name: 'hack', status: 'disabled', menuKeys: [], permissionCodes: [] });
-      check(pe.status === 400, `修改内置角色 ${builtin.code} 的名称/权限/状态应返回 400（实际 HTTP ${pe.status}）`);
-      const de = await api(page, 'DELETE', `/api/v1/admin/roles/${builtin.id}`);
-      check(de.status === 400, `删除内置角色 ${builtin.code} 应返回 400（实际 HTTP ${de.status}）`);
+      const snap = normPerm(builtin);
+      builtinEvidence[builtin.code] = { snapshot: snap, steps: {} };
+      const ev = builtinEvidence[builtin.code].steps;
+      const restore = async () => {
+        const rr = await api(page, 'PATCH', `/api/v1/admin/roles/${builtin.id}`, { name: snap.name, description: snap.description, status: snap.status, menuKeys: snap.menuKeys, permissionCodes: snap.permissionCodes });
+        check(rr.status === 200, `恢复内置角色 ${builtin.code} 快照失败（HTTP ${rr.status}）`);
+      };
+      try {
+        // 内置角色仍不可删除（DELETE → 400）
+        const de = await api(page, 'DELETE', `/api/v1/admin/roles/${builtin.id}`);
+        ev.deleteStatus = de.status;
+        check(de.status === 400, `删除内置角色 ${builtin.code} 应返回 400（实际 HTTP ${de.status}）`);
+        // code 只读：PATCH 试图改 code → 400（且 code 不变）
+        const badCode = await api(page, 'PATCH', `/api/v1/admin/roles/${builtin.id}`, { code: `${builtin.code}_hack` });
+        ev.codeReadonlyStatus = badCode.status;
+        check(badCode.status === 400, `修改内置角色 ${builtin.code} 的 code 应返回 400（实际 HTTP ${badCode.status}）`);
+        // 重名校验（内置角色名唯一）
+        const dup = await api(page, 'PATCH', `/api/v1/admin/roles/${builtin.id}`, { name: builtin.code === 'admin' ? userR.name : adminR.name });
+        ev.duplicateNameStatus = dup.status;
+        check(dup.status === 400, `内置角色 ${builtin.code} 改名为已存在角色名应返回 400（实际 HTTP ${dup.status}）`);
+        if (builtin.code === 'admin') {
+          // admin 不可停用
+          const dis = await api(page, 'PATCH', `/api/v1/admin/roles/${builtin.id}`, { status: 'disabled' });
+          ev.adminDisableStatus = dis.status;
+          check(dis.status === 400, `停用内置 admin 角色应返回 400（实际 HTTP ${dis.status}）`);
+          // 必须保留 roles:read + roles:update
+          for (const must of ['roles:read', 'roles:update']) {
+            const miss = await api(page, 'PATCH', `/api/v1/admin/roles/${builtin.id}`, { permissionCodes: snap.permissionCodes.filter((c) => c !== must) });
+            ev[`adminMissing_${must.replace(':', '_')}`] = miss.status;
+            check(miss.status === 400, `内置 admin 移除 ${must} 应返回 400（实际 HTTP ${miss.status}）`);
+          }
+          // 可编辑描述 + 菜单 + 权限集合（保留 roles:read/roles:update，其余保持快照值）
+          const editablePerm = snap.permissionCodes;
+          const pe = await api(page, 'PATCH', `/api/v1/admin/roles/${builtin.id}`, { description: `arb_内置管理员_${suffix}`, status: 'active', menuKeys: snap.menuKeys, permissionCodes: editablePerm });
+          ev.adminEditStatus = pe.status;
+          check(pe.status === 200, `编辑内置 admin 角色（描述/菜单/权限）应成功（实际 HTTP ${pe.status} ${String(pe.data && pe.data.msg || '').slice(0, 80)}）`);
+          const afterAdmin = ((await api(page, 'GET', '/api/v1/admin/roles')).data.roles || []).find((r) => r.id === builtin.id);
+          check(afterAdmin && afterAdmin.description === `arb_内置管理员_${suffix}` && JSON.stringify([...(afterAdmin.permissionCodes || [])].sort()) === JSON.stringify([...editablePerm].sort()), '内置 admin 编辑后的描述/权限未持久化');
+          // 编辑后当前管理员仍能访问 RBAC 接口（即时生效，不锁死）
+          const selfAfter = await api(page, 'GET', '/api/v1/admin/roles');
+          ev.adminSelfAccessAfterEdit = selfAfter.status;
+          check(selfAfter.status === 200, `调整内置 admin 权限后仍应可访问 /admin/roles（实际 HTTP ${selfAfter.status}）`);
+        } else {
+          // 内置 user 可编辑名称/描述并授权；授权后该角色用户可访问，收回后立即 403
+          const uName = `arb_builtin_${suffix}`.slice(0, 32);
+          const ru = await createUserWithRole(page, uName, 'user', '');
+          if (ru.user && ru.user.id) {
+            const loginUser = async () => {
+              // 登录响应不返回明文 token（仅 httpOnly/Set-Cookie 或登录页写入 session），这里按 UI 同路径登录页读取会话（token 不落 JSON）
+              const r = await page.evaluate(async ({ u, pw }) => {
+                const base = (window.location.origin || '').replace(/\/+$/, '');
+                const res = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: pw }) });
+                const d = await res.json().catch(() => ({}));
+                return { status: res.status, ok: res.ok && d && d.status !== false, token: d && d.token ? d.token : (res.ok ? '__cookie__' : '') };
+              }, { u: uName, pw: ru.password });
+              return r;
+            };
+            const lgBefore = await loginUser();
+            check(lgBefore.status === 200 && Boolean(lgBefore.token), `临时普通用户登录失败（HTTP ${lgBefore.status}）`);
+            if (lgBefore.token) {
+              const before = await api(page, 'GET', '/api/v1/admin/roles', undefined, lgBefore.token);
+              ev.userUnauthorizedStatus = before.status;
+              check(before.status === 403 || before.status === 401, `未授权的内置 user 访问 /admin/roles 应被拒（实际 HTTP ${before.status}）`);
+            }
+            const editedName = `普通用户_${suffix}`;
+            const gu = await api(page, 'PATCH', `/api/v1/admin/roles/${builtin.id}`, { name: editedName, description: `arb_授权_${suffix}`, status: 'active', menuKeys: ['users'], permissionCodes: ['users:read'] });
+            ev.userGrantStatus = gu.status;
+            check(gu.status === 200, `内置 user 授权应成功（实际 HTTP ${gu.status} ${String(gu.data && gu.data.msg || '').slice(0, 80)}）`);
+            const afterU = ((await api(page, 'GET', '/api/v1/admin/roles')).data.roles || []).find((r) => r.id === builtin.id);
+            check(afterU && afterU.name === editedName && (afterU.permissionCodes || []).includes('users:read') && (afterU.menuKeys || []).includes('users'), '内置 user 编辑后的名称/授权未持久化');
+            if (lgBefore.token) {
+              const after = await api(page, 'GET', '/api/v1/admin/users?page=1&page_size=5', undefined, lgBefore.token);
+              ev.userAccessAfterGrant = after.status;
+              check(after.status === 200, `授权后内置 user 应可访问对应接口 /admin/users（实际 HTTP ${after.status}）`);
+            }
+            const rv = await api(page, 'PATCH', `/api/v1/admin/roles/${builtin.id}`, { name: snap.name, description: snap.description, status: snap.status, menuKeys: [], permissionCodes: [] });
+            ev.userRevokeStatus = rv.status;
+            check(rv.status === 200, `收回内置 user 授权应成功（实际 HTTP ${rv.status}）`);
+            if (lgBefore.token) {
+              const revoked = await api(page, 'GET', '/api/v1/admin/users?page=1&page_size=5', undefined, lgBefore.token);
+              ev.userAccessAfterRevoke = revoked.status;
+              check(revoked.status === 403, `收回授权后内置 user 应立即失去权限（/admin/users 期望 403，实际 HTTP ${revoked.status}）`);
+            }
+          } else {
+            check(false, `创建内置 user 验证账号失败（HTTP ${ru.status}）`);
+          }
+        }
+      } finally {
+        await restore();
+        const back = ((await api(page, 'GET', '/api/v1/admin/roles')).data.roles || []).find((r) => r.id === builtin.id);
+        ev.restoredMatchesSnapshot = Boolean(back && JSON.stringify(normPerm(back)) === JSON.stringify(snap));
+        check(back && JSON.stringify(normPerm(back)) === JSON.stringify(snap), `内置角色 ${builtin.code} 恢复后与快照不一致`);
+      }
     }
     // 引用保护：停用后仍被用户引用不能删除
     const refUser = await createUserWithRole(page, `arb_ref_${suffix}`.slice(0, 32), rp ? rp.code : role.code, '');
@@ -540,6 +635,15 @@ async function caseRolesCrud({ page, suffix }) {
     check(delOk.status === 200, `解除引用后删除自定义角色应成功（实际 HTTP ${delOk.status}）`);
     if (delOk.status === 200) trackedRoleIds.delete(String(role.id));
   }
+  // 后端契约（2027-01-02 规格 docs/architecture/user-feedback-20270102-fixes.md §2，已由上方实测验证）：
+  //  - UpdateRole 不再因 IsBuiltin 整体拒绝；内置 admin 停用 / 去掉 roles:read|roles:update → 400；code 不可改；重名 400；
+  //  - ResolveAccess 统一按角色 status+授权查库（内置 admin/user 不再硬编码），授权/收回即时生效；
+  //  - DeleteRole 对内置角色仍返回 400；finally 按快照恢复内置角色并校验一致，不残留共享环境修改。
+  detail.backendContract = {
+    'models/product_admin_role.go UpdateRole': 'builtin 可改 name/description/status/menuKeys/permissionCodes；admin 不可停用且须保留 roles:read+roles:update；code 只读',
+    'models/product_admin_role.go ResolveAccess': '统一读取 admin_roles.status + admin_role_menus/admin_role_permissions；status=disabled → 无权限',
+    'models/product_admin_role.go DeleteRole': '内置角色仍返回 400',
+  };
   return { fails, detail };
 }
 
@@ -1027,9 +1131,10 @@ async function main() {
       if (!shouldRun(id)) continue;
       try {
         const { fails, detail } = await fn();
-        record(id, fails.length === 0, fails.length ? fails.slice(0, 8).join('；') + (fails.length > 8 ? ` 等共 ${fails.length} 项不符` : '') : '通过', detail);
+        if (fails.length) detail.failReasons = fails.slice(0, 12);
+        record(id, fails.length === 0, detail, {});
       } catch (e) {
-        record(id, false, `执行异常：${String(e && e.message ? e.message : e).slice(0, 200)}`, { stack: safeError(e) });
+        record(id, false, { failReasons: [`执行异常：${String(e && e.message ? e.message : e).slice(0, 200)}`], stack: safeError(e) }, {});
       }
     }
   } finally {

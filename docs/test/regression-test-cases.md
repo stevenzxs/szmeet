@@ -2464,13 +2464,32 @@
 | --- | --- | --- |
 | `TC-RBAC-001` | P0 | 用户中文名：后台创建用户带中文名、编辑修改、用户列表/详情回显、关键字按中文名搜索、用户弹窗输入与表格/卡片展示；`GET /api/v1/auth/me` 与登录响应均含 `chineseName`；64 个汉字（rune）接受、65 个拒绝（400/校验失败）。方法 SCRIPT，截图 `TC-RBAC-001-users-chinese-name.png`。 |
 | `TC-RBAC-002` | P0 | 管理后台默认落地：仅授权部分菜单的自定义角色登录后 `#/manager` 自动落到其有权限菜单中 `sort` 最小的一项；侧边栏只渲染已授权菜单（未授权菜单不出现）；无任何授权菜单的角色进入 `#/manager` 显示空状态「暂无可访问的管理菜单」且不白屏。方法 SCRIPT，截图 `TC-RBAC-002-default-landing.png`/`TC-RBAC-002-empty-state.png`。 |
-| `TC-RBAC-003` | P0 | 角色 CRUD 与授权：内置 `admin`/`user` 角色不可删除/停用/改关键权限（被拒 400/403）；创建自定义角色（菜单树 + 操作权限勾选）、更新授权、停用/启用、删除成功；被用户引用的角色删除被拒绝（409/400）；权限目录接口返回菜单树与操作权限清单；角色列表与菜单树回显正确。方法 SCRIPT，截图 `TC-RBAC-003-roles.png`。 |
+| `TC-RBAC-003` | P0 | 角色 CRUD 与授权（2027-01-02 规格 `docs/architecture/user-feedback-20270102-fixes.md` §2 更新）：内置 `admin`/`user` 角色**可编辑**名称/描述/状态/`menuKeys`/`permissionCodes` 并可保存（PATCH 200 且持久化）；内置角色仍**不可删除**（DELETE 400）、`code` 只读（改 `code` 400）、角色名称唯一（重名 400）；内置 `admin` **不可停用**（`status=disabled` 400）且必须保留 `roles:read`+`roles:update`（缺失任一 400），其余菜单/权限可调整且当前管理员仍可访问 `/admin/roles`（200，不锁死）；内置 `user` 可授权菜单+权限（如 `users`/`users:read`，授权后该用户访问 `/admin/users` 200），收回后立即 403（`ResolveAccess` 统一查库、即时生效）；自定义角色（菜单树 + 操作权限勾选）创建、更新授权、停用/启用、删除成功，仍被用户引用时删除 400；权限目录接口返回菜单树与操作权限清单；用例在 `finally` 按快照恢复内置角色并校验一致、不残留共享环境修改。方法 SCRIPT，证据 `arb-results.json` 的 `TC-RBAC-003.detail.builtin`。 |
 | `TC-RBAC-004` | P0 | 权限强制校验：自定义角色仅授权菜单+操作权限时，已授权菜单/操作可访问（200/成功），未授权菜单/写操作返回 403（后端强制，非仅隐藏菜单）；修改权限后无需重新登录即时生效（撤销后立即 403、授权后立即 200）；内置 admin 全部接口通过；普通 user 无任何管理权限（`/api/v1/admin/*` 均为 403/拒绝）。方法 SCRIPT，截图 `TC-RBAC-004-rbac-forbidden.png`。 |
 | `TC-RBAC-005` | P0 | 系统管理页三张卡片（会议纪要服务方案 / 邮件验证码 / 对象存储 等按实现实际卡片）标题、说明、字段标签、提示文字统一左对齐：计算卡片内文本节点计算样式 `textAlign` 非 center/right，且文字左边界与卡片内容左内边距对齐（误差 ≤2px），无居中混排。方法 SCRIPT，截图 `TC-RBAC-005-left-align.png`。 |
 | `TC-RBAC-006` | P0 | 会议纪要关闭：系统设置首张卡片出现第三个方案「关闭会议纪要服务」，点击卡片即 `PUT /api/v1/admin/system-settings/meeting-notes` `{provider:'off'}`，刷新后 `meetingNotes.provider=off`、`enabled=false`，其他 provider 配置保留，关闭时隐藏供应商字段；会议端进入房间（关闭状态）点击底部工具栏「会议纪要」，出现提示「会议纪要已关闭，请联系管理员」，且点击后不发任何纪要/转写/摘要类 API 请求；`finally` 恢复设置快照。方法 SCRIPT，截图 `TC-RBAC-006-settings-off-card.png`/`TC-RBAC-006-meeting-notes-off-toast.png`。 |
 | `TC-RBAC-007` | P0 | 移动端共享屏幕：390×844 视口且 `navigator.mediaDevices.getDisplayMedia` 不存在（模拟不支持）时，底部工具栏共享屏幕图标仍可见（不隐藏），点击后提示「当前设备暂不支持共享屏幕，请使用电脑端」；支持屏幕捕获的桌面视口下点击共享屏幕会调用 `getDisplayMedia`（mock 拦截计数 ≥1）。方法 SCRIPT，截图 `TC-RBAC-007-mobile-screenshare.png`/`TC-RBAC-007-desktop-screenshare.png`。 |
 | `TC-RBAC-008` | P1 | 验证码邮件中文模板：后端两处发送路径（`pkg/services/mailer/mailer.go`、`pkg/models/product_email_code.go`）模板主题「云会议验证码」、品牌「云会议」、站点 `szmeet.whclaw.top`、正文含「您正在使用云会议」「本次验证码为：」「验证码 10 分钟内有效。请勿将验证码泄露给他人。」「如非本人操作，请忽略本邮件。」；只读记录本地 dev 邮件 provider，不真实发信、不记录邮箱/验证码。方法 SCRIPT。 |
 
+> 2027-01-02 更新（owner 三项反馈修复 `2e4888c` 后）：`TC-RBAC-003` 的内置角色断言按 `docs/architecture/user-feedback-20270102-fixes.md` §2 改为「可编辑/可授权/可保存（保留 code 只读、不可删除、admin 不可停用且须保留 roles:read+roles:update、user 授权/收回即时生效）」，不再断言内置只读 400；脚本在 `finally` 按快照恢复内置角色。2027-01-02 21:08 全量回归 **8/8 PASS**（`artifacts/test-reports/arb-20270102-2108/`）。
+
 **以后巡检如何执行**：后端/前端完成七项需求并部署到本地共享 `deploy/dev` 后，在仓库根目录运行全量 `node docs/test/verify-admin-rbac-portal-20261231.mjs` 或按 `--case TC-RBAC-00x` 单跑；查看 `arb-results.json` 中每个用例 `pass`/`detail` 与截图。 节负责人：后端 RBAC/中文名/邮件/meeting-notes 相关归 `backend-bot`，管理后台 UI/会议端 UI 相关归 `frontend-bot`。
 
 **状态**：🟢 2027-01-02 13:23 全量复测（main `3c90bc9`，dev `from_name` 已改「云会议」）：**通过 8 / 8，失败 0，未验证 0**，脚本退出码 `0`、无异常、清理成功（残留 0）。`TC-RBAC-001`~`007` 保持 PASS（含 004 权限即时生效、006 关闭纪要 toast 且零请求、007 移动端能力提示与桌面 getDisplayMedia）；`TC-RBAC-008` 复测 PASS（源码模板、共享模板、SMTP 测试邮件均符合；运行配置 `from_name=云会议`、`provider=smtp`）。最终报告：`docs/test/reports/test-report-20270102-1325-admin-rbac-portal-final.md`；证据：`artifacts/test-reports/arb-20270102-1323/`（`arb-results.json` + 11 张截图），单跑 `artifacts/test-reports/arb-20270102-1325-rbac008/`。上一版 7/8 留痕：`docs/test/reports/test-report-20270102-1318-admin-rbac-portal.md`。脚本修正：自建临时管理员/会议夹具（dev SMTP 无 dev_code）、TC-RBAC-004 去 reload、TC-RBAC-007 绑定方法 Proxy、结果整体脱敏与房间/用户清理。
+
+---
+
+## 二十四、用户反馈 2027-01-02（FB：验证码邮件发件人 / 内置角色可写 / 邀请链接）(FB)
+
+来源：2027-01-02 用户在 Home Chat 明确反馈的三项问题（test-bot 自动沉淀，未改产品代码）。脚本：`docs/test/verify-user-feedback-20270102.mjs`。
+运行全部：`node docs/test/verify-user-feedback-20270102.mjs`；单跑：`node docs/test/verify-user-feedback-20270102.mjs --case TC-FB-001`（`--out-dir <目录>` 自定义证据目录）。
+边界：只访问本地 `deploy/dev`，原生 Chromium 校验 TLS 证书；仅本地临时 admin 测试账号（`fb_` 前缀，finally 清理），不向真实邮箱发信，不注册；不输出密码/token/邮箱原值。
+
+| 编号 | 优先级 | 操作与预期 |
+| --- | --- | --- |
+| `TC-FB-001` | P0 | 验证码邮件发件人显示名称：用户收到验证码邮件发件人显示「plugNmeet」，期望「云会议」。后端注册验证码邮件以管理员保存的 `pnm_system_settings.smtp_config` 为权威来源（`product_email_code.go sendVerificationCode → GetSMTPRuntimeConfig → mailer.SendSMTPMessage`，`From: <fromName> <from>` 头）。预期：运行配置 `product_auth.email.from_name`、DB `smtp_config.fromName`、`GET /api/v1/admin/system-settings` 的 `smtp.fromName` 均为「云会议」（保存配置为空或历史值 `plugNmeet`/`会聚会议` 时回退启动配置，默认「云会议」）；管理后台「系统管理 → 邮件验证码」卡片提供可编辑的「发件人名称」字段（`id=smtp-from-name` / `name=fromName` / `aria-label=发件人名称`，回显「云会议」）。不发送真实验证码邮件。 |
+| `TC-FB-002` | P0 | 权限管理页内置角色可读可写（2027-01-02 规格 §2）：内置「管理员」「普通用户」两行的「编辑角色」「配置授权」按钮可点击（`disabled=false`、无 `aria-disabled="true"`）；「配置授权」弹窗 32 个复选框全部可勾选（无 disabled）、底部有「保存」按钮、不再出现只读提示「管理员始终拥有全部菜单与操作权限，不可编辑」/「不可编辑」；**在弹窗内点「保存」（不改勾选状态）真实调用 `PATCH /api/v1/admin/roles/<id>` 返回 200 且弹窗关闭**；「编辑角色」弹窗 `#role-edit-name`/`#role-edit-description` 可编辑（内置 admin 显示「管理员角色不可停用，且需保留「查看角色」「编辑角色」权限」提示，`code` 只读）；行内删除仍禁用。后端契约（内置可编辑/不可删除/admin 不可停用且保留 `roles:read`+`roles:update`/user 授权即时生效）由 `TC-RBAC-003` 覆盖并在 `finally` 恢复快照。 |
+| `TC-FB-003` | P0 | 邀请链接（已登录用户）：用临时 admin 创建运行中快速会议，新开页签访问 `portal.html#/join/<roomId>`（与 `buildMeetingLink`、`scheduleUtils.ts`、服务端 `meeting_link` 一致）。预期落到「我的会议」并自动打开「加入会议」弹窗且会议号已预填（`HomePage.tsx` `deepJoin` 逻辑）；未自动加入/未预填即 FAIL。 |
+| `TC-FB-004` | P1 | 邀请链接（未登录 / 新设备 390×844 移动端视口）：访问 `portal.html#/join/<roomId>` 应展示登录页并保留目标（`#/login?redirect=%23/join/<roomId>`）；**在登录页用临时 admin 真实登录后**应回跳到 `#/join/<roomId>`、自动打开「加入会议」弹窗并预填会议号、`redirect` 参数被消费清除。旧实现登录后固定 `#/home`、丢失会议号，属 FAIL。 |
+
+**以后巡检如何执行**：本地 `deploy/dev` 健康后，在仓库根目录运行全量 `node docs/test/verify-user-feedback-20270102.mjs` 或按 `--case TC-FB-001..004` 单跑；查看 `fb-results.json` 的结构化 `detail`（`failReasons` 为失败原因）与截图（`TC-FB-001-system-settings.png`、`TC-FB-002-*.png`、`TC-FB-003-invite-landing-authed.png`、`TC-FB-004-*.png`）。本批结果：2027-01-02 19:20（main `51bca74`，修复前）`TC-FB-001`/`TC-FB-002` FAIL（复现用户反馈）、`TC-FB-003`/`TC-FB-004` PASS（登录后丢失目标）；2027-01-02 20:56（main `2e4888c`，修复部署后）**4/4 PASS**（`artifacts/test-reports/fb-20270102-2056/`），报告 `docs/test/reports/test-report-20270102-2110-user-feedback-fix-rerun.md`。Android 真机局域网入会仍为「未验证（环境项：WSL2 Mirrored 端口未发布到 LAN、公网 DNS 异网段、自签证书）」，非本脚本范围。
