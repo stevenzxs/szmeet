@@ -16,6 +16,22 @@ describe('Portal home design contract (meeting-suite-20261219)', () => {
     expect(tooltipUi).toContain('z-[100000]');
   });
 
+  it('provides a mobile-only logout entry in the home top bar while keeping PortalRail hidden below md (TC-FB-005)', () => {
+    expect(homePage).toContain('data-mobile-logout="true"');
+    expect(homePage).toContain('aria-label="退出登录"');
+    expect(homePage).toContain('<span>登出</span>');
+    expect(homePage).toContain('logoutToLogin(false)');
+    expect(homePage).toContain('md:hidden');
+    expect(homePage).toContain('h-11');
+    expect(homePage).toContain('Logout');
+    expect(homePage).toContain('确定要退出当前账户吗？退出后需要重新登录。');
+    // 桌面端 >=768px 仍由 PortalRail 提供登出，且 PortalRail 保持现状不变。
+    expect(homePage).toContain('<PortalRail className="h-dvh max-md:hidden"');
+    expect(portalRail).toContain('aria-label="退出登录"');
+    expect(portalRail).toContain('<span>登出</span>');
+    expect(portalRail).toContain('logoutToLogin(false)');
+  });
+
   it('labels the theme toggle and keeps confirmed logout at the rail bottom (UI-20261231-01)', () => {
     expect(portalRail).toContain('<ThemeToggle iconOnly={false}');
     expect(portalRail).toContain('aria-label="退出登录"');

@@ -6,6 +6,7 @@ import {
   Download,
   FileDownload,
   Hash,
+  Logout,
   Plus,
   Refresh,
   Trash,
@@ -37,7 +38,8 @@ import {
   formatMeetingTime,
 } from '../scheduleUtils';
 import { getHomeTab, getHomeTabHash, type HomeTab } from '../route';
-import { ErrorBanner } from '../ui';
+import { logoutToLogin } from '../PortalApp';
+import { ErrorBanner, sidebarIconLabelClass } from '../ui';
 
 interface HistoryMeeting {
   room_id: string;
@@ -97,6 +99,7 @@ const HomePage: React.FC = () => {
   const [roomId, setRoomId] = useState('');
   const [showSchedule, setShowSchedule] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState<ScheduledMeeting | null>(null);
   const [error, setError] = useState('');
   const [loadingQuick, setLoadingQuick] = useState(false);
@@ -360,6 +363,21 @@ const HomePage: React.FC = () => {
                   </button>
                 ))}
               </div>
+              {/* 移动端（<768px）登出入口：PortalRail 在 max-md 下隐藏，由顶栏提供等价入口。 */}
+              <button
+                type="button"
+                data-mobile-logout="true"
+                aria-label="退出登录"
+                title="登出"
+                onClick={() => setShowLogoutConfirm(true)}
+                className={cn(
+                  sidebarIconLabelClass,
+                  'h-11 cursor-pointer rounded-lg text-suite-danger transition-colors hover:bg-red-50 md:hidden dark:text-suite-danger-dark dark:hover:bg-red-950/30',
+                )}
+              >
+                <Logout aria-hidden="true" />
+                <span>登出</span>
+              </button>
             </div>
           </div>
 
@@ -622,6 +640,26 @@ const HomePage: React.FC = () => {
         />
       )}
       {showJoin && <JoinMeetingDialog initialRoomId={roomId} onClose={() => setShowJoin(false)} />}
+
+      <Dialog
+        open={showLogoutConfirm}
+        onOpenChange={(open) => !open && setShowLogoutConfirm(false)}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-lg">退出登录</DialogTitle>
+            <DialogDescription>确定要退出当前账户吗？退出后需要重新登录。</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowLogoutConfirm(false)}>
+              取消
+            </Button>
+            <Button variant="destructive" onClick={() => logoutToLogin(false)}>
+              确认退出
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={Boolean(confirmCancel)}
