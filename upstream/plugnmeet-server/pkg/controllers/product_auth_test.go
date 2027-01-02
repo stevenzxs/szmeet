@@ -18,9 +18,11 @@ import (
 	"github.com/mynaparrot/plugnmeet-protocol/plugnmeet"
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
+	systemsettingshttp "github.com/mynaparrot/plugnmeet-server/pkg/http/systemsettings"
 	"github.com/mynaparrot/plugnmeet-server/pkg/internal/smtptest"
 	"github.com/mynaparrot/plugnmeet-server/pkg/models"
 	"github.com/mynaparrot/plugnmeet-server/pkg/services/mailer"
+	systemsettingsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
 	systemsettingscrypto "github.com/mynaparrot/plugnmeet-server/pkg/systemsettings/crypto"
 	"github.com/sirupsen/logrus"
 	"gorm.io/driver/sqlite"
@@ -74,6 +76,8 @@ type productTestEnv struct {
 	recordings    *fakeRecordingIssuer
 	adminMeetCtrl *ProductAdminMeetingController
 	scheduleModel *models.ProductScheduleModel
+	settingsModel *systemsettingsservice.ProductAdminSystemSettingsModel
+	insightsModel *models.InsightsModel
 }
 
 const productTestServerSecret = "test-api-secret-0123456789abcdefgh"
@@ -88,11 +92,14 @@ func newProductControllerTestAppWithConfig(t *testing.T, fiberCfg fiber.Config) 
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}, &dbmodels.ScheduledMeeting{}, &dbmodels.MeetingMinutes{}, &dbmodels.MeetingMinutesEntry{}, &dbmodels.SystemSettings{}, &dbmodels.AdminMenu{}); err != nil {
+	if err := gdb.AutoMigrate(&dbmodels.ProductUser{}, &dbmodels.SystemState{}, &dbmodels.EmailVerificationCode{}, &dbmodels.ScheduledMeeting{}, &dbmodels.MeetingMinutes{}, &dbmodels.MeetingMinutesEntry{}, &dbmodels.SystemSettings{}, &dbmodels.AdminMenu{}, &dbmodels.AdminRole{}, &dbmodels.AdminRoleMenu{}, &dbmodels.AdminRolePermission{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if err := models.SeedDefaultAdminMenus(context.Background(), gdb); err != nil {
 		t.Fatalf("seed admin menus: %v", err)
+	}
+	if err := models.SeedDefaultAdminRoles(context.Background(), gdb); err != nil {
+		t.Fatalf("seed admin roles: %v", err)
 	}
 	if err := gdb.Exec(`CREATE TABLE IF NOT EXISTS pnm_system_settings (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -125,7 +132,8 @@ func newProductControllerTestAppWithConfig(t *testing.T, fiberCfg fiber.Config) 
 	authModel := models.NewProductAuthModel(gdb, codes, appCfg, logger)
 	rooms := &fakeRoomService{activeRooms: map[string]bool{}}
 
-	authCtrl := NewProductAuthController(ProductAuthControllerArgs{AuthModel: authModel, CodeModel: codes})
+	roleModel := models.NewProductAdminRoleModel(gdb, logger)
+	authCtrl := NewProductAuthController(ProductAuthControllerArgs{AuthModel: authModel, CodeModel: codes, RoleModel: roleModel})
 	meetCtrl := newProductMeetingController(rooms, rooms)
 
 	app := fiber.New(fiberCfg)
@@ -142,8 +150,15 @@ func newProductControllerTestAppWithConfig(t *testing.T, fiberCfg fiber.Config) 
 		Ctx: context.Background(), AppConfig: appCfg, DB: gdb, Logger: logger,
 	})
 	adminMeetCtrl := newProductAdminMeetingController(gdb, scheduleModel, historyModel, recIssuer, rooms, insightsModel)
-	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl, menuCtrl, scheduleCtrl, adminMeetCtrl)
-	return &productTestEnv{app: app, cfg: appCfg, rooms: rooms, db: gdb, recordings: recIssuer, adminMeetCtrl: adminMeetCtrl, scheduleModel: scheduleModel}
+	roleCtrl := NewProductAdminRoleController(ProductAdminRoleControllerArgs{RoleModel: roleModel})
+	RegisterProductRoutes(app, authCtrl, meetCtrl, adminCtrl, menuCtrl, scheduleCtrl, adminMeetCtrl, roleCtrl)
+	settingsModel := systemsettingsservice.NewProductAdminSystemSettingsModel(gdb, appCfg, logger)
+	meetCtrl.SetSettings(settingsModel)
+	settingsCtrl := systemsettingshttp.NewProductAdminSystemSettingsController(systemsettingshttp.ProductAdminSystemSettingsControllerArgs{SettingsModel: settingsModel})
+	settingsRead := []fiber.Handler{authCtrl.RequirePermission(models.PermissionSettingsRead)}
+	settingsUpdate := []fiber.Handler{authCtrl.RequirePermission(models.PermissionSettingsUpdate)}
+	systemsettingshttp.RegisterRoutes(app.Group("/api/v1", authCtrl.RequireProductAuth).Group("/admin"), settingsCtrl, settingsRead, settingsUpdate)
+	return &productTestEnv{app: app, cfg: appCfg, rooms: rooms, db: gdb, recordings: recIssuer, adminMeetCtrl: adminMeetCtrl, scheduleModel: scheduleModel, settingsModel: settingsModel, insightsModel: insightsModel}
 }
 
 func doJSON(app *fiber.App, method, path, token string, body any) (*http.Response, map[string]any) {
@@ -506,6 +521,17 @@ func TestSendEmailCodeUsesSavedSMTPAndNeverReturnsDevCode(t *testing.T) {
 	}
 	if msgs := srv.Messages(); len(msgs) != 1 || !strings.Contains(msgs[0].To, "saved@example.com") {
 		t.Fatalf("expected saved SMTP delivery, got %+v", msgs)
+	} else {
+		for _, want := range []string{
+			"Subject: " + mailer.VerificationCodeSubject,
+			"您正在使用云会议（szmeet.whclaw.top）进行邮箱验证，本次验证码为：",
+			"验证码 10 分钟内有效。请勿将验证码泄露给他人。",
+			"如非本人操作，请忽略本邮件。",
+		} {
+			if !strings.Contains(msgs[0].Data, want) {
+				t.Fatalf("saved SMTP verification mail missing %q: %q", want, msgs[0].Data)
+			}
+		}
 	}
 
 	resp, body = doJSON(env.app, "POST", "/api/v1/auth/email-code", "", map[string]any{"email": "saved@example.com"})

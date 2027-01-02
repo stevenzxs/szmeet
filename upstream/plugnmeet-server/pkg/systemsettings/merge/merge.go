@@ -17,7 +17,7 @@ func ValidateProvider(provider string) error {
 	if provider == "" {
 		return nil
 	}
-	if provider != "bailian" && provider != "management-platform" {
+	if provider != "bailian" && provider != "management-platform" && provider != "off" {
 		return ErrInvalidProvider
 	}
 	return nil
@@ -123,6 +123,12 @@ func ApplyMeetingNotesPatch(existing types.MeetingNotesConfig, patch MeetingNote
 	}
 	if patch.Provider != nil && *patch.Provider != "" {
 		out.Provider = *patch.Provider
+	}
+	// "off" is a hard disable: the effective state can never be enabled while
+	// the provider is off, even if the patch also carries enabled=true. Stored
+	// provider configs are left untouched so switching back restores them.
+	if out.Provider == "off" {
+		out.Enabled = false
 	}
 	if patch.Prompt != nil {
 		out.Prompt = *patch.Prompt

@@ -108,3 +108,15 @@ func TestBuildRuntimeConfig_ManagementPlatformDecryptsSelectedProviderOnly(t *te
 	assert.Empty(t, cfg.BailianAsrApiKey)
 	assert.Empty(t, cfg.BailianLlmApiKey)
 }
+
+func TestBuildRuntimeConfig_ProviderOffForcesDisabled(t *testing.T) {
+	raw := `{"enabled":true,"provider":"off","prompt":"p","configs":{"bailian":{"asrAppKey":"k","workspaceId":"ws"}}}`
+	cfg, err := BuildRuntimeConfig(raw, func(string) (string, error) { return "", nil })
+	require.NoError(t, err)
+	require.NotNil(t, cfg)
+	assert.False(t, cfg.Enabled)
+	assert.Equal(t, "off", cfg.Provider)
+	// Provider configs must not be decrypted or surfaced while off.
+	assert.Empty(t, cfg.BailianAsrAppKey)
+	assert.Empty(t, cfg.BailianWorkspaceId)
+}

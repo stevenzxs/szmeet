@@ -26,6 +26,10 @@ func BuildRuntimeConfig(meetingNotesJSON string, decryptFn func(string) (string,
 	cfg.Enabled = notesCfg.Enabled
 	cfg.Provider = notesCfg.Provider
 	cfg.Prompt = notesCfg.Prompt
+	// "off" is a hard disable regardless of any stale enabled flag.
+	if notesCfg.Provider == "off" {
+		cfg.Enabled = false
+	}
 
 	switch notesCfg.Provider {
 	case "bailian":

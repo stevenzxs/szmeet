@@ -274,6 +274,18 @@ func (m *RoomModel) setRoomDefaults(r *plugnmeet.CreateRoomReq) {
 			r.Metadata.RoomFeatures.SipDialInFeatures.IsAllow = false
 		}
 	}
+
+	// Expose the global meeting-notes switch to meeting clients as soon as the
+	// room is loaded (RoomMetadata.extraData.meetingNotesEnabled = "true"|"false").
+	// It is false when meeting notes are disabled (enabled=false or provider=off).
+	if r.Metadata.ExtraData == nil {
+		r.Metadata.ExtraData = map[string]string{}
+	}
+	if MeetingNotesEnabled(m.ctx, m.db) {
+		r.Metadata.ExtraData["meetingNotesEnabled"] = "true"
+	} else {
+		r.Metadata.ExtraData["meetingNotesEnabled"] = "false"
+	}
 }
 
 // validatePreassignedBreakoutRooms rejects pre-assignment lists that can never
@@ -430,10 +442,14 @@ func (m *RoomModel) injectMeetingNotesConfig(r *plugnmeet.CreateRoomReq) {
 		return
 	}
 
-	// Check if globally enabled
+	// Check if globally enabled and not switched off
 	enabledVal, ok := meetingNotesMap["enabled"].(bool)
 	if !ok || !enabledVal {
 		log.Debug("Meeting notes globally disabled in system settings")
+		return
+	}
+	if providerVal, _ := meetingNotesMap["provider"].(string); providerVal == "off" {
+		log.Debug("Meeting notes provider is off in system settings")
 		return
 	}
 

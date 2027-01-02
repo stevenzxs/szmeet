@@ -13,6 +13,7 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/config"
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
 	"github.com/mynaparrot/plugnmeet-server/pkg/models"
+	systemsettingsservice "github.com/mynaparrot/plugnmeet-server/pkg/services/systemsettings"
 	"go.uber.org/fx"
 )
 
@@ -30,6 +31,7 @@ type ProductMeetingController struct {
 	tokens        productJoinTokenIssuer
 	schedule      *models.ProductScheduleModel
 	history       *models.ProductHistoryModel
+	settings      *systemsettingsservice.ProductAdminSystemSettingsModel
 	tokenValidity time.Duration
 }
 
@@ -40,6 +42,7 @@ type ProductMeetingControllerArgs struct {
 	Tokens   *models.UserModel
 	Schedule *models.ProductScheduleModel
 	History  *models.ProductHistoryModel
+	Settings *systemsettingsservice.ProductAdminSystemSettingsModel
 }
 
 func NewProductMeetingController(args ProductMeetingControllerArgs) *ProductMeetingController {
@@ -49,9 +52,24 @@ func NewProductMeetingController(args ProductMeetingControllerArgs) *ProductMeet
 	}
 	return &ProductMeetingController{
 		rooms: args.Rooms, tokens: args.Tokens,
-		schedule: args.Schedule, history: args.History,
+		schedule: args.Schedule, history: args.History, settings: args.Settings,
 		tokenValidity: validity,
 	}
+}
+
+// SetSettings injects the system settings model (used by tests and optional
+// wiring) so join responses can report the global meeting-notes switch.
+func (mc *ProductMeetingController) SetSettings(settings *systemsettingsservice.ProductAdminSystemSettingsModel) {
+	mc.settings = settings
+}
+
+// meetingNotesEnabled reports whether meeting notes are globally enabled for
+// this request. Without a settings model it reports false.
+func (mc *ProductMeetingController) meetingNotesEnabled(c fiber.Ctx) bool {
+	if mc == nil || mc.settings == nil {
+		return false
+	}
+	return mc.settings.IsMeetingNotesEnabled(c.RequestCtx())
 }
 
 func (mc *ProductMeetingController) SetScheduleAndHistory(schedule *models.ProductScheduleModel, history *models.ProductHistoryModel) {
@@ -192,11 +210,12 @@ func (mc *ProductMeetingController) HandleInviteInfo(c fiber.Ctx) error {
 		title = meta.GetRoomTitle()
 	}
 	return c.JSON(fiber.Map{
-		"status":       true,
-		"room_id":      roomID,
-		"title":        title,
-		"has_password": hasPassword,
-		"is_host":      isHost,
+		"status":              true,
+		"room_id":             roomID,
+		"title":               title,
+		"has_password":        hasPassword,
+		"is_host":             isHost,
+		"meetingNotesEnabled": mc.meetingNotesEnabled(c),
 	})
 }
 
@@ -321,9 +340,10 @@ func (mc *ProductMeetingController) issueJoinToken(c fiber.Ctx, user *dbmodels.P
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to issue meeting token"})
 	}
 	return c.JSON(fiber.Map{
-		"status":     true,
-		"room_id":    roomID,
-		"token":      tok,
-		"expires_in": int(mc.tokenValidity.Seconds()),
+		"status":              true,
+		"room_id":             roomID,
+		"token":               tok,
+		"expires_in":          int(mc.tokenValidity.Seconds()),
+		"meetingNotesEnabled": mc.meetingNotesEnabled(c),
 	})
 }

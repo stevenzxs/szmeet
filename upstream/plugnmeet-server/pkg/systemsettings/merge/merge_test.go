@@ -12,6 +12,7 @@ func TestValidateProvider(t *testing.T) {
 	assert.NoError(t, ValidateProvider(""))
 	assert.NoError(t, ValidateProvider("bailian"))
 	assert.NoError(t, ValidateProvider("management-platform"))
+	assert.NoError(t, ValidateProvider("off"))
 	assert.Error(t, ValidateProvider("azure"))
 }
 
@@ -178,4 +179,38 @@ func TestApplyMeetingNotesPatch_EmptyPatchIsIdentity(t *testing.T) {
 	got, err := ApplyMeetingNotesPatch(existing, MeetingNotesPatch{})
 	require.NoError(t, err)
 	assert.Equal(t, existing, got)
+}
+
+func TestApplyMeetingNotesPatch_ProviderOffForcesDisabledAndPreservesConfigs(t *testing.T) {
+	existing := seededMeetingNotesConfig()
+
+	// Even if the patch also carries enabled=true, "off" must win.
+	got, err := ApplyMeetingNotesPatch(existing, MeetingNotesPatch{
+		Provider: strPtr("off"),
+		Enabled:  boolPtr(true),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "off", got.Provider)
+	assert.False(t, got.Enabled)
+	assert.Equal(t, "请生成本次会议纪要", got.Prompt)
+	assert.NotNil(t, got.Configs.Bailian)
+	assert.NotNil(t, got.Configs.ManagementPlatform)
+	assert.Equal(t, existing.Configs.Bailian, got.Configs.Bailian)
+	assert.Equal(t, existing.Configs.ManagementPlatform, got.Configs.ManagementPlatform)
+}
+
+func TestApplyMeetingNotesPatch_EnabledFalseKeepsProvider(t *testing.T) {
+	existing := seededMeetingNotesConfig()
+
+	got, err := ApplyMeetingNotesPatch(existing, MeetingNotesPatch{Enabled: boolPtr(false)})
+	require.NoError(t, err)
+	assert.Equal(t, "bailian", got.Provider)
+	assert.False(t, got.Enabled)
+
+	// Switching back to the same provider with enabled=true restores it.
+	back, err := ApplyMeetingNotesPatch(got, MeetingNotesPatch{Provider: strPtr("bailian"), Enabled: boolPtr(true)})
+	require.NoError(t, err)
+	assert.True(t, back.Enabled)
+	assert.Equal(t, "bailian", back.Provider)
+	assert.Equal(t, existing.Configs.Bailian, back.Configs.Bailian)
 }

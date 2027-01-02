@@ -3,6 +3,7 @@ package controllers
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
@@ -32,7 +33,16 @@ func (ac *ProductAdminUserController) HandleListUsers(c fiber.Ctx) error {
 	if pageSize < 1 || pageSize > 100 {
 		pageSize = 20
 	}
-	users, total, err := ac.AdminModel.ListUsers(c.RequestCtx(), c.Query("keyword"), c.Query("email"), c.Query("status"), c.Query("role"), page, pageSize)
+	keyword := c.Query("keyword")
+	// Architect contract: the admin portal filters by `chinese_name`; accept
+	// both snake_case and camelCase aliases. The architecture doc specifies
+	// matching through `keyword` (username/email/chinese_name); a dedicated
+	// chinese_name filter narrows on the Chinese name only.
+	chineseFilter := strings.TrimSpace(c.Query("chinese_name"))
+	if chineseFilter == "" {
+		chineseFilter = strings.TrimSpace(c.Query("chineseName"))
+	}
+	users, total, err := ac.AdminModel.ListUsers(c.RequestCtx(), keyword, chineseFilter, c.Query("email"), c.Query("status"), c.Query("role"), page, pageSize)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to list users"})
 	}
@@ -56,14 +66,16 @@ func (ac *ProductAdminUserController) HandleCreateUser(c fiber.Ctx) error {
 		Password         string `json:"password"`
 		GeneratePassword bool   `json:"generate_password"`
 		Role             string `json:"role"`
+		ChineseName      string `json:"chineseName"`
+		ChineseNameSnake string `json:"chinese_name"`
 	}
 	if err := c.Bind().JSON(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "invalid request body"})
 	}
-	if req.Role != "" && req.Role != dbmodels.RoleUser {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "admin can only create normal users"})
+	if strings.TrimSpace(req.ChineseName) == "" {
+		req.ChineseName = req.ChineseNameSnake
 	}
-	user, initialPassword, err := ac.AdminModel.CreateUser(c.RequestCtx(), req.Username, req.Email, req.Password, req.GeneratePassword)
+	user, initialPassword, err := ac.AdminModel.CreateUser(c.RequestCtx(), req.Username, req.Email, req.Password, req.ChineseName, req.Role, req.GeneratePassword)
 	if err != nil {
 		if errors.Is(err, models.ErrUsernameTaken) {
 			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"status": false, "msg": err.Error()})
@@ -87,19 +99,25 @@ func (ac *ProductAdminUserController) HandleUpdateUser(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "invalid user id"})
 	}
 	var req struct {
-		Status      string `json:"status"`
-		NewPassword string `json:"new_password"`
-		Email       string `json:"email"`
-		Role        string `json:"role"`
+		Status           string  `json:"status"`
+		NewPassword      string  `json:"new_password"`
+		Email            string  `json:"email"`
+		Role             string  `json:"role"`
+		ChineseName      *string `json:"chineseName"`
+		ChineseNameSnake *string `json:"chinese_name"`
 	}
 	if err := c.Bind().JSON(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"status": false, "msg": "invalid request body"})
+	}
+	if req.ChineseName == nil {
+		req.ChineseName = req.ChineseNameSnake
 	}
 	user, err := ac.AdminModel.UpdateUser(c.RequestCtx(), actor.ID, targetID, models.ProductUserUpdateInput{
 		Status:      req.Status,
 		NewPassword: req.NewPassword,
 		Email:       req.Email,
 		Role:        req.Role,
+		ChineseName: req.ChineseName,
 	})
 	if err != nil {
 		switch {

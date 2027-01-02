@@ -48,6 +48,9 @@ func (s *DatabaseService) AutoMigrate() error {
 		&dbmodels.MeetingMinutesEntry{},
 		&dbmodels.SystemSettings{},
 		&dbmodels.AdminMenu{},
+		&dbmodels.AdminRole{},
+		&dbmodels.AdminRoleMenu{},
+		&dbmodels.AdminRolePermission{},
 	)
 	if err != nil {
 		log.WithError(err).Error("Failed to migrate database")
@@ -96,6 +99,21 @@ func (s *DatabaseService) seedInitialData(log *logrus.Entry) error {
 			return err
 		}
 	}
+	// Seed the two built-in roles (admin/user) idempotently; existing custom
+	// roles and any edited metadata for these codes are preserved. Older data
+	// volumes (and focused unit tests) may predate the RBAC tables, so create
+	// them on demand before seeding.
+	if !s.db.Migrator().HasTable(&dbmodels.AdminRole{}) {
+		if err := s.db.AutoMigrate(&dbmodels.AdminRole{}, &dbmodels.AdminRoleMenu{}, &dbmodels.AdminRolePermission{}); err != nil {
+			log.WithError(err).Error("Failed to migrate admin role tables")
+			return err
+		}
+	}
+	defaultRoles := dbmodels.DefaultAdminRoles()
+	if err := s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&defaultRoles).Error; err != nil {
+		log.WithError(err).Error("Failed to seed default admin roles")
+		return err
+	}
 	return nil
 }
 
@@ -109,6 +127,9 @@ func (s *DatabaseService) alignProductTableCollations(log *logrus.Entry) error {
 		(&dbmodels.MeetingMinutesEntry{}).TableName(),
 		(&dbmodels.SystemSettings{}).TableName(),
 		(&dbmodels.AdminMenu{}).TableName(),
+		(&dbmodels.AdminRole{}).TableName(),
+		(&dbmodels.AdminRoleMenu{}).TableName(),
+		(&dbmodels.AdminRolePermission{}).TableName(),
 	}
 	for _, table := range tables {
 		var collation string

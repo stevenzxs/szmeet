@@ -149,8 +149,8 @@ func (m *ProductEmailCodeModel) sendVerificationCode(ctx context.Context, email,
 	if m.settings != nil {
 		smtpCfg, err := m.settings.GetSMTPRuntimeConfig(ctx)
 		if err == nil {
-			if err := mailer.SendSMTPMessage(*smtpCfg, email, "Verification Code",
-				fmt.Sprintf("Your verification code is: %s (valid for 10 minutes)", code),
+			if err := mailer.SendSMTPMessage(*smtpCfg, email, mailer.VerificationCodeSubject,
+				mailer.VerificationCodeBody(code),
 				10*time.Second); err != nil {
 				m.logSendCodeFailure(mailer.SMTPFailureDetails(err))
 				return true, err

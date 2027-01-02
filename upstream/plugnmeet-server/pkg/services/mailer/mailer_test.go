@@ -115,4 +115,24 @@ func TestSMTPMailerUsesSharedTransport(t *testing.T) {
 	if len(msgs) != 1 || !strings.Contains(msgs[0].To, "to@example.com") || !strings.Contains(msgs[0].Data, "123456") {
 		t.Fatalf("unexpected SMTP messages: %+v", msgs)
 	}
+	for _, want := range []string{
+		"Subject: " + VerificationCodeSubject,
+		"您正在使用云会议（szmeet.whclaw.top）进行邮箱验证，本次验证码为：123456",
+		"验证码 10 分钟内有效。请勿将验证码泄露给他人。",
+		"如非本人操作，请忽略本邮件。",
+	} {
+		if !strings.Contains(msgs[0].Data, want) {
+			t.Fatalf("verification mail missing %q: %q", want, msgs[0].Data)
+		}
+	}
+}
+
+func TestVerificationCodeTemplateMatchesContract(t *testing.T) {
+	if VerificationCodeSubject != "云会议验证码" {
+		t.Fatalf("unexpected subject: %q", VerificationCodeSubject)
+	}
+	want := "您好：\n\n您正在使用云会议（szmeet.whclaw.top）进行邮箱验证，本次验证码为：123456\n\n验证码 10 分钟内有效。请勿将验证码泄露给他人。\n\n如非本人操作，请忽略本邮件。"
+	if got := VerificationCodeBody("123456"); got != want {
+		t.Fatalf("unexpected body:\n%q\nwant:\n%q", got, want)
+	}
 }

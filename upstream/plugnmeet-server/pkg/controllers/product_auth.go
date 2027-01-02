@@ -11,34 +11,52 @@ import (
 	"github.com/mynaparrot/plugnmeet-server/pkg/dbmodels"
 	"github.com/mynaparrot/plugnmeet-server/pkg/models"
 	"go.uber.org/fx"
+	"gorm.io/gorm"
 )
 
 type ProductAuthController struct {
 	AuthModel *models.ProductAuthModel
 	CodeModel *models.ProductEmailCodeModel
+	RoleModel *models.ProductAdminRoleModel
+	DB        *gorm.DB
 }
 
 type ProductAuthControllerArgs struct {
 	fx.In
 	AuthModel *models.ProductAuthModel
 	CodeModel *models.ProductEmailCodeModel
+	RoleModel *models.ProductAdminRoleModel `optional:"true"`
+	DB        *gorm.DB                      `optional:"true"`
 }
 
 func NewProductAuthController(args ProductAuthControllerArgs) *ProductAuthController {
-	return &ProductAuthController{AuthModel: args.AuthModel, CodeModel: args.CodeModel}
+	return &ProductAuthController{AuthModel: args.AuthModel, CodeModel: args.CodeModel, RoleModel: args.RoleModel, DB: args.DB}
+}
+
+// roleModel resolves the RBAC model, falling back to the injected DB handle
+// for tests that construct the controller without a role model.
+func (pc *ProductAuthController) roleModel() *models.ProductAdminRoleModel {
+	if pc.RoleModel != nil {
+		return pc.RoleModel
+	}
+	if pc.DB != nil {
+		return &models.ProductAdminRoleModel{DB: pc.DB}
+	}
+	return nil
 }
 
 type productUserDTO struct {
-	ID        uint64 `json:"id"`
-	Username  string `json:"username"`
-	Email     string `json:"email"`
-	Role      string `json:"role"`
-	Status    string `json:"status,omitempty"`
-	CreatedAt string `json:"created_at,omitempty"`
+	ID          uint64 `json:"id"`
+	Username    string `json:"username"`
+	Email       string `json:"email"`
+	Role        string `json:"role"`
+	ChineseName string `json:"chineseName"`
+	Status      string `json:"status,omitempty"`
+	CreatedAt   string `json:"created_at,omitempty"`
 }
 
 func toProductUserDTO(u *dbmodels.ProductUser) productUserDTO {
-	dto := productUserDTO{ID: u.ID, Username: u.Username, Email: u.Email, Role: u.Role, Status: u.Status}
+	dto := productUserDTO{ID: u.ID, Username: u.Username, Email: u.Email, Role: u.Role, ChineseName: u.ChineseName, Status: u.Status}
 	if !u.CreatedAt.IsZero() {
 		dto.CreatedAt = u.CreatedAt.UTC().Format(time.RFC3339)
 	}
@@ -167,7 +185,26 @@ func (pc *ProductAuthController) HandleMe(c fiber.Ctx) error {
 	if user == nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"status": false, "msg": "unauthorized"})
 	}
-	return c.JSON(fiber.Map{"status": true, "user": toProductUserDTO(user)})
+	menus := []adminMenuDTO{}
+	permissions := []string{}
+	if rm := pc.roleModel(); rm != nil {
+		accessMenus, accessPerms, err := rm.ResolveAccess(c.RequestCtx(), user.Role)
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to resolve access"})
+		}
+		for i := range accessMenus {
+			menus = append(menus, toAdminMenuDTO(&accessMenus[i]))
+		}
+		if accessPerms != nil {
+			permissions = accessPerms
+		}
+	}
+	return c.JSON(fiber.Map{
+		"status":      true,
+		"user":        toProductUserDTO(user),
+		"menus":       menus,
+		"permissions": permissions,
+	})
 }
 
 func (pc *ProductAuthController) RequireProductAuth(c fiber.Ctx) error {
@@ -187,9 +224,38 @@ func (pc *ProductAuthController) RequireProductAuth(c fiber.Ctx) error {
 func (pc *ProductAuthController) RequireAdmin(c fiber.Ctx) error {
 	user := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
 	if user == nil || user.Role != dbmodels.RoleAdmin {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": "forbidden"})
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": "forbidden", "error": "FORBIDDEN"})
 	}
 	return c.Next()
+}
+
+// RequirePermission enforces an operation permission code from the RBAC
+// catalog. The built-in admin role always passes. Every other role (including
+// custom roles and the built-in user role) is checked against the grants
+// stored in the database on each request, so role edits take effect
+// immediately without re-login.
+func (pc *ProductAuthController) RequirePermission(code string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		user := fiber.Locals[*dbmodels.ProductUser](c, "productUser")
+		if user == nil {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": "forbidden", "error": "FORBIDDEN"})
+		}
+		if user.Role == dbmodels.RoleAdmin {
+			return c.Next()
+		}
+		rm := pc.roleModel()
+		if rm == nil {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": "forbidden", "error": "FORBIDDEN"})
+		}
+		allowed, err := rm.RoleHasPermission(c.RequestCtx(), user.Role, code)
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"status": false, "msg": "failed to verify permission"})
+		}
+		if !allowed {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"status": false, "msg": "forbidden", "error": "FORBIDDEN"})
+		}
+		return c.Next()
+	}
 }
 
 func writeProductAuthError(c fiber.Ctx, err error) error {
