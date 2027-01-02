@@ -9,7 +9,7 @@
 
 ## 条目索引（最新在前）
 
-### UI-20270102-02 · 移动端首页（＜768px）顶栏登出入口（TC-FB-005）（待实现）
+### UI-20270102-02 · 移动端首页（＜768px）顶栏登出入口（TC-FB-005）（已实现）
 
 设计 PR [#92](https://github.com/stevenzxs/szmeet/pull/92)；交付：`docs/ui/meeting-suite-design.fig`（**唯一主稿**，75 张 1440×900 画板 + 1 `Spec` 节点，单页 `Page 1`，2670438 字节，SHA-256 `5fcf26bc97859e4bc90bd5bc5a0003f720260ce588f635372dda4078908ebe39`；本轮原地更新 23 light/dark 说明 1 处文本 + 新增 38 门户首页移动端登出入口规格 light/dark）、`docs/ui/meeting-suite-design.md`、`docs/ui/meeting-suite-interactions.md`（v1.20，新增 §10）、`docs/ui/INDEX.md`、`docs/ui/UI-CHANGES.md`（本台账）。需求来源：`docs/architecture/user-feedback-20270102-mobile-logout.md`（main `f84bfeb`）；分诊报告 `docs/test/reports/test-report-20270102-2150-mobile-logout-triage.md`。随附素材：无（`zhsz.png` 不变）。
 
@@ -29,7 +29,9 @@
 
 **明确不在本次改动范围内**：产品代码实现、部署与真实浏览器验证；`docs/test/` 测试资产与断言（`config.yaml`、`regression-test-cases.md`、`verify-user-feedback-20270102-mobile-logout.mjs` 等由 test-bot 维护）；后端/接口；`02` 会议首页画板及 01–22、24–37 板；PortalRail 桌面端结构与视觉；管理后台 `#/manager` 移动端登出（保持 `AdminLayout` 现状）；移动端可选主题切换（不强制）；既有会议纪要、录制、门户桌面三栏布局、分页、Message 轻提示、图标 + 文字对齐等规格；不修改 `docs/architecture/` 与 `D:\knowledgebase`。
 
-### UI-20270102-01 · 内置角色可读可写、SMTP 发件人名称与邀请回跳（待实现）
+**实现与验证（2027-01-02 回填）**：实现提交 frontend `a3dd162`（`fix(portal): add mobile home logout entry (TC-FB-005)`），合并 main `b2f3baf`（`Merge frontend mobile home logout entry fix (TC-FB-005)`）；test-bot 复验 TC-FB-005 PASS，TC-FB-001~004 4/4 PASS、RBAC 8/8 PASS。状态更新为「已实现」。
+
+### UI-20270102-01 · 内置角色可读可写、SMTP 发件人名称与邀请回跳（已实现）
 
 设计 [PR #91](https://github.com/stevenzxs/szmeet/pull/91)；交付：`docs/ui/meeting-suite-design.fig`（**唯一主稿**，73 张 1440×900 画板 + 1 `Spec` 节点，单页 `Page 1`，2580117 字节，SHA-256 `5145b2d82c8e04606afc727cf73ac0d90066e33a0e75e54ac6146e7ad7730d9a`；本轮原地更新 10、29、37 light/dark 共 6 张）、`docs/ui/meeting-suite-design.md`、`docs/ui/meeting-suite-interactions.md`（v1.19，新增 §9）、`docs/ui/INDEX.md`、`docs/ui/UI-CHANGES.md`（本台账）。需求来源：`docs/architecture/user-feedback-20270102-fixes.md`（main `82e6f1a`）§1–§3。随附素材：无（`zhsz.png` 不变）。
 
@@ -49,6 +51,8 @@
 **文案 / 位置对照**：副标题、编辑弹窗「停用」提示、admin 授权 400 提示、SMTP 字段 label/占位/默认值、邀请回跳行为均按 `docs/architecture/user-feedback-20270102-fixes.md` §1.3 / §2.3 / §3 原文；详细交互见 `meeting-suite-interactions.md` §9（§9.1 权限 10/29/37、§9.2 SMTP 15、§9.3 邀请回跳、§9.4 验收对照）与 §1 / §2.15 / §8 修订。
 
 **明确不在本次改动范围内**：后端 RBAC/系统设置接口与数据库实现、前端业务代码、部署与真实浏览器验证；不改 `docs/test/` 业务断言与测试资产（`config.yaml`、`regression-test-cases.md`、`verify-user-feedback-20270102.mjs` 等由 test-bot 维护）；不改 01–09、11–14、16–28、30–36 板；不改会议纪要、录制、门户布局、后台分页、Message 轻提示、主题同步、图标 + 文字对齐等既有规格；不发送真实邮件；不修改 `docs/architecture/` 与 `D:\knowledgebase`。
+
+**实现与验证（2027-01-02 回填）**：实现提交 backend `4f80d61`（`fix(admin): editable builtin roles and 云会议 sender name resolution`）+ frontend `33c331b`（`fix(portal): align owner feedback fixes with 2027-01-02 specs`），合并 main `2e4888c`（`Merge frontend owner feedback fixes: SMTP fromName field + builtin role editing + invite redirect`）；test-bot 复验 TC-FB-001~004 4/4 PASS、RBAC 8/8 PASS。状态更新为「已实现」。
 
 ### UI-20270101-01 · 设计稿收拢为唯一主稿与文档合并（文档 / 资产整理，无交互变更）
 
