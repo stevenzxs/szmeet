@@ -9,6 +9,26 @@
 
 ## 条目索引（最新在前）
 
+### UI-20270102-02 · 移动端首页（＜768px）顶栏登出入口（TC-FB-005）（待实现）
+
+设计 PR [#92](https://github.com/stevenzxs/szmeet/pull/92)；交付：`docs/ui/meeting-suite-design.fig`（**唯一主稿**，75 张 1440×900 画板 + 1 `Spec` 节点，单页 `Page 1`，2670438 字节，SHA-256 `5fcf26bc97859e4bc90bd5bc5a0003f720260ce588f635372dda4078908ebe39`；本轮原地更新 23 light/dark 说明 1 处文本 + 新增 38 门户首页移动端登出入口规格 light/dark）、`docs/ui/meeting-suite-design.md`、`docs/ui/meeting-suite-interactions.md`（v1.20，新增 §10）、`docs/ui/INDEX.md`、`docs/ui/UI-CHANGES.md`（本台账）。需求来源：`docs/architecture/user-feedback-20270102-mobile-logout.md`（main `f84bfeb`）；分诊报告 `docs/test/reports/test-report-20270102-2150-mobile-logout-triage.md`。随附素材：无（`zhsz.png` 不变）。
+
+**影响范围**：门户首页 `#/home` 在 `<768px` 新增顶栏右侧「登出」按钮并复用既有「退出登录」确认对话框（38 板新增 light/dark；23 板说明补充）；`02` 会议首页桌面端画板、PortalRail、管理后台 `#/manager` 移动端登出均不变。**与既有规则的关系**：既有「移动端 `<md` 不显示左侧 rail」规则**继续有效**（PortalRail 在 `<768px` 仍隐藏）；本次不改回左侧 rail，而是把移动端登出入口改由 `#/home` 顶栏右侧提供，`≥768px` 仍由 PortalRail 提供登出，两者互斥不同时显示。
+
+| 位置/范围 | 元素 | 改前 | 改后与验收 |
+| --- | --- | --- | --- |
+| 38 门户首页移动端登出入口规格 · light/dark（新增，`y=36660`） | 移动端首页顶栏登出入口规格板 | 无移动端 `#/home` 登出入口规格，仅有桌面三栏布局与 PortalRail 登出 | 新增 1440×900 双列规格板：左列两张 390×620 手机示意（① 首页顶栏右侧操作组末尾新增「登出」按钮：重新刷新 → 页签「预定会议 / 会议历史」→ 登出；② 点击后弹出既有「退出登录」确认对话框：标题「退出登录」、描述「确定要退出当前账户吗？退出后需要重新登录。」、按钮「取消」「确认退出」）+ 390px 顶栏单行宽度核对卡；右列 4 张规格卡（登出按钮规格 / 登出交互 / 范围与不变项 / 验收对照 TC-FB-005）。 |
+| 38 板 · 移动端「登出」按钮 | 顶栏右侧图标 + 文字按钮（`<768px`） | `#/home` `<768px` 顶栏只有日期、刷新按钮与「预定会议 / 会议历史」页签，无登出入口（PortalRail 隐藏） | 在顶栏右侧操作组末尾新增可见可点「登出」按钮：Tabler `Logout` 图标 16px + 文字「登出」横排（间距 6px、图标文字同色、垂直居中），12px 文案；危险色浅色 `#DC2626` / 深色 `#F87171`；圆角 8；默认浅色白底 `#FFFFFF` + 浅红描边 `#FECACA` / 深色 `#1F2937` 底 + 暗红描边 `#7F1D1D`；悬停浅色底 `#FEF2F2` / 深色底 `rgba(127,29,29,.30)`；`aria-label="退出登录"`、`title="登出"`，可见文本含「登出」；命中区高度 ≥44px。 |
+| 38 板 · 显隐与视口 | 响应式显隐 / 顶栏布局 | 桌面 `≥768px` 由 PortalRail 提供主题切换与登出；`<768px` PortalRail 隐藏且无替代登出入口 | 移动端登出按钮仅 `<768px` 渲染（`md:hidden`），`≥768px` 隐藏不占位；PortalRail 在 `<768px` 继续隐藏，`≥768px` 保持现状（两者互斥不同时显示）；390×844 首屏内按钮完整可见可点，390px 宽顶栏可用 358px、内容约 342px，单行不溢出、页签不换行错位、不遮挡；异常窄屏/字号放大允许日期与操作组两行换行但登出始终可见可点。 |
+| 38 板 · 登出交互 | 确认对话框与登出流程 | 首页登出只有 PortalRail 入口触发既有「退出登录」确认框 | 点击「登出」弹出既有「退出登录」确认对话框（标题「退出登录」、描述「确定要退出当前账户吗？退出后需要重新登录。」、按钮「取消」「确认退出」），与 PortalRail 共用同一 Dialog 与逻辑入口；「取消」/ 点击遮罩 / Esc 关闭不退出、停留 `#/home`；「确认退出」调用既有 `logoutToLogin(false)` 清除会话并回到 `#/login`（登录表单可见）；沿用既有防重复提交；弹窗首帧居中无跳跃规格不变。 |
+| 38 板 · 范围与不变项 | 不改动清单 | — | 桌面端 `≥768px` PortalRail 结构/视觉不变，`02` 会议首页画板不改；管理后台 `#/manager` 移动端登出保持 `AdminLayout` 现状不改；移动端可选主题切换按钮不强制（如放置须遵循 §7 图标 + 文字规范且不与登出互相遮挡）；无后端/接口变更，不新增其他页面登出入口。 |
+| 23 门户首页布局与历史操作 · light/dark | 卡①「桌面端三栏固定布局」说明文本 | `移动端 ＜md 保持既有纵向堆叠流式布局，不显示左侧 rail。` | `移动端 ＜md 保持纵向堆叠流式布局，不显示左侧 rail；顶栏右侧提供「登出」按钮（图标 + 文字，见 38 板）。`（light 节点 `190974979:1118`、dark `190974979:1239`；文本 2 行→3 行，卡①高 254→272、左列高 706→724，无溢出/重叠）。 |
+| 文档 · 设计说明 / 交互说明 | 移动端 `#/home` 登出入口口径 | 仅定义桌面端 `≥768px` 与「移动端 `<md` 纵向堆叠、不显示左侧 rail」，未定义移动端登出入口 | `meeting-suite-design.md` 设计总则、门户首页固定布局小节与新增「门户首页移动端登出入口规格（UI-20270102-02，TC-FB-005）」节；`meeting-suite-interactions.md` 升 v1.20，§1 全局规则、§2.2、§3、§4 修订并新增 §10（按钮与显隐互斥 / 登出确认与流程 / 范围与不变项 / 验收对照 / 维护约定）。 |
+
+**文案 / 位置对照**：按钮可见文本「登出」、`aria-label="退出登录"`、`title="登出"`；位于 `#/home` 顶栏右侧操作组末尾（刷新 → 页签「预定会议 / 会议历史」→ 登出）；确认弹窗标题「退出登录」、描述「确定要退出当前账户吗？退出后需要重新登录。」、按钮「取消」「确认退出」；调用既有 `logoutToLogin(false)` 回到 `#/login`。均与 `docs/architecture/user-feedback-20270102-mobile-logout.md` §2 一致；详细交互见 `meeting-suite-interactions.md` §10 与 §2.2 / §3。
+
+**明确不在本次改动范围内**：产品代码实现、部署与真实浏览器验证；`docs/test/` 测试资产与断言（`config.yaml`、`regression-test-cases.md`、`verify-user-feedback-20270102-mobile-logout.mjs` 等由 test-bot 维护）；后端/接口；`02` 会议首页画板及 01–22、24–37 板；PortalRail 桌面端结构与视觉；管理后台 `#/manager` 移动端登出（保持 `AdminLayout` 现状）；移动端可选主题切换（不强制）；既有会议纪要、录制、门户桌面三栏布局、分页、Message 轻提示、图标 + 文字对齐等规格；不修改 `docs/architecture/` 与 `D:\knowledgebase`。
+
 ### UI-20270102-01 · 内置角色可读可写、SMTP 发件人名称与邀请回跳（待实现）
 
 设计 [PR #91](https://github.com/stevenzxs/szmeet/pull/91)；交付：`docs/ui/meeting-suite-design.fig`（**唯一主稿**，73 张 1440×900 画板 + 1 `Spec` 节点，单页 `Page 1`，2580117 字节，SHA-256 `5145b2d82c8e04606afc727cf73ac0d90066e33a0e75e54ac6146e7ad7730d9a`；本轮原地更新 10、29、37 light/dark 共 6 张）、`docs/ui/meeting-suite-design.md`、`docs/ui/meeting-suite-interactions.md`（v1.19，新增 §9）、`docs/ui/INDEX.md`、`docs/ui/UI-CHANGES.md`（本台账）。需求来源：`docs/architecture/user-feedback-20270102-fixes.md`（main `82e6f1a`）§1–§3。随附素材：无（`zhsz.png` 不变）。
