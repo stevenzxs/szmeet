@@ -28,6 +28,7 @@ import {
   TableRow,
 } from '../../components/ui/table';
 import { cn } from '../../lib/utils';
+import { useAdminPermissions } from '../adminSession';
 import { canDownloadRecording } from '../scheduleUtils';
 import { ErrorBanner } from '../ui';
 
@@ -79,6 +80,8 @@ const AdminHistoryPage: React.FC = () => {
   const [error, setError] = useState('');
   const [minutesTarget, setMinutesTarget] = useState<AdminHistoryItem | null>(null);
   const { view, setView } = useAdminViewPreference('history');
+  const { can } = useAdminPermissions();
+  const canDownloadRec = can('history:recording-download');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -154,7 +157,7 @@ const AdminHistoryPage: React.FC = () => {
 
   const renderActions = (it: AdminHistoryItem) => (
     <div className="flex items-center gap-2">
-      {canDownloadRecording(it) && (
+      {canDownloadRec && canDownloadRecording(it) && (
         <TableIconButton
           label="下载会议录制"
           icon={Download}
@@ -333,7 +336,7 @@ const AdminHistoryPage: React.FC = () => {
       <MinutesDetailDialog
         meeting={minutesTarget}
         onClose={() => setMinutesTarget(null)}
-        onDownloadRecording={downloadRecording}
+        onDownloadRecording={canDownloadRec ? downloadRecording : undefined}
       />
     </div>
   );

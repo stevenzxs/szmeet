@@ -17,6 +17,7 @@ import {
   type SmtpSettings,
   type SmtpUpdate,
 } from '../systemSettings';
+import { useAdminPermissions } from '../adminSession';
 import { usePortalTheme, type PortalTheme } from '../theme';
 
 const writeQueue = createSettingsWriteQueue();
@@ -33,6 +34,10 @@ const defaultSmtp: SmtpSettings = {
 };
 
 export default function AdminSystemSettingsPage() {
+  const { can } = useAdminPermissions();
+  const editable = can('settings:update');
+  const readable = editable || can('settings:read');
+  const readOnly = !editable;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   // 主题单一状态源（UI-20261224-05）：与左下 ThemeToggle 共用全局 store，双向即时同步。
@@ -120,16 +125,18 @@ export default function AdminSystemSettingsPage() {
 
   const saveTheme = useCallback(
     async (selected: PortalTheme) => {
+      if (!editable) return;
       const result = await writeQueue(() => updateTheme(selected));
       // setPortalTheme 内部更新 <html> class + localStorage 并派发 portal-theme-change，
       // 左下 ThemeToggle 与其他订阅者同步刷新。
       setPortalTheme(result.theme);
     },
-    [setPortalTheme],
+    [setPortalTheme, editable],
   );
 
   const saveSmtp = useCallback(
     async (patch: Partial<SmtpUpdate>) => {
+      if (!editable) return;
       const merged = { ...smtp, ...patch };
       const result = await writeQueue(() => updateSmtp(merged));
       setSmtp((previous) => ({
@@ -141,10 +148,11 @@ export default function AdminSystemSettingsPage() {
           (patch.password ? false : (previous.passwordNeedsReentry ?? false)),
       }));
     },
-    [smtp],
+    [smtp, editable],
   );
 
   const saveNotes = useCallback(async (update: Parameters<typeof updateMeetingNotes>[0]) => {
+    if (!editable) return;
     const result = await writeQueue(() => updateMeetingNotes(update));
     if (result.meetingNotes) {
       // Merge backend response with current state AND the update we just sent
@@ -218,17 +226,28 @@ export default function AdminSystemSettingsPage() {
             };
           }
         }
+        if ('provider' in update && update.provider) merged.provider = update.provider;
+        if ('enabled' in update && typeof update.enabled === 'boolean') {
+          merged.enabled = update.enabled;
+        }
 
         return merged;
       });
     } else
       setNotes((previous) => ({
         ...previous,
-        ...('enabled' in update ? { enabled: update.enabled } : {}),
+        ...('enabled' in update && typeof update.enabled === 'boolean' ? { enabled: update.enabled } : {}),
         ...('prompt' in update ? { prompt: update.prompt } : {}),
-        ...('provider' in update ? { provider: update.provider } : {}),
+        ...('provider' in update && update.provider ? { provider: update.provider } : {}),
       }));
-  }, []);
+  }, [editable]);
+
+  if (!readable)
+    return (
+      <div className="flex items-center justify-center py-12">
+        <p className={settingsDanger}>当前角色无权查看系统设置。</p>
+      </div>
+    );
 
   if (loading)
     return (
@@ -244,14 +263,22 @@ export default function AdminSystemSettingsPage() {
     );
 
   return (
-    <div className="space-y-3">
-      <Card>
+    <div className="space-y-3 text-left">
+      {readOnly && (
+        <div
+          role="note"
+          className="rounded-lg border border-suite-border bg-suite-surface px-4 py-2.5 text-xs text-suite-muted dark:border-suite-border-dark dark:bg-suite-surface-dark dark:text-suite-muted-dark"
+        >
+          当前角色仅可查看系统设置
+        </div>
+      )}
+      <Card className="text-left">
         <SettingsHeading
           icon={<Palette width={17} height={17} />}
           title="外观主题"
           description="选择管理后台默认显示主题"
         />
-        <CardContent className="space-y-2">
+        <CardContent className="space-y-2 text-left">
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {(['light', 'dark'] as const).map((value) => {
               const active = theme === value;
@@ -261,6 +288,7 @@ export default function AdminSystemSettingsPage() {
                 <Button
                   key={value}
                   variant="outline"
+                  disabled={readOnly}
                   onClick={() => void saveTheme(value)}
                   className={cn(
                     'h-11 justify-start gap-3 text-xs cursor-pointer transition-all',
@@ -297,8 +325,8 @@ export default function AdminSystemSettingsPage() {
           </div>
         </CardContent>
       </Card>
-      <SmtpSettingsCard smtp={smtp} save={saveSmtp} />
-      <MeetingNotesSettings notes={notes} save={saveNotes} />
+      <SmtpSettingsCard smtp={smtp} save={saveSmtp} readOnly={readOnly} />
+      <MeetingNotesSettings notes={notes} save={saveNotes} readOnly={readOnly} />
     </div>
   );
 }

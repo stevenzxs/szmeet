@@ -12,6 +12,8 @@ import {
   setOptimisticMinutesFlags,
   settleMinutesIntent,
 } from '../../../store/slices/minutesPanelSlice';
+import { setMinutesPanelOpen } from '../../../store/slices/bottomIconsActivitySlice';
+import { isMeetingNotesEnabled } from '../../../helpers/meetingNotes';
 import { MinutesSessionController } from './minutesSessionController';
 
 const getFlags = () => {
@@ -40,6 +42,15 @@ export function useMinutesSessionSync() {
         ?.enabledSelfInsertEncryptionKey,
   );
   const isAdmin = useAppSelector((state) => state.session.currentUser?.metadata?.isAdmin === true);
+  const notesEnabled = useAppSelector((state) =>
+    isMeetingNotesEnabled(state.session.currentRoom.metadata),
+  );
+
+  useEffect(() => {
+    if (!notesEnabled) {
+      store.dispatch(setMinutesPanelOpen(false));
+    }
+  }, [notesEnabled]);
 
   useEffect(() => {
     // Read transitions from Redux so React batching cannot drop a toolbar or close action.
@@ -48,6 +59,7 @@ export function useMinutesSessionSync() {
       const features = session.currentRoom.metadata?.roomFeatures;
       const canRead =
         !!session.currentRoom.sid &&
+        isMeetingNotesEnabled(session.currentRoom.metadata) &&
         !minutesPanel.ended &&
         !features?.endToEndEncryptionFeatures?.enabledSelfInsertEncryptionKey;
       controller.sync({

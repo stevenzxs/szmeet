@@ -23,12 +23,15 @@ describe('AdminLayout responsive shell contract', () => {
     expect(adminLayout).toContain('退出登录');
   });
 
-  it('drives the sidebar nav from the shared backend menus store (UI-20261224-05)', () => {
-    expect(adminLayout).toContain('useAdminMenus');
-    expect(adminLayout).toContain('deriveNavMenus');
+  it('renders sidebar nav from authorized navItems with skeleton and no-menu empty state', () => {
+    expect(adminLayout).toContain('navItems');
+    expect(adminLayout).toContain('navLoading');
     expect(adminLayout).toContain('aria-label="管理后台菜单"');
     expect(adminLayout).toContain('aria-current=');
     expect(adminLayout).toContain('管理后台菜单');
+    expect(adminLayout).toContain('暂无可访问的管理菜单');
+    expect(adminLayout).toContain('请联系管理员为您的角色分配菜单权限。');
+    expect(adminLayout).not.toContain('useAdminMenus');
   });
 
   it('persists theme changes from the admin sidebar toggles (UI-20261224-05)', () => {

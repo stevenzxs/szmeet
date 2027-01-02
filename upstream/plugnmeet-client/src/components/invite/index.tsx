@@ -7,6 +7,7 @@ import { useAppSelector } from '../../store';
 import Modal from '../../helpers/ui/modal';
 import { getSessionToken } from '../../portal/api';
 import { buildMeetingLink } from '../../portal/scheduleUtils';
+import { captureMeetingNotesEnabledFromResponse } from '../../helpers/meetingNotesEntry';
 
 interface InviteDialogProps {
   show: boolean;
@@ -44,6 +45,9 @@ const InviteDialog: React.FC<InviteDialogProps> = ({ show, onClose }) => {
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
+        if (!cancelled && data) {
+          captureMeetingNotesEnabledFromResponse(data);
+        }
         if (!cancelled && data?.status) {
           setInfo({
             title: data.title || metaTitle || '',

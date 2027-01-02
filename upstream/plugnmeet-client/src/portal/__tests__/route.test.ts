@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { getHomeTab, getHomeTabHash, getManagerSection, getPortalRoute } from '../route';
+import {
+  getAuthorizedMenus,
+  getHomeTab,
+  getHomeTabHash,
+  getManagerSection,
+  getPortalRoute,
+  resolveManagerSection,
+  type AuthorizedMenuLike,
+} from '../route';
 import { readFileSync } from 'node:fs';
 
 describe('getPortalRoute', () => {
@@ -31,22 +39,39 @@ describe('getPortalRoute', () => {
 });
 
 describe('getManagerSection', () => {
-  it('defaults to users and resolves supported section queries', () => {
-    expect(getManagerSection('#/manager')).toBe('users');
+  it('returns null when the hash has no explicit supported section', () => {
+    expect(getManagerSection('#/manager')).toBeNull();
+    expect(getManagerSection('#/manager?section=unknown')).toBeNull();
     expect(getManagerSection('#/manager?section=users')).toBe('users');
     expect(getManagerSection('#/manager?section=scheduled')).toBe('scheduled');
     expect(getManagerSection('#/manager?section=permissions')).toBe('permissions');
     expect(getManagerSection('#/manager?section=menus')).toBe('menus');
     expect(getManagerSection('#/manager?section=history')).toBe('history');
+    expect(getManagerSection('#/manager?section=settings')).toBe('settings');
   });
 
-  it('maps legacy admin routes and defaults invalid sections to users', () => {
+  it('maps legacy admin routes', () => {
     expect(getManagerSection('#/admin/users')).toBe('users');
     expect(getManagerSection('#/admin/scheduled')).toBe('scheduled');
     expect(getManagerSection('#/admin/permissions')).toBe('permissions');
     expect(getManagerSection('#/admin/menus')).toBe('menus');
     expect(getManagerSection('#/admin/history')).toBe('history');
-    expect(getManagerSection('#/manager?section=unknown')).toBe('users');
+  });
+
+  it('resolves the default section from authorized menus by sort then builtin order', () => {
+    const menus: AuthorizedMenuLike[] = [
+      { key: 'settings', path: '/admin/settings', sort: 5, type: '菜单', status: '正常' },
+      { key: 'scheduled', path: '/admin/scheduled', sort: 1, type: '菜单', status: '正常' },
+      { key: 'users', path: '/admin/users', sort: 1, type: '菜单', status: '正常' },
+      { key: 'off', path: '/admin/history', sort: 0, type: '菜单', status: '停用' },
+    ];
+    const authorized = getAuthorizedMenus(menus);
+    expect(authorized.map((m) => m.key)).toEqual(['users', 'scheduled', 'settings']);
+    expect(resolveManagerSection(null, menus)).toBe('users');
+    expect(resolveManagerSection('settings', menus)).toBe('settings');
+    // Unauthorized requested section falls back to the smallest authorized menu.
+    expect(resolveManagerSection('permissions', menus)).toBe('users');
+    expect(resolveManagerSection(null, [])).toBeNull();
   });
 });
 
@@ -69,9 +94,10 @@ describe('admin manager shell contract', () => {
       'utf8',
     );
     expect(adminManager).toContain('<AdminLayout');
-    expect(adminManager).toContain('section ===');
+    expect(adminManager).toContain('resolvedSection');
     expect(adminManager).toContain('initialSection');
-    expect(adminManager).toContain('onSectionChange={setSection}');
+    expect(adminManager).toContain('resolveManagerSection');
+    expect(adminManager).toContain('onSectionChange={handleSectionChange}');
     expect(adminManager).toContain('role="status"');
     expect(adminManager).toContain('role="alert"');
     expect(adminManager).toContain('verifyAdmin()');

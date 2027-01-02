@@ -17,6 +17,7 @@ import { useMeetingSummaryDownload } from './hooks/useMeetingSummaryDownload';
 import { triggerRefreshWhiteboard } from '../../store/slices/whiteboard';
 import { updateIsSidePanelOpened } from '../../store/slices/roomSettingsSlice';
 import { getMediaServerConn } from '../../helpers/livekit/utils';
+import { isMeetingNotesEnabled } from '../../helpers/meetingNotes';
 
 import ActiveSpeakers from '../active-speakers';
 import MainView from './mainView';
@@ -38,7 +39,11 @@ const MainArea = () => {
   const mediaServerConn = getMediaServerConn();
   const minutesSession = useMinutesSessionSync();
   const summaryDownload = useMeetingSummaryDownload();
-  const minutesOpen = useAppSelector((state) => state.bottomIconsActivity.minutesOpen);
+  const minutesOpen = useAppSelector(
+    (state) =>
+      state.bottomIconsActivity.minutesOpen &&
+      isMeetingNotesEnabled(state.session.currentRoom.metadata),
+  );
 
   const { isRecorder, roomFeatures } = useMemo(() => {
     const session = store.getState().session;

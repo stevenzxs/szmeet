@@ -18,18 +18,20 @@ import { AiIconSVG } from '../../../../assets/Icons/AiIconSVG';
 import { ShareScreenIconSVG } from '../../../../assets/Icons/ShareScreenIconSVG';
 import useScreenshare from '../hooks/useScreenshare';
 import MenuItemHelper from './menuItemHelper';
+import { isMeetingNotesEnabled } from '../../../../helpers/meetingNotes';
 
 const IconsInMenu = () => {
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const {
     isScreenShareAllowed,
-    isMobileOrTablet,
-    hybrid,
     isActiveShare,
     isLocked: isScreenShareLocked,
     toggleScreenShare,
   } = useScreenshare();
+  const notesEnabled = useAppSelector((state) =>
+    isMeetingNotesEnabled(state.session.currentRoom.metadata),
+  );
 
   const { roomFeatures } = useMemo(() => {
     return {
@@ -80,6 +82,7 @@ const IconsInMenu = () => {
   );
   const isEnabledTranscription = useAppSelector(
     (state) =>
+      isMeetingNotesEnabled(state.session.currentRoom.metadata) &&
       !!state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.transcriptionFeatures
         ?.isEnabled,
   );
@@ -89,6 +92,7 @@ const IconsInMenu = () => {
 
   const isEnabledAiTextChat = useAppSelector(
     (state) =>
+      isMeetingNotesEnabled(state.session.currentRoom.metadata) &&
       !!state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.aiFeatures
         ?.aiTextChatFeatures?.isEnabled,
   );
@@ -114,7 +118,7 @@ const IconsInMenu = () => {
           customClass="md:hidden"
         />
       )}
-      {isScreenShareAllowed && !(isMobileOrTablet && !hybrid) && (
+      {isScreenShareAllowed && (
         <MenuItemHelper
           onClick={toggleScreenShare}
           icon={<ShareScreenIconSVG classes="w-auto h-4" />}
@@ -168,7 +172,7 @@ const IconsInMenu = () => {
           customClass="md:hidden"
         />
       )}
-      {isEnabledTranscription && (
+      {notesEnabled && isEnabledTranscription && (
         <MenuItemHelper
           onClick={toggleSpeechSettingOptionsModal}
           icon={<SpeechIconSVG classes="w-auto" />}
@@ -180,7 +184,7 @@ const IconsInMenu = () => {
           isActive={isActiveDisplaySpeechSettingOptionsModal}
         />
       )}
-      {isEnabledAiTextChat && (
+      {notesEnabled && isEnabledAiTextChat && (
         <MenuItemHelper
           onClick={toggleAiTextChatPanel}
           icon={<AiIconSVG classes="w-auto" />}

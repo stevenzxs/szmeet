@@ -5,6 +5,7 @@ import { InsightsUserSessionAction } from 'plugnmeet-protocol-js';
 import { store, useAppDispatch, useAppSelector } from '../../store';
 import SpeechSettingsModal from './speech-settings-modal';
 import { updateSelectedSubtitleLang } from '../../store/slices/speechServicesSlice';
+import { isMeetingNotesEnabled } from '../../helpers/meetingNotes';
 
 import SubtitleTextsHistory from './displays/history';
 import LiveSubtitle from './displays/liveSubtitle';
@@ -27,8 +28,12 @@ const TranslationTranscription = () => {
     (state) =>
       state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.transcriptionFeatures,
   );
+  const meetingNotesEnabled = useAppSelector((state) =>
+    isMeetingNotesEnabled(state.session.currentRoom.metadata),
+  );
   const isTranscriptionEnabled = useAppSelector(
     (state) =>
+      isMeetingNotesEnabled(state.session.currentRoom.metadata) &&
       !!state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.transcriptionFeatures
         ?.isEnabled,
   );
@@ -147,6 +152,10 @@ const TranslationTranscription = () => {
     }
     // oxlint-disable-next-line exhaustive-deps, react/exhaustive-effect-dependencies
   }, [enabledSpeechSynthesis]);
+
+  if (!meetingNotesEnabled) {
+    return null;
+  }
 
   return (
     transcriptionFeatures &&

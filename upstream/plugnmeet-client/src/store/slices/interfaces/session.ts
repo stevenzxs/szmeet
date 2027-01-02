@@ -33,7 +33,10 @@ export interface ICurrentUser {
   metadata?: ICurrentUserMetadata;
 }
 
-export type IRoomMetadata = RoomMetadata;
+export type IRoomMetadata = RoomMetadata & {
+  /** Room-scoped meeting notes availability; missing means enabled. */
+  meetingNotesEnabled?: boolean;
+};
 export type ICurrentUserMetadata = UserMetadata;
 
 export interface ICurrentRoom {

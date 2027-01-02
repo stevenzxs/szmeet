@@ -26,7 +26,9 @@ import {
 import { Input } from '../../components/ui/input';
 import { cn } from '../../lib/utils';
 import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
+import { useAdminPermissions } from '../adminSession';
 import { buildMeetingLink } from '../scheduleUtils';
+import { rememberMeetingNotesEnabledForToken } from '../../helpers/meetingNotesEntry';
 import { ErrorBanner } from '../ui';
 
 type StatusFilter = 'all' | 'upcoming' | 'ended';
@@ -59,6 +61,8 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
   const [showSchedule, setShowSchedule] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ScheduledMeeting | null>(null);
   const { view, setView } = useAdminViewPreference('scheduled');
+  const { can } = useAdminPermissions();
+  const canCancel = can('scheduled:cancel');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -92,14 +96,25 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
   const enter = async (m: ScheduledMeeting) => {
     try {
       const hostKey = sessionStorage.getItem(`pnm_host_key_${m.room_id}`) || undefined;
-      const res = await apiRequest<{ token: string }>('/api/v1/meetings/join', {
-        method: 'POST',
-        auth: true,
-        body: { room_id: m.room_id, ...(hostKey ? { host_key: hostKey } : {}) },
-      });
+      const res = await apiRequest<{ token: string; meetingNotesEnabled?: boolean }>(
+        '/api/v1/meetings/join',
+        {
+          method: 'POST',
+          auth: true,
+          body: { room_id: m.room_id, ...(hostKey ? { host_key: hostKey } : {}) },
+        },
+      );
+      const resolvedNotesFlag = rememberMeetingNotesEnabledForToken(
+        res.token,
+        res.meetingNotesEnabled,
+      );
+      const notesQuery =
+        typeof resolvedNotesFlag === 'boolean'
+          ? `&meeting_notes_enabled=${resolvedNotesFlag ? 'true' : 'false'}`
+          : '';
       // UI-20261224-06：新开窗口/标签页进入会议室，原管理页停留在 #/manager 不跳走。
       window.open(
-        `${window.location.origin}/?access_token=${encodeURIComponent(res.token)}`,
+        `${window.location.origin}/?access_token=${encodeURIComponent(res.token)}${notesQuery}`,
         '_blank',
         'noopener,noreferrer',
       );
@@ -149,10 +164,12 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
         <Video width={15} height={15} aria-hidden="true" />
         进入会议
       </Button>
-      <Button variant="dangerGhost" onClick={() => setDeleteTarget(m)}>
-        <Trash width={15} height={15} aria-hidden="true" />
-        取消
-      </Button>
+      {canCancel && (
+        <Button variant="dangerGhost" onClick={() => setDeleteTarget(m)}>
+          <Trash width={15} height={15} aria-hidden="true" />
+          取消
+        </Button>
+      )}
     </div>
   );
 
@@ -248,9 +265,11 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => copyLink(m)}>复制链接</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => enter(m)}>进入会议</DropdownMenuItem>
-                        <DropdownMenuItem destructive onClick={() => setDeleteTarget(m)}>
-                          取消预定
-                        </DropdownMenuItem>
+                        {canCancel && (
+                          <DropdownMenuItem destructive onClick={() => setDeleteTarget(m)}>
+                            取消预定
+                          </DropdownMenuItem>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -324,7 +343,7 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
         />
       )}
 
-      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+      {canCancel && <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="text-lg">删除会议预定</DialogTitle>
@@ -341,7 +360,7 @@ const AdminScheduledPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) 
             </Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
     </div>
   );
 };

@@ -9,6 +9,7 @@ import {
   translationLangsMap,
 } from '../translation-transcription/helpers/supportedLangs';
 import { updateSelectedChatTransLang } from '../../store/slices/roomSettingsSlice';
+import { isMeetingNotesEnabled } from '../../helpers/meetingNotes';
 
 interface LanguageInfo {
   title: string;
@@ -17,6 +18,9 @@ interface LanguageInfo {
 
 const ChatTranslation = () => {
   const dispatch = useAppDispatch();
+  const meetingNotesEnabled = useAppSelector((state) =>
+    isMeetingNotesEnabled(state.session.currentRoom.metadata),
+  );
   const chatTranslationFeatures = useAppSelector(
     (state) =>
       state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.chatTranslationFeatures,
@@ -26,7 +30,7 @@ const ChatTranslation = () => {
   const [transLangs, setTransLangs] = useState<LanguageInfo[]>([]);
 
   useEffect(() => {
-    if (!chatTranslationFeatures?.isEnabled) {
+    if (!meetingNotesEnabled || !chatTranslationFeatures?.isEnabled) {
       setSelectedLanguage(undefined);
       return;
     }
@@ -45,13 +49,14 @@ const ChatTranslation = () => {
         setSelectedLanguage(defaultLangObject);
       }
     });
-  }, [chatTranslationFeatures]);
+  }, [chatTranslationFeatures, meetingNotesEnabled]);
 
   useEffect(() => {
     dispatch(updateSelectedChatTransLang(selectedLanguage?.code ?? ''));
   }, [dispatch, selectedLanguage]);
 
   return (
+    meetingNotesEnabled &&
     chatTranslationFeatures?.isEnabled &&
     transLangs.length > 0 && (
       <Listbox value={selectedLanguage} onChange={setSelectedLanguage}>

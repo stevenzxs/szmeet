@@ -3,7 +3,7 @@ import type { PortalTheme } from './theme';
 
 const route = '/api/v1/admin/system-settings';
 
-export type Provider = 'bailian' | 'management-platform';
+export type Provider = 'bailian' | 'management-platform' | 'off';
 export type Encryption = 'NONE' | 'STARTTLS' | 'SSL/TLS';
 
 export interface SmtpSettings {
@@ -51,7 +51,7 @@ export interface MeetingNotes {
 type NotesUpdate =
   | { enabled: boolean }
   | { prompt: string }
-  | { provider: Provider }
+  | { provider: Provider; enabled?: boolean }
   | {
       configProvider: 'bailian';
       config: Partial<BailianFields & { asrApiKey: string | null; llmApiKey: string | null }>;

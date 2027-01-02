@@ -1,12 +1,20 @@
 import { extractRetryAfterSecondsFromBody, parseRetryAfterSeconds } from './retryAfter';
+import type { AdminMenuDto } from './adminMenus';
 
 export interface PortalUser {
   id: number;
   username: string;
   email: string;
-  role: 'admin' | 'user';
+  chineseName?: string;
+  role: string;
   status?: 'active' | 'disabled';
   created_at?: string;
+}
+
+export interface AuthMeResponse {
+  user: PortalUser;
+  menus?: AdminMenuDto[];
+  permissions?: string[];
 }
 
 export interface AuthResponse {

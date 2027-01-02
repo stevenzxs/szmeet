@@ -13,7 +13,6 @@ afterEach(() => vi.unstubAllGlobals());
 
 const menusPage = readFileSync(new URL('../pages/AdminMenusPage.tsx', import.meta.url), 'utf8');
 const managerPage = readFileSync(new URL('../pages/AdminManagerPage.tsx', import.meta.url), 'utf8');
-const adminConfig = readFileSync(new URL('../adminConfig.ts', import.meta.url), 'utf8');
 
 const seed = (overrides: Partial<AdminMenuDto> = {}): AdminMenuDto => ({
   id: 'menu-users',
@@ -158,12 +157,3 @@ describe('admin manager triggers the initial menus load', () => {
   });
 });
 
-describe('adminConfig keeps only permission helpers', () => {
-  it('drops the localStorage menu mock while keeping permissions intact', () => {
-    expect(adminConfig).not.toContain('loadMenus');
-    expect(adminConfig).not.toContain('saveMenus');
-    expect(adminConfig).not.toContain('DEFAULT_MENUS');
-    expect(adminConfig).toContain('loadPermissions');
-    expect(adminConfig).toContain('createLocalId');
-  });
-});

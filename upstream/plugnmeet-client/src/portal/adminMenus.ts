@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { apiRequest } from './api';
-import type { ManagerSection } from './route';
+import {
+  getAuthorizedMenus,
+  resolveMenuSectionForRoute,
+  type ManagerSection,
+} from './route';
 
 export type MenuTypeValue = '目录' | '菜单' | '按钮';
 export type MenuStatusValue = '正常' | '停用';
@@ -32,25 +36,8 @@ export function sortMenus<T extends { sort: number }>(menus: T[]): T[] {
   return [...menus].sort((a, b) => a.sort - b.sort);
 }
 
-const NAV_KEY_SECTIONS: Record<string, ManagerSection> = {
-  users: 'users',
-  scheduled: 'scheduled',
-  permissions: 'permissions',
-  menus: 'menus',
-  history: 'history',
-  settings: 'settings',
-};
-
-/** 将菜单映射到内置管理模块；无法映射的自定义菜单不进入左侧导航（避免死路由）。 */
 export function resolveMenuSection(menu: { key: string; path: string }): ManagerSection | null {
-  if (NAV_KEY_SECTIONS[menu.key]) return NAV_KEY_SECTIONS[menu.key];
-  const path = menu.path || '';
-  const match = path.match(/\/admin\/([a-z-]+)/);
-  if (match && NAV_KEY_SECTIONS[match[1]]) return NAV_KEY_SECTIONS[match[1]];
-  const query = path.includes('?') ? path.slice(path.indexOf('?') + 1) : '';
-  const section = new URLSearchParams(query).get('section');
-  if (section && NAV_KEY_SECTIONS[section]) return NAV_KEY_SECTIONS[section];
-  return null;
+  return resolveMenuSectionForRoute(menu);
 }
 
 export interface AdminNavItem {
@@ -59,10 +46,9 @@ export interface AdminNavItem {
   section: ManagerSection;
 }
 
-/** 左侧导航渲染规则：非按钮、未停用、按 sort 升序，仅保留可映射到内置模块的菜单。 */
+/** 左侧导航渲染规则：已授权、非按钮、未停用、按 sort 升序（同 sort 按内置顺序），仅保留可映射到内置模块的菜单。 */
 export function deriveNavMenus(menus: AdminMenuDto[]): AdminNavItem[] {
-  return sortMenus(menus)
-    .filter((menu) => menu.type !== '按钮' && menu.status !== '停用')
+  return getAuthorizedMenus(menus)
     .map((menu) => ({ key: menu.key, name: menu.name, section: resolveMenuSection(menu) }))
     .filter((item): item is AdminNavItem => item.section !== null);
 }

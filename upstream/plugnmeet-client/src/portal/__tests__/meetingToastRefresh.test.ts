@@ -12,7 +12,7 @@ describe('admin scheduled page 进入会议新开窗口 (UI-20261224-06)', () =>
     expect(scheduledPage).toContain('/api/v1/meetings/join');
     expect(scheduledPage).toContain('window.open(');
     expect(scheduledPage).toContain(
-      '`${window.location.origin}/?access_token=${encodeURIComponent(res.token)}`',
+      '`${window.location.origin}/?access_token=${encodeURIComponent(res.token)}${notesQuery}`',
     );
     expect(scheduledPage).toContain("'_blank'");
     expect(scheduledPage).toContain("'noopener,noreferrer'");

@@ -4,10 +4,14 @@ import React, { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockState } = vi.hoisted(() => ({
+const { mockState, toastMock } = vi.hoisted(() => ({
+  toastMock: vi.fn(),
   mockState: {
     session: {
-      currentRoom: { sid: 'room-sid' as string | null },
+      currentRoom: {
+        sid: 'room-sid' as string | null,
+        metadata: undefined as { meetingNotesEnabled?: boolean } | undefined,
+      },
       currentUser: { metadata: { isAdmin: true } } as
         | { metadata: { isAdmin: boolean } }
         | undefined,
@@ -51,6 +55,11 @@ vi.mock('../../../../helpers/api/minutesAPI', () => {
 vi.mock('../../../../portal/minutesDownload', () => ({
   triggerMinutesDownload: vi.fn(),
 }));
+
+vi.mock('../../../../helpers/meetingToast', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../helpers/meetingToast')>();
+  return { ...actual, showMeetingNotesDisabledToast: toastMock };
+});
 
 import { MeetingSummaryError, requestMeetingSummary } from '../../../../helpers/api/minutesAPI';
 import { triggerMinutesDownload } from '../../../../portal/minutesDownload';
@@ -100,6 +109,7 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     mockState.session.currentRoom.sid = 'room-sid';
+    mockState.session.currentRoom.metadata = undefined;
     mockState.session.currentUser = { metadata: { isAdmin: true } };
     mockState.minutesPanel.items = [
       { kind: 'transcript', completedText: '大家好。', partialText: '', text: '' },
@@ -170,6 +180,27 @@ describe('useMeetingSummaryDownload (UI-20261226-05)', () => {
     });
     expect(request).toHaveBeenCalledOnce();
     expect(trigger).toHaveBeenCalledOnce();
+  });
+
+  it('shows the disabled toast and never POSTs when meeting notes are disabled', async () => {
+    mockState.session.currentRoom.metadata = { meetingNotesEnabled: false };
+    await act(async () => {
+      await hook().download();
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(trigger).not.toHaveBeenCalled();
+    expect(toastMock).toHaveBeenCalledOnce();
+    expect(hook().pending).toBe(false);
+  });
+
+  it('maps MEETING_NOTES_DISABLED to the exact message without downloading', async () => {
+    request.mockRejectedValue(new MeetingSummaryError(403, 'MEETING_NOTES_DISABLED'));
+    await act(async () => {
+      await hook().download();
+    });
+    expect(hook().error).toBe('会议纪要已关闭，请联系管理员');
+    expect(hook().pending).toBe(false);
+    expect(trigger).not.toHaveBeenCalled();
   });
 
   it('shows progress and ignores repeated clicks while the request is in flight', async () => {

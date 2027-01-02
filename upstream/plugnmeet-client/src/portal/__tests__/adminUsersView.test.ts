@@ -16,9 +16,11 @@ describe('AdminUsersPage dual view contract', () => {
 
   it('retains existing user management operations in both presentations', () => {
     expect(usersPage).toContain('setShowCreate(true)');
-    expect(usersPage.match(/setConfirmTarget\(u\)/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(usersPage.match(/openEdit\(u\)/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(usersPage.match(/openDelete\(u\)/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(usersPage).toContain('renderRowActions');
+    expect(usersPage.match(/setConfirmTarget\(u\)/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(usersPage.match(/openEdit\(u\)/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(usersPage.match(/openDelete\(u\)/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(usersPage.match(/renderRowActions\(u\)/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
   it('renders 32x32 icon actions for edit/disable/delete in table rows and cards', () => {
@@ -36,8 +38,9 @@ describe('AdminUsersPage edit user dialog contract (UI-20261224-05)', () => {
     expect(usersPage).toContain('id="edit-user-email"');
     expect(usersPage).toContain('id="edit-user-role"');
     expect(usersPage).toContain('aria-label="角色"');
-    expect(usersPage).toContain('<SelectItem value="admin">管理员</SelectItem>');
-    expect(usersPage).toContain('<SelectItem value="user">普通用户</SelectItem>');
+    expect(usersPage).toContain('roleDisplayName(item)');
+    expect(usersPage).toContain('getAdminRoles()');
+    expect(usersPage).not.toContain('<SelectItem value="admin">管理员</SelectItem>');
   });
 
   it('offers an optional new password field and validates 8-72 chars', () => {

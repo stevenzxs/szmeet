@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { store, useAppSelector } from '../../../store';
 import { MeetingSummaryError, requestMeetingSummary } from '../../../helpers/api/minutesAPI';
+import { isMeetingNotesEnabled } from '../../../helpers/meetingNotes';
+import { showMeetingNotesDisabledToast } from '../../../helpers/meetingToast';
 import { triggerMinutesDownload } from '../../../portal/minutesDownload';
 
 /**
@@ -15,6 +17,9 @@ export function getMeetingSummaryErrorMessage(
   status?: number,
   code?: string,
 ): string {
+  if (code === 'MEETING_NOTES_DISABLED') {
+    return t('productRoom.minutes.disabled', '会议纪要已关闭，请联系管理员');
+  }
   if (status === 409 && code === 'no_transcript') {
     return t('productRoom.minutes.downloadNoTranscript', '暂无可用转写，无法生成会议纪要');
   }
@@ -67,6 +72,10 @@ export function useMeetingSummaryDownload() {
     // endpoint enforces the same permission; this guard keeps other attendees
     // from issuing any request.
     if (store.getState().session.currentUser?.metadata?.isAdmin !== true) return;
+    if (!isMeetingNotesEnabled()) {
+      showMeetingNotesDisabledToast();
+      return;
+    }
     if (active.current || remoteLocked) return;
     const controller = new AbortController();
     active.current = controller;

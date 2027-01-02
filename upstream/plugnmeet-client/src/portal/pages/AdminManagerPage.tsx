@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { apiRequest, PortalUser } from '../api';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { apiRequest, AuthMeResponse, PortalUser } from '../api';
 import { checkAdminAccess } from '../adminAccess';
 import { clearLegacyMenus, refreshAdminMenus } from '../adminMenus';
+import { AdminSessionProvider, createAdminSessionValue } from '../adminSession';
 import AdminLayout from '../components/AdminLayout';
 import { ErrorBanner, SecondaryButton } from '../ui';
 import AdminUsersPage from './AdminUsersPage';
@@ -10,7 +11,8 @@ import AdminPermissionsPage from './AdminPermissionsPage';
 import AdminMenusPage from './AdminMenusPage';
 import AdminHistoryPage from './AdminHistoryPage';
 import AdminSystemSettingsPage from './AdminSystemSettingsPage';
-import type { ManagerSection } from '../route';
+import { deriveNavMenus, type AdminNavItem } from '../adminMenus';
+import { getAuthorizedMenus, resolveManagerSection, type ManagerSection } from '../route';
 
 const sectionContent: Record<ManagerSection, { title: string; subtitle: string }> = {
   users: { title: '用户管理', subtitle: '管理系统账户、角色状态与登录密码' },
@@ -24,8 +26,21 @@ const sectionContent: Record<ManagerSection, { title: string; subtitle: string }
   settings: { title: '系统设置', subtitle: '管理外观、邮箱 SMTP 与会议纪要服务' },
 };
 
-const AdminManagerPage: React.FC<{ initialSection: ManagerSection }> = ({ initialSection }) => {
-  const [section, setSection] = useState(initialSection);
+function replaceManagerHash(section: ManagerSection | null): void {
+  if (typeof window === 'undefined') return;
+  const target = section ? `#/manager?section=${section}` : '#/manager';
+  if (window.location.hash === target) return;
+  try {
+    window.history.replaceState(null, '', target);
+  } catch {
+    window.location.hash = target;
+  }
+}
+
+const AdminManagerPage: React.FC<{ initialSection: ManagerSection | null }> = ({
+  initialSection,
+}) => {
+  const [section, setSection] = useState<ManagerSection | null>(initialSection);
   useEffect(() => {
     setSection(initialSection);
   }, [initialSection]);
@@ -34,13 +49,18 @@ const AdminManagerPage: React.FC<{ initialSection: ManagerSection }> = ({ initia
   );
   const [error, setError] = useState('');
   const [adminUser, setAdminUser] = useState<PortalUser | null>(null);
-  const { title, subtitle } = sectionContent[section];
+  const [menus, setMenus] = useState<AuthMeResponse['menus']>([]);
+  const [permissions, setPermissions] = useState<string[]>([]);
 
   const verifyAdmin = useCallback(async () => {
     setAccessState('checking');
     setError('');
+    let menusFromSession: AuthMeResponse['menus'] = [];
+    let permissionsFromSession: string[] = [];
     const result = await checkAdminAccess(async () => {
-      const response = await apiRequest<{ user: PortalUser }>('/api/v1/auth/me', { auth: true });
+      const response = await apiRequest<AuthMeResponse>('/api/v1/auth/me', { auth: true });
+      menusFromSession = Array.isArray(response.menus) ? response.menus : [];
+      permissionsFromSession = Array.isArray(response.permissions) ? response.permissions : [];
       return response.user;
     });
     if (result.state === 'unauthorized') {
@@ -59,17 +79,68 @@ const AdminManagerPage: React.FC<{ initialSection: ManagerSection }> = ({ initia
       return;
     }
     setAdminUser(result.user);
+    setMenus(menusFromSession);
+    setPermissions(permissionsFromSession);
     setAccessState('authorized');
-    // 菜单数据源为后端（UI-20261224-05）：授权后拉取首屏菜单并清理历史 localStorage 缓存。
+    // 菜单数据源为后端（UI-20261224-05）：授权后清理历史 localStorage 缓存。
     clearLegacyMenus(typeof window === 'undefined' ? undefined : window.localStorage);
-    void refreshAdminMenus().catch(() => {
-      // 列表加载失败时由左侧导航的内置回退保证可用，错误在菜单管理页呈现。
+    const sessionValue = createAdminSessionValue({
+      user: result.user,
+      menus: menusFromSession || [],
+      permissions: permissionsFromSession,
     });
+    // 左侧导航使用 /auth/me 的已授权菜单；菜单管理页共享 store 需要显式拉取。
+    if (sessionValue.hasMenu('menus') || sessionValue.can('menus:read')) {
+      void refreshAdminMenus().catch(() => {
+        // 错误在菜单管理页呈现。
+      });
+    }
   }, []);
 
   useEffect(() => {
     void verifyAdmin();
   }, [verifyAdmin]);
+
+  const sessionValue = useMemo(
+    () =>
+      adminUser
+        ? createAdminSessionValue({
+            user: adminUser,
+            menus: menus || [],
+            permissions,
+          })
+        : null,
+    [adminUser, menus, permissions],
+  );
+
+  const authorizedMenus = useMemo(() => getAuthorizedMenus(menus || []), [menus]);
+  const navItems: AdminNavItem[] = useMemo(
+    () => (menus ? deriveNavMenus(menus) : []),
+    [menus],
+  );
+  const resolvedSection = useMemo(
+    () => resolveManagerSection(section, authorizedMenus),
+    [section, authorizedMenus],
+  );
+
+  // 默认落地页解析：无 section / 未知 / 无权限时选已授权菜单中 sort 最小项并替换地址。
+  useEffect(() => {
+    if (accessState !== 'authorized') return;
+    if (resolvedSection) {
+      if (resolvedSection !== section) setSection(resolvedSection);
+      const target = `#/manager?section=${resolvedSection}`;
+      if (window.location.hash !== target) replaceManagerHash(resolvedSection);
+    } else if (window.location.hash !== '#/manager') {
+      replaceManagerHash(null);
+    }
+  }, [accessState, resolvedSection, section]);
+
+  const handleSectionChange = useCallback((next: ManagerSection) => {
+    setSection(next);
+    replaceManagerHash(next);
+  }, []);
+
+  const content = resolvedSection ? sectionContent[resolvedSection] : null;
 
   return (
     <div className="min-h-screen bg-suite-bg text-center text-xs text-suite-muted dark:bg-suite-bg-dark dark:text-suite-muted-dark">
@@ -91,20 +162,23 @@ const AdminManagerPage: React.FC<{ initialSection: ManagerSection }> = ({ initia
           正在返回会议首页…
         </p>
       )}
-      {accessState === 'authorized' && (
-        <AdminLayout
-          active={section}
-          onSectionChange={setSection}
-          title={title}
-          subtitle={subtitle}
-        >
-          {section === 'users' && <AdminUsersPage adminUser={adminUser!} />}
-          {section === 'scheduled' && <AdminScheduledPage adminUser={adminUser!} />}
-          {section === 'permissions' && <AdminPermissionsPage />}
-          {section === 'menus' && <AdminMenusPage />}
-          {section === 'history' && <AdminHistoryPage />}
-          {section === 'settings' && <AdminSystemSettingsPage />}
-        </AdminLayout>
+      {accessState === 'authorized' && adminUser && sessionValue && (
+        <AdminSessionProvider value={sessionValue}>
+          <AdminLayout
+            active={resolvedSection}
+            navItems={navItems}
+            onSectionChange={handleSectionChange}
+            title={content?.title ?? '管理后台'}
+            subtitle={content?.subtitle ?? '管理后台'}
+          >
+            {resolvedSection === 'users' && <AdminUsersPage adminUser={adminUser} />}
+            {resolvedSection === 'scheduled' && <AdminScheduledPage adminUser={adminUser} />}
+            {resolvedSection === 'permissions' && <AdminPermissionsPage />}
+            {resolvedSection === 'menus' && <AdminMenusPage />}
+            {resolvedSection === 'history' && <AdminHistoryPage />}
+            {resolvedSection === 'settings' && <AdminSystemSettingsPage />}
+          </AdminLayout>
+        </AdminSessionProvider>
       )}
     </div>
   );

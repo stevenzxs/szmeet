@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { store, useAppDispatch, useAppSelector } from '../../../store';
 import { updateIsActiveInsightsAiTextChat } from '../../../store/slices/bottomIconsActivitySlice';
 import { AiIconSVG } from '../../../assets/Icons/AiIconSVG';
+import { isMeetingNotesEnabled } from '../../../helpers/meetingNotes';
 
 const InsightsAiTextChatIcon = () => {
   const dispatch = useAppDispatch();
@@ -18,6 +19,7 @@ const InsightsAiTextChatIcon = () => {
 
   const isEnabled = useAppSelector(
     (state) =>
+      isMeetingNotesEnabled(state.session.currentRoom.metadata) &&
       state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.aiFeatures
         ?.aiTextChatFeatures?.isEnabled,
   );

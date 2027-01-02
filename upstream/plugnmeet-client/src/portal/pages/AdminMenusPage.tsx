@@ -15,6 +15,7 @@ import AdminDataCard from '../components/admin/AdminDataCard';
 import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
 import AdminPagination, { clampPage } from '../components/admin/AdminPagination';
 import TableIconButton from '../components/admin/TableIconButton';
+import { useAdminPermissions } from '../adminSession';
 import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -77,6 +78,9 @@ const AdminMenusPage: React.FC = () => {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const { view, setView } = useAdminViewPreference('menus');
+  const { can } = useAdminPermissions();
+  const canCreate = can('menus:create');
+  const canUpdate = can('menus:update');
   const [page, setPage] = useState(1);
 
   const sorted = useMemo(() => sortMenus(menus), [menus]);
@@ -187,10 +191,12 @@ const AdminMenusPage: React.FC = () => {
 
       <AdminDataCard
         action={
-          <Button onClick={() => openCreate()}>
-            <Plus width={15} height={15} aria-hidden="true" />
-            新增菜单
-          </Button>
+          canCreate ? (
+            <Button onClick={() => openCreate()}>
+              <Plus width={15} height={15} aria-hidden="true" />
+              新增菜单
+            </Button>
+          ) : undefined
         }
         toolbar={<AdminViewToggle value={view} onChange={setView} label="菜单列表显示方式" />}
         footer={
@@ -247,15 +253,17 @@ const AdminMenusPage: React.FC = () => {
                     <TableCell>{it.status}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <TableIconButton
-                          label={`编辑 ${it.name}`}
-                          icon={Pencil}
-                          onClick={() => {
-                            setError('');
-                            setEditing(toFormState(it));
-                          }}
-                        />
-                        {it.type === '目录' && (
+                        {canUpdate && (
+                          <TableIconButton
+                            label={`编辑 ${it.name}`}
+                            icon={Pencil}
+                            onClick={() => {
+                              setError('');
+                              setEditing(toFormState(it));
+                            }}
+                          />
+                        )}
+                        {canCreate && it.type === '目录' && (
                           <TableIconButton
                             label={`为 ${it.name} 新增子菜单`}
                             icon={Plus}
@@ -279,15 +287,17 @@ const AdminMenusPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm text-suite-text dark:text-suite-text-dark">{it.name}</h2>
                   <div className="flex items-center gap-1">
-                    <TableIconButton
-                      label={`编辑 ${it.name}`}
-                      icon={Pencil}
-                      onClick={() => {
-                        setError('');
-                        setEditing(toFormState(it));
-                      }}
-                    />
-                    {it.type === '目录' && (
+                    {canUpdate && (
+                      <TableIconButton
+                        label={`编辑 ${it.name}`}
+                        icon={Pencil}
+                        onClick={() => {
+                          setError('');
+                          setEditing(toFormState(it));
+                        }}
+                      />
+                    )}
+                    {canCreate && it.type === '目录' && (
                       <TableIconButton
                         label={`为 ${it.name} 新增子菜单`}
                         icon={Plus}
