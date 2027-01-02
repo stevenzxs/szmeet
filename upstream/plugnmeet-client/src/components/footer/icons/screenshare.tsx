@@ -9,7 +9,6 @@ const ScreenshareIcon = () => {
   const { t } = useTranslation();
   const {
     isScreenShareAllowed,
-    isMobileOrTablet,
     showTooltip,
     hybrid,
     nativeAvailable,
@@ -32,7 +31,7 @@ const ScreenshareIcon = () => {
   };
 
   const wrapperClasses = clsx(
-    'share-screen hidden md:block relative footer-icon cursor-pointer w-11 3xl:w-[52px] h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4',
+    'share-screen relative footer-icon cursor-pointer w-11 3xl:w-[52px] h-11 3xl:h-[52px] rounded-[15px] 3xl:rounded-[18px] border-[3px] 3xl:border-4',
     {
       'focus-ring': true,
       'border-[rgba(124,206,247,0.25)] dark:border-Gray-800': isActiveShare,
@@ -48,15 +47,10 @@ const ScreenshareIcon = () => {
       'bg-gray-100 dark:bg-Gray-700': isActiveShare,
       'bg-white dark:bg-Gray-800': !isActiveShare,
       '!border-Red-200 dark:!border-Red-400 text-Red-400': isLocked,
-      'cursor-not-allowed opacity-50': hybrid && !nativeAvailable && !isLocked,
     },
   );
 
   if (!isScreenShareAllowed) {
-    return null;
-  }
-
-  if (isMobileOrTablet && !hybrid) {
     return null;
   }
 

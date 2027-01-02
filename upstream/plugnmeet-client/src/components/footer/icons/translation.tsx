@@ -6,6 +6,7 @@ import { SpeechIconSVG } from '../../../assets/Icons/SpeechIconSVG';
 import { store, useAppDispatch, useAppSelector } from '../../../store';
 import { updateDisplaySpeechSettingOptionsModal } from '../../../store/slices/bottomIconsActivitySlice';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../ui/tooltip';
+import { isMeetingNotesEnabled } from '../../../helpers/meetingNotes';
 
 const Translation = () => {
   const dispatch = useAppDispatch();
@@ -23,6 +24,7 @@ const Translation = () => {
   );
   const isEnabled = useAppSelector(
     (state) =>
+      isMeetingNotesEnabled(state.session.currentRoom.metadata) &&
       !!state.session.currentRoom.metadata?.roomFeatures?.insightsFeatures?.transcriptionFeatures
         ?.isEnabled,
   );

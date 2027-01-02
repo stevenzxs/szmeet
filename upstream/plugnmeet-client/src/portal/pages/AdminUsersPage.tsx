@@ -1,13 +1,24 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Ban, Check, Loader, Pencil, Plus, Trash } from '@ricons/tabler';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Ban, Check, Key, Loader, Pencil, Plus, Trash } from '@ricons/tabler';
 import { apiRequest, PortalUser } from '../api';
-import CreateUserDialog from '../components/CreateUserDialog';
+import {
+  getAdminRoles,
+  roleDisplayName,
+  type AdminRole,
+} from '../adminRoles';
+import { useAdminPermissions } from '../adminSession';
+import CreateUserDialog, {
+  CHINESE_NAME_HINT,
+  CHINESE_NAME_PLACEHOLDER,
+  validateChineseName,
+} from '../components/CreateUserDialog';
 import AdminViewToggle from '../components/AdminViewToggle';
 import AdminDataCard from '../components/admin/AdminDataCard';
 import AdminFilterBar, { filterInputCls, filterLabelCls } from '../components/admin/AdminFilterBar';
 import AdminPagination from '../components/admin/AdminPagination';
 import TableIconButton from '../components/admin/TableIconButton';
 import { useAdminViewPreference } from '../hooks/useAdminViewPreference';
+import { showToast } from '../toast';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,
@@ -43,6 +54,31 @@ interface UserListResponse {
   users: PortalUser[];
 }
 
+const FALLBACK_ROLES: AdminRole[] = [
+  {
+    id: 'builtin-admin',
+    code: 'admin',
+    name: '管理员',
+    description: '',
+    isBuiltin: true,
+    status: 'active',
+    userCount: 0,
+    menuKeys: [],
+    permissionCodes: [],
+  },
+  {
+    id: 'builtin-user',
+    code: 'user',
+    name: '普通用户',
+    description: '',
+    isBuiltin: true,
+    status: 'active',
+    userCount: 0,
+    menuKeys: [],
+    permissionCodes: [],
+  },
+];
+
 function formatDate(iso?: string): string {
   if (!iso) return '-';
   const d = new Date(iso);
@@ -69,29 +105,75 @@ const LoadingOverlay: React.FC = () => (
 );
 
 const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
+  const { can } = useAdminPermissions();
   const [users, setUsers] = useState<PortalUser[]>([]);
+  const [roles, setRoles] = useState<AdminRole[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState('');
+  const [chineseNameFilter, setChineseNameFilter] = useState('');
   const [emailFilter, setEmailFilter] = useState('');
   const [role, setRole] = useState('all');
   const [status, setStatus] = useState('all');
-  const [applied, setApplied] = useState({ keyword: '', email: '', role: 'all', status: 'all' });
+  const [applied, setApplied] = useState({
+    keyword: '',
+    chineseName: '',
+    email: '',
+    role: 'all',
+    status: 'all',
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<PortalUser | null>(null);
   const [editTarget, setEditTarget] = useState<PortalUser | null>(null);
+  const [editChineseName, setEditChineseName] = useState('');
   const [editEmail, setEditEmail] = useState('');
-  const [editRole, setEditRole] = useState<'admin' | 'user'>('user');
+  const [editRole, setEditRole] = useState('user');
   const [editPassword, setEditPassword] = useState('');
   const [editError, setEditError] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [resetTarget, setResetTarget] = useState<PortalUser | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetting, setResetting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PortalUser | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const { view, setView } = useAdminViewPreference('users');
   const pageSize = 10;
+
+  useEffect(() => {
+    if (!can('roles:read')) return;
+    let active = true;
+    getAdminRoles()
+      .then((list) => {
+        if (active) setRoles(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [can]);
+
+  const availableRoles = useMemo(() => {
+    const source = roles.length ? roles : FALLBACK_ROLES;
+    const enabled = source.filter((item) => item.status === 'active');
+    return enabled.length ? enabled : FALLBACK_ROLES;
+  }, [roles]);
+
+  const allRoles = roles.length ? roles : FALLBACK_ROLES;
+
+  const roleText = useCallback(
+    (code: string) => {
+      const found = allRoles.find((item) => item.code === code);
+      if (found) return found.name || code;
+      if (code === 'admin') return '管理员';
+      if (code === 'user') return '普通用户';
+      return code;
+    },
+    [allRoles],
+  );
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -99,7 +181,8 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
     try {
       const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
       if (applied.keyword.trim()) params.set('keyword', applied.keyword.trim());
-      // 邮箱筛选由后端 SQL LIKE 全量匹配并计入 total，避免只对当前页二次过滤导致跨页搜不到。
+      // 邮箱/中文名筛选由后端 SQL LIKE 全量匹配并计入 total，多个条件为 AND 关系。
+      if (applied.chineseName.trim()) params.set('chinese_name', applied.chineseName.trim());
       if (applied.email.trim()) params.set('email', applied.email.trim());
       if (applied.status !== 'all') params.set('status', applied.status);
       if (applied.role !== 'all') params.set('role', applied.role);
@@ -119,21 +202,22 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
     void loadUsers();
   }, [loadUsers]);
 
-  // 邮箱筛选已下放到后端，前端直接渲染后端返回的当前页用户。
+  // 筛选已下放到后端，前端直接渲染后端返回的当前页用户。
   const filteredUsers = users;
 
   const applyFilters = () => {
     setPage(1);
-    setApplied({ keyword, email: emailFilter, role, status });
+    setApplied({ keyword, chineseName: chineseNameFilter, email: emailFilter, role, status });
   };
 
   const resetFilters = () => {
     setKeyword('');
+    setChineseNameFilter('');
     setEmailFilter('');
     setRole('all');
     setStatus('all');
     setPage(1);
-    setApplied({ keyword: '', email: '', role: 'all', status: 'all' });
+    setApplied({ keyword: '', chineseName: '', email: '', role: 'all', status: 'all' });
   };
 
   const toggleStatus = async () => {
@@ -155,6 +239,7 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
 
   const openEdit = (u: PortalUser) => {
     setEditTarget(u);
+    setEditChineseName(u.chineseName ?? '');
     setEditEmail(u.email);
     setEditRole(u.role);
     setEditPassword('');
@@ -163,6 +248,7 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
 
   const closeEdit = () => {
     setEditTarget(null);
+    setEditChineseName('');
     setEditEmail('');
     setEditPassword('');
     setEditError('');
@@ -171,6 +257,11 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
   const saveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editTarget) return;
+    const nameError = validateChineseName(editChineseName);
+    if (nameError) {
+      setEditError(nameError);
+      return;
+    }
     const pwd = editPassword.trim();
     if (pwd && (pwd.length < 8 || pwd.length > 72)) {
       setEditError('新密码长度需为 8-72 位');
@@ -182,14 +273,52 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
       await apiRequest(`/api/v1/admin/users/${editTarget.id}`, {
         method: 'PATCH',
         auth: true,
-        body: { email: editEmail.trim(), role: editRole, ...(pwd ? { new_password: pwd } : {}) },
+        body: {
+          chineseName: editChineseName.trim(),
+          email: editEmail.trim(),
+          role: editRole,
+          ...(pwd ? { new_password: pwd } : {}),
+        },
       });
+      showToast('用户已更新');
       closeEdit();
       void loadUsers();
     } catch (err) {
       setEditError(err instanceof Error ? err.message : '保存用户失败');
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const openReset = (u: PortalUser) => {
+    setResetTarget(u);
+    setResetPassword('');
+    setResetError('');
+  };
+
+  const confirmReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    const pwd = resetPassword.trim();
+    if (pwd.length < 8 || pwd.length > 72) {
+      setResetError('新密码长度需为 8-72 位');
+      return;
+    }
+    setResetting(true);
+    setResetError('');
+    try {
+      await apiRequest(`/api/v1/admin/users/${resetTarget.id}`, {
+        method: 'PATCH',
+        auth: true,
+        body: { new_password: pwd },
+      });
+      showToast('密码已重置');
+      setResetTarget(null);
+      setResetPassword('');
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : '重置密码失败');
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -219,7 +348,58 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
   };
 
   const statusText = (u: PortalUser) => (u.status === 'disabled' ? '已禁用' : '正常');
-  const roleText = (u: PortalUser) => (u.role === 'admin' ? '管理员' : '普通用户');
+  const canUpdate = can('users:update');
+  const canCreate = can('users:create');
+  const canReset = can('users:reset-password');
+  const editRoles =
+    editTarget && !availableRoles.some((item) => item.code === editTarget.role)
+      ? [
+          ...availableRoles,
+          allRoles.find((item) => item.code === editTarget.role) || {
+            ...FALLBACK_ROLES[1],
+            code: editTarget.role,
+            name: roleText(editTarget.role),
+          },
+        ]
+      : availableRoles;
+
+  const renderRowActions = (u: PortalUser) => {
+    const isSelf = u.id === adminUser.id;
+    const disabled = u.status === 'disabled';
+    return (
+      <div className="flex items-center gap-2">
+        {canUpdate && (
+          <TableIconButton
+            label={`编辑用户 ${u.username}`}
+            icon={Pencil}
+            onClick={() => openEdit(u)}
+          />
+        )}
+        {!isSelf && canReset && (
+          <TableIconButton
+            label={`重置密码 ${u.username}`}
+            icon={Key}
+            onClick={() => openReset(u)}
+          />
+        )}
+        {!isSelf && canUpdate && (
+          <>
+            <TableIconButton
+              label={`${disabled ? '启用' : '禁用'}用户 ${u.username}`}
+              icon={disabled ? Check : Ban}
+              onClick={() => setConfirmTarget(u)}
+            />
+            <TableIconButton
+              label={`删除用户 ${u.username}`}
+              icon={Trash}
+              danger
+              onClick={() => openDelete(u)}
+            />
+          </>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -234,6 +414,16 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
           placeholder="请输入关键词"
           className={cnFilterWidth('max-sm:w-full sm:w-[170px]')}
         />
+        <label htmlFor="user-chinese-name" className={filterLabelCls}>
+          中文名
+        </label>
+        <Input
+          id="user-chinese-name"
+          value={chineseNameFilter}
+          onChange={(e) => setChineseNameFilter(e.target.value)}
+          placeholder="请输入中文名"
+          className={cnFilterWidth('max-sm:w-full sm:w-[170px]')}
+        />
         <label htmlFor="user-email" className={filterLabelCls}>
           邮箱
         </label>
@@ -246,13 +436,16 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
         />
         <span className={filterLabelCls}>角色</span>
         <Select value={role} onValueChange={setRole}>
-          <SelectTrigger aria-label="角色筛选" className="max-sm:w-full sm:w-[110px]">
+          <SelectTrigger aria-label="角色筛选" className="max-sm:w-full sm:w-[150px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">全部</SelectItem>
-            <SelectItem value="admin">管理员</SelectItem>
-            <SelectItem value="user">普通用户</SelectItem>
+            {availableRoles.map((item) => (
+              <SelectItem key={item.code} value={item.code}>
+                {roleDisplayName(item)}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
         <span className={filterLabelCls}>状态</span>
@@ -272,10 +465,12 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
 
       <AdminDataCard
         action={
-          <Button onClick={() => setShowCreate(true)}>
-            <Plus width={15} height={15} aria-hidden="true" />
-            新增用户
-          </Button>
+          canCreate ? (
+            <Button onClick={() => setShowCreate(true)}>
+              <Plus width={15} height={15} aria-hidden="true" />
+              新增用户
+            </Button>
+          ) : undefined
         }
         toolbar={<AdminViewToggle value={view} onChange={setView} label="用户列表显示方式" />}
         footer={
@@ -289,6 +484,7 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
               <TableHeader>
                 <TableRow className="h-12 border-b-0 hover:bg-transparent">
                   <TableHead>账户</TableHead>
+                  <TableHead>中文名</TableHead>
                   <TableHead>邮箱</TableHead>
                   <TableHead>角色</TableHead>
                   <TableHead>状态</TableHead>
@@ -300,7 +496,7 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
                 {!loading && filteredUsers.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={6}
+                      colSpan={7}
                       className="h-24 text-center text-suite-muted dark:text-suite-muted-dark"
                     >
                       暂无匹配用户
@@ -310,14 +506,24 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
                   filteredUsers.map((u) => {
                     const isSelf = u.id === adminUser.id;
                     const disabled = u.status === 'disabled';
+                    const chineseName = (u.chineseName || '').trim();
                     return (
                       <TableRow key={u.id}>
                         <TableCell className="font-medium">
                           {u.username}
                           {isSelf ? '（我）' : ''}
                         </TableCell>
+                        <TableCell
+                          className={
+                            chineseName
+                              ? undefined
+                              : 'text-suite-muted dark:text-suite-muted-dark'
+                          }
+                        >
+                          {chineseName || '—'}
+                        </TableCell>
                         <TableCell>{u.email}</TableCell>
-                        <TableCell>{roleText(u)}</TableCell>
+                        <TableCell>{roleText(u.role)}</TableCell>
                         <TableCell>
                           <span
                             className={
@@ -330,30 +536,7 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
                           </span>
                         </TableCell>
                         <TableCell>{formatDate(u.created_at)}</TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            <TableIconButton
-                              label={`编辑用户 ${u.username}`}
-                              icon={Pencil}
-                              onClick={() => openEdit(u)}
-                            />
-                            {!isSelf && (
-                              <>
-                                <TableIconButton
-                                  label={`${disabled ? '启用' : '禁用'}用户 ${u.username}`}
-                                  icon={disabled ? Check : Ban}
-                                  onClick={() => setConfirmTarget(u)}
-                                />
-                                <TableIconButton
-                                  label={`删除用户 ${u.username}`}
-                                  icon={Trash}
-                                  danger
-                                  onClick={() => openDelete(u)}
-                                />
-                              </>
-                            )}
-                          </div>
-                        </TableCell>
+                        <TableCell>{renderRowActions(u)}</TableCell>
                       </TableRow>
                     );
                   })
@@ -370,6 +553,7 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
                 filteredUsers.map((u) => {
                   const isSelf = u.id === adminUser.id;
                   const disabled = u.status === 'disabled';
+                  const chineseName = (u.chineseName || '').trim();
                   return (
                     <article
                       key={u.id}
@@ -377,31 +561,20 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
                     >
                       <div className="flex h-[30px] items-center justify-between gap-2">
                         <h2 className="truncate text-sm text-suite-text dark:text-suite-text-dark">
-                          {u.username}
+                          {chineseName ? (
+                            <>
+                              <span className="font-bold">{chineseName}</span>
+                              <span className="text-xs font-normal text-suite-muted dark:text-suite-muted-dark">
+                                {' · '}
+                                {u.username}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="font-bold">{u.username}</span>
+                          )}
                           {isSelf ? '（我）' : ''}
                         </h2>
-                        <div className="flex items-center gap-1">
-                          <TableIconButton
-                            label={`编辑用户 ${u.username}`}
-                            icon={Pencil}
-                            onClick={() => openEdit(u)}
-                          />
-                          {!isSelf && (
-                            <>
-                              <TableIconButton
-                                label={`${disabled ? '启用' : '禁用'}用户 ${u.username}`}
-                                icon={disabled ? Check : Ban}
-                                onClick={() => setConfirmTarget(u)}
-                              />
-                              <TableIconButton
-                                label={`删除用户 ${u.username}`}
-                                icon={Trash}
-                                danger
-                                onClick={() => openDelete(u)}
-                              />
-                            </>
-                          )}
-                        </div>
+                        {renderRowActions(u)}
                       </div>
                       <dl className="flex flex-col gap-[7px]">
                         <div className="flex h-[26px] items-center justify-between gap-2 rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
@@ -410,9 +583,15 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
                           </dt>
                           <dd className="truncate font-medium">{u.email}</dd>
                         </div>
+                        <div className="flex h-[26px] items-center justify-between gap-2 rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
+                          <dt className="shrink-0 text-suite-muted dark:text-suite-muted-dark">
+                            中文名
+                          </dt>
+                          <dd className="truncate font-medium">{chineseName || '—'}</dd>
+                        </div>
                         <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
                           <dt className="text-suite-muted dark:text-suite-muted-dark">角色</dt>
-                          <dd className="font-medium">{roleText(u)}</dd>
+                          <dd className="font-medium">{roleText(u.role)}</dd>
                         </div>
                         <div className="flex h-[26px] items-center justify-between rounded-[5px] bg-suite-subtle px-2 dark:bg-suite-subtle-dark">
                           <dt className="text-suite-muted dark:text-suite-muted-dark">状态</dt>
@@ -442,7 +621,11 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
       </AdminDataCard>
 
       {showCreate && (
-        <CreateUserDialog onClose={() => setShowCreate(false)} onCreated={() => void loadUsers()} />
+        <CreateUserDialog
+          roles={availableRoles}
+          onClose={() => setShowCreate(false)}
+          onCreated={() => void loadUsers()}
+        />
       )}
 
       <Dialog
@@ -472,13 +655,30 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
       </Dialog>
 
       <Dialog open={Boolean(editTarget)} onOpenChange={(open) => !open && closeEdit()}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-[520px]">
           <DialogHeader>
             <DialogTitle className="text-lg">编辑用户 · {editTarget?.username}</DialogTitle>
-            <DialogDescription>修改账户邮箱、角色，或设置新密码（选填）</DialogDescription>
+            <DialogDescription>修改中文名、邮箱、角色，或设置新密码（选填）</DialogDescription>
           </DialogHeader>
           <form onSubmit={saveEdit} className="flex flex-col gap-4">
             <ErrorBanner message={editError} />
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="edit-user-chinese-name"
+                className="text-xs text-suite-text dark:text-suite-text-dark"
+              >
+                中文名（选填）
+              </label>
+              <Input
+                id="edit-user-chinese-name"
+                value={editChineseName}
+                onChange={(e) => setEditChineseName(e.target.value)}
+                placeholder={CHINESE_NAME_PLACEHOLDER}
+              />
+              <p className="text-xs text-suite-muted dark:text-suite-muted-dark">
+                {CHINESE_NAME_HINT}
+              </p>
+            </div>
             <div className="flex flex-col gap-2">
               <label
                 htmlFor="edit-user-email"
@@ -496,13 +696,16 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
             </div>
             <div className="flex flex-col gap-2">
               <span className="text-xs text-suite-text dark:text-suite-text-dark">角色</span>
-              <Select value={editRole} onValueChange={(v) => setEditRole(v as 'admin' | 'user')}>
+              <Select value={editRole} onValueChange={setEditRole}>
                 <SelectTrigger id="edit-user-role" aria-label="角色">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="admin">管理员</SelectItem>
-                  <SelectItem value="user">普通用户</SelectItem>
+                  {editRoles.map((item) => (
+                    <SelectItem key={item.code} value={item.code}>
+                      {roleDisplayName(item)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -528,6 +731,41 @@ const AdminUsersPage: React.FC<{ adminUser: PortalUser }> = ({ adminUser }) => {
               </Button>
               <Button type="submit" disabled={savingEdit}>
                 {savingEdit ? '保存中…' : '保存'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(resetTarget)} onOpenChange={(open) => !open && setResetTarget(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-lg">重置密码 · {resetTarget?.username}</DialogTitle>
+            <DialogDescription>为用户设置新的登录密码。</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={confirmReset} className="flex flex-col gap-4">
+            <ErrorBanner message={resetError} />
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="reset-user-password"
+                className="text-xs text-suite-text dark:text-suite-text-dark"
+              >
+                新密码
+              </label>
+              <Input
+                id="reset-user-password"
+                type="text"
+                value={resetPassword}
+                onChange={(e) => setResetPassword(e.target.value)}
+                placeholder="至少 8 位，含字母与数字"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setResetTarget(null)}>
+                取消
+              </Button>
+              <Button type="submit" disabled={resetting}>
+                {resetting ? '重置中…' : '确认重置'}
               </Button>
             </DialogFooter>
           </form>

@@ -49,6 +49,7 @@ import { destroyAudioManager } from '../libs/AudioActivityManager';
 import { deleteRoomDB } from '../libs/idb';
 import { createLivekitConnection } from '../livekit/utils';
 import { executeChatTranslation } from '../../components/translation-transcription/helpers/apiConnections';
+import { isMeetingNotesEnabled } from '../meetingNotes';
 import { teardownNativePublisher } from '../nativeBridge';
 import { getNotepadController } from '../../components/shared-notepad/NotepadController';
 import { getWhiteboardController } from '../../components/whiteboard/collab';
@@ -619,7 +620,11 @@ export default class ConnectNats {
     const state = store.getState();
     const chatTranslationFeatures =
       state.session.currentRoom?.metadata?.roomFeatures?.insightsFeatures?.chatTranslationFeatures;
-    if (chatTranslationFeatures && chatTranslationFeatures.isEnabled) {
+    if (
+      isMeetingNotesEnabled(state.session.currentRoom?.metadata) &&
+      chatTranslationFeatures &&
+      chatTranslationFeatures.isEnabled
+    ) {
       // we'll get our selected lang
       const selectedChatTransLang = state.roomSettings.selectedChatTransLang;
       if (selectedChatTransLang !== '') {

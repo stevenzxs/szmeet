@@ -1,5 +1,13 @@
 import { store } from '../../store';
 import { getAccessToken, getConfigValue } from '../utils';
+import {
+  MEETING_NOTES_DISABLED_CODE,
+  isMeetingNotesEnabled,
+} from '../meetingNotes';
+import {
+  MEETING_NOTES_DISABLED_MESSAGE,
+  showMeetingNotesDisabledToast,
+} from '../meetingToast';
 
 export type MinutesSessionAction =
   | 'start'
@@ -44,9 +52,43 @@ function fetchMinutes(path: string, init: RequestInit, timeoutMs = 8000) {
   });
 }
 
+function isNotesDisabledResponse(status: number, code?: string): boolean {
+  return (status === 403 || status === 409) && code === MEETING_NOTES_DISABLED_CODE;
+}
+
+async function readErrorPayload(
+  response: Response,
+): Promise<{ code?: string; msg?: string }> {
+  try {
+    const payload = await response.json();
+    return {
+      code: typeof payload?.code === 'string' ? payload.code : undefined,
+      msg: typeof payload?.msg === 'string' ? payload.msg : undefined,
+    };
+  } catch {
+    // Error status with an empty/non-JSON body still maps by HTTP status.
+    return {};
+  }
+}
+
+export class MeetingNotesDisabledError extends Error {
+  public readonly code = MEETING_NOTES_DISABLED_CODE;
+  constructor() {
+    super(MEETING_NOTES_DISABLED_MESSAGE);
+    this.name = 'MeetingNotesDisabledError';
+  }
+}
+
 async function request<T extends StatusResponse>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetchMinutes(path, init);
-  if (response.status !== 200) throw new Error('Minutes request failed');
+  if (response.status !== 200) {
+    const payload = await readErrorPayload(response);
+    if (isNotesDisabledResponse(response.status, payload.code)) {
+      showMeetingNotesDisabledToast();
+      throw new MeetingNotesDisabledError();
+    }
+    throw new Error('Minutes request failed');
+  }
 
   const result: T = await response.json();
   if (
@@ -71,18 +113,22 @@ export class MeetingSummaryError extends Error {
 }
 
 export async function requestMeetingSummary(signal: AbortSignal) {
+  if (!isMeetingNotesEnabled()) {
+    showMeetingNotesDisabledToast();
+    throw new MeetingSummaryError(403, MEETING_NOTES_DISABLED_CODE, MEETING_NOTES_DISABLED_MESSAGE);
+  }
   const response = await fetchMinutes('meeting-summary', { method: 'POST', signal }, 90_000);
   if (response.status !== 200) {
-    let payload: { code?: unknown; msg?: unknown } | null = null;
-    try {
-      payload = await response.json();
-    } catch {
-      // Error status with an empty/non-JSON body still maps by HTTP status.
+    const payload = await readErrorPayload(response);
+    if (isNotesDisabledResponse(response.status, payload.code)) {
+      showMeetingNotesDisabledToast();
     }
     throw new MeetingSummaryError(
       response.status,
-      typeof payload?.code === 'string' ? payload.code : undefined,
-      typeof payload?.msg === 'string' ? payload.msg : undefined,
+      payload.code,
+      payload.code === MEETING_NOTES_DISABLED_CODE
+        ? payload.msg || MEETING_NOTES_DISABLED_MESSAGE
+        : payload.msg,
     );
   }
   const result = await response.json();

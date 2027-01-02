@@ -228,9 +228,9 @@ describe('MeetingNotesSettings plan switching', () => {
     );
   });
 
-  it('shows 已保存 on both cards initially', () => {
+  it('shows 已保存 on all three cards initially', () => {
     renderNotes(makeNotes(), makeSave());
-    expect(statusChips()).toEqual(['已保存', '已保存']);
+    expect(statusChips()).toEqual(['已保存', '已保存', '已保存']);
   });
 
   it('shows 保存中… during a save, then 已保存 once it resolves', async () => {
@@ -250,13 +250,13 @@ describe('MeetingNotesSettings plan switching', () => {
       vi.advanceTimersByTime(600);
     });
 
-    // Bailian card is saving; the management card is untouched and still saved.
-    expect(statusChips()).toEqual(['保存中…', '已保存']);
+    // Bailian card is saving; the other cards are untouched and still saved.
+    expect(statusChips()).toEqual(['保存中…', '已保存', '已保存']);
 
     await act(async () => {
       resolveSave();
     });
-    expect(statusChips()).toEqual(['已保存', '已保存']);
+    expect(statusChips()).toEqual(['已保存', '已保存', '已保存']);
   });
 
   it('shows 保存失败 and a field error when a save fails', async () => {

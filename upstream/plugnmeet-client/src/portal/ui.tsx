@@ -6,6 +6,7 @@ import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
 import { logoAssetUrl } from '../helpers/logoUrls';
 import { updateTheme } from './systemSettings';
+import { useAdminPermissions } from './adminSession';
 import { usePortalTheme } from './theme';
 
 export const sidebarIconLabelClass =
@@ -18,6 +19,7 @@ export const ThemeToggle: React.FC<{
   syncServerTheme?: boolean;
 }> = ({ className, iconOnly = true, syncServerTheme = false }) => {
   const [theme, setTheme] = usePortalTheme();
+  const { can } = useAdminPermissions();
   const dark = theme === 'dark';
   return (
     <button
@@ -26,7 +28,7 @@ export const ThemeToggle: React.FC<{
       onClick={() => {
         const next = dark ? 'light' : 'dark';
         setTheme(next);
-        if (syncServerTheme) {
+        if (syncServerTheme && can('settings:update')) {
           // 失败不阻断本地切换（本地已是即时真值），避免未捕获 Promise 报错。
           void updateTheme(next).catch(() => undefined);
         }

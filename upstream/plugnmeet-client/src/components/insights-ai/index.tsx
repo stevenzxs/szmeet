@@ -7,6 +7,7 @@ import Tabs, { ITabItem } from '../../helpers/ui/tabs';
 import { updateDisplayInsightsAISettingsModal } from '../../store/slices/bottomIconsActivitySlice';
 import AiTextChatSettings from './ai-text-chat/settings';
 import MeetingSummarization from './meeting-summarization/settings';
+import { isMeetingNotesEnabled } from '../../helpers/meetingNotes';
 
 const InsightsAiSettingsModal = () => {
   const dispatch = useAppDispatch();
@@ -24,6 +25,9 @@ const InsightsAiSettingsModal = () => {
   const showAISettingsModal = useAppSelector(
     (state) => state.bottomIconsActivity.showInsightsAISettingsModal,
   );
+  const meetingNotesEnabled = useAppSelector((state) =>
+    isMeetingNotesEnabled(state.session.currentRoom.metadata),
+  );
   const [errorMsg, setErrorMsg] = useState<string | undefined>();
   const [tabItems, setTabItems] = useState<ITabItem[]>([]);
 
@@ -34,7 +38,11 @@ const InsightsAiSettingsModal = () => {
   useEffect(() => {
     const insightsFeatures =
       store.getState().session.currentRoom.metadata?.roomFeatures?.insightsFeatures;
-    if (!insightsFeatures?.isAllow || !insightsFeatures?.aiFeatures?.isAllow) {
+    if (
+      !meetingNotesEnabled ||
+      !insightsFeatures?.isAllow ||
+      !insightsFeatures?.aiFeatures?.isAllow
+    ) {
       return;
     }
 
@@ -60,9 +68,9 @@ const InsightsAiSettingsModal = () => {
       setErrorMsg(t('insights.no-ai-feature-available'));
     }
     setTabItems(tabItems);
-  }, [t, setErrorMsg, closeModal]);
+  }, [t, setErrorMsg, closeModal, meetingNotesEnabled]);
 
-  if (!aiFeatures?.isAllow) {
+  if (!meetingNotesEnabled || !aiFeatures?.isAllow) {
     return null;
   }
 

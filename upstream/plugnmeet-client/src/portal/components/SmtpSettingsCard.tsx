@@ -40,9 +40,11 @@ export function smtpPresetForEmail(address: string): {
 export default function SmtpSettingsCard({
   smtp,
   save,
+  readOnly = false,
 }: {
   smtp: SmtpSettings;
   save: (patch: Partial<SmtpUpdate>) => Promise<void>;
+  readOnly?: boolean;
 }) {
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
@@ -57,6 +59,7 @@ export default function SmtpSettingsCard({
     value: SmtpUpdate[K],
     extra: Partial<SmtpUpdate> = {},
   ) {
+    if (readOnly) return;
     const changes = { ...extra, [key]: value } as Partial<SmtpUpdate>;
     if (key !== 'password') Object.assign(unsaved.current, changes);
     const patch = { ...unsaved.current, ...changes };
@@ -97,13 +100,14 @@ export default function SmtpSettingsCard({
   }
 
   const canTest =
+    !readOnly &&
     smtp.passwordConfigured &&
     !smtp.passwordNeedsReentry &&
     pending === 0 &&
     !Object.keys(failures).length;
   async function sendTest(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canTest || sending || !email.trim()) return;
+    if (readOnly || !canTest || sending || !email.trim()) return;
     setSending(true);
     setResult(undefined);
     try {
@@ -117,18 +121,19 @@ export default function SmtpSettingsCard({
   }
 
   return (
-    <Card>
+    <Card className="text-left">
       <SettingsHeading
         icon={<Mail width={16} height={16} />}
         title="邮箱 SMTP 设置"
         description="配置发件服务，用于发送邮箱验证码。默认使用 126 邮箱（smtp.126.com），仅需填写发件邮箱和授权码。"
       />
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-3 text-left">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,330px)_minmax(0,300px)]">
           <SettingsField
             id="smtp-email"
             label="发件邮箱"
             type="email"
+            disabled={readOnly}
             value={smtp.fromAddress || smtp.username}
             placeholder="如 noreply@example.com"
             save={saveEmail}
@@ -137,21 +142,23 @@ export default function SmtpSettingsCard({
             id="smtp-password"
             label="授权码（Key）"
             type="password"
+            disabled={readOnly}
             value=""
             configured={smtp.passwordConfigured}
             needsReentry={smtp.passwordNeedsReentry}
             save={(value) => saveField('password', value)}
           />
         </div>
-        <form className="flex flex-wrap items-end gap-2" onSubmit={sendTest}>
+        <form className="flex flex-wrap items-end gap-2 text-left" onSubmit={sendTest}>
           <div className="w-full space-y-1 sm:w-[280px]">
-            <Label htmlFor="smtp-test-email" className="block text-xs text-left">
+            <Label htmlFor="smtp-test-email" className="block text-left text-xs">
               测试收件地址
             </Label>
             <Input
               id="smtp-test-email"
               type="email"
               required
+              disabled={readOnly}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               className="h-[34px] text-xs"
@@ -161,7 +168,7 @@ export default function SmtpSettingsCard({
             size="sm"
             variant="outline"
             type="submit"
-            disabled={!canTest || sending || !email.trim()}
+            disabled={readOnly || !canTest || sending || !email.trim()}
           >
             <Send width={14} height={14} aria-hidden="true" />
             {sending ? '发送中…' : '发送测试邮件'}
@@ -170,7 +177,7 @@ export default function SmtpSettingsCard({
         <p
           role={result ? (result.success ? 'status' : 'alert') : 'presentation'}
           className={cn(
-            'min-h-[1.25rem] text-xs',
+            'min-h-[1.25rem] text-left text-xs',
             result
               ? result.success
                 ? 'text-green-700 dark:text-green-400'

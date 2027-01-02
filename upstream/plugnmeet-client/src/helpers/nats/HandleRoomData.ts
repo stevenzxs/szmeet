@@ -14,6 +14,7 @@ import i18n from '../i18n';
 import { addChatMessage, WELCOME_MESSAGE_ID } from '../../store/slices/chatMessagesSlice';
 import { sleep } from '../utils';
 import { addUserNotification } from '../../store/slices/roomSettingsSlice';
+import { extractMeetingNotesEnabledFromRaw } from '../meetingNotes';
 
 export default class HandleRoomData {
   private _room: ICurrentRoom;
@@ -46,6 +47,13 @@ export default class HandleRoomData {
       const metadata = fromJsonString(RoomMetadataSchema, data, {
         ignoreUnknownFields: true,
       });
+      // The installed protocol schema may not model `meetingNotesEnabled` yet;
+      // preserve the raw flag so the room UI can still disable notes entries.
+      const rawMeetingNotesEnabled = extractMeetingNotesEnabledFromRaw(data);
+      if (typeof rawMeetingNotesEnabled === 'boolean') {
+        (metadata as typeof metadata & { meetingNotesEnabled?: boolean }).meetingNotesEnabled =
+          rawMeetingNotesEnabled;
+      }
       if (
         typeof this._room.metadata === 'undefined' ||
         this._room.metadata.metadataId !== metadata.metadataId

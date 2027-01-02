@@ -15,6 +15,8 @@ import {
   unpublishNativeMedia,
   useNativePublisherStatus,
 } from '../../../../helpers/nativeBridge';
+import { isScreenshareSupported } from '../../../../helpers/screenshareCapability';
+import { showScreenshareUnsupportedToast } from '../../../../helpers/meetingToast';
 
 export interface UseScreenshareReturn {
   isScreenShareAllowed: boolean;
@@ -24,6 +26,7 @@ export interface UseScreenshareReturn {
   nativeAvailable: boolean;
   isActiveShare: boolean;
   isLocked: boolean;
+  canShareScreen: boolean;
   toggleScreenShare: () => Promise<void>;
   endScreenShare: () => Promise<void>;
 }
@@ -56,6 +59,7 @@ const useScreenshare = (): UseScreenshareReturn => {
 
   const hybrid = isHybridMode();
   const { available: nativeAvailable } = useNativePublisherStatus();
+  const canShareScreen = isScreenshareSupported(hybrid, nativeAvailable);
 
   const isLocked = useMemo(() => !!(isScreenshareLock && !isAdmin), [isAdmin, isScreenshareLock]);
 
@@ -110,12 +114,20 @@ const useScreenshare = (): UseScreenshareReturn => {
     }
 
     if (hybrid) {
-      if (!nativeAvailable) return;
+      if (!nativeAvailable) {
+        showScreenshareUnsupportedToast();
+        return;
+      }
       if (!isActiveScreenshare) {
         publishNativeMedia(NativeMediaSource.SCREENSHARE);
       } else {
         unpublishNativeMedia(NativeMediaSource.SCREENSHARE);
       }
+      return;
+    }
+
+    if (!canShareScreen) {
+      showScreenshareUnsupportedToast();
       return;
     }
 
@@ -179,6 +191,7 @@ const useScreenshare = (): UseScreenshareReturn => {
     isLocked,
     hybrid,
     nativeAvailable,
+    canShareScreen,
     isActiveScreenshare,
     sessionScreenSharing,
     currentRoom,
@@ -195,6 +208,7 @@ const useScreenshare = (): UseScreenshareReturn => {
     nativeAvailable,
     isActiveShare: isActiveScreenshare,
     isLocked,
+    canShareScreen,
     toggleScreenShare,
     endScreenShare,
   };

@@ -19,13 +19,13 @@ export function SettingsHeading({
   description: string;
 }) {
   return (
-    <CardHeader className="flex-row items-start gap-2 pb-3">
+    <CardHeader className="flex-row items-start gap-2 pb-3 text-left">
       <span aria-hidden="true" className="mt-0.5 text-suite-primary dark:text-suite-primary-dark">
         {icon}
       </span>
-      <div className="space-y-0.5">
-        <CardTitle className="font-bold">{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
+      <div className="space-y-0.5 text-left">
+        <CardTitle className="text-left font-bold">{title}</CardTitle>
+        <CardDescription className="text-left">{description}</CardDescription>
       </div>
     </CardHeader>
   );
@@ -49,6 +49,8 @@ interface SettingsFieldProps {
   autoSaveDelay?: number;
   /** Register an imperative flush so a parent can persist a pending draft (e.g. before switching plans). */
   registerFlush?: (id: string, flush: () => Promise<boolean>) => void;
+  /** Read-only display: disables editing and never triggers save/writes. */
+  disabled?: boolean;
 }
 
 export function SettingsField({
@@ -65,6 +67,7 @@ export function SettingsField({
   autoSave = false,
   autoSaveDelay = 600,
   registerFlush,
+  disabled = false,
 }: SettingsFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -81,6 +84,7 @@ export function SettingsField({
   const flush = useCallback(async (): Promise<boolean> => {
     if (timerRef.current !== undefined) clearTimeout(timerRef.current);
     timerRef.current = undefined;
+    if (disabled) return true;
     const { draft: current, value: currentValue, error: currentError } = latest.current;
     if (current === null) return true;
     if (secret ? !current : current === currentValue && !currentError) return true;
@@ -99,10 +103,10 @@ export function SettingsField({
       );
       return false;
     }
-  }, [secret]);
+  }, [secret, disabled]);
 
   function scheduleFlush() {
-    if (!autoSave) return;
+    if (!autoSave || disabled) return;
     if (timerRef.current !== undefined) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       timerRef.current = undefined;
@@ -124,11 +128,13 @@ export function SettingsField({
   );
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    if (disabled) return;
     setDraft(event.target.value);
     scheduleFlush();
   }
 
   function handleBlur() {
+    if (disabled) return;
     void flush();
   }
 
@@ -137,12 +143,13 @@ export function SettingsField({
     value: draft ?? (secret ? '' : value),
     onChange: handleChange,
     onBlur: handleBlur,
+    disabled,
     'aria-invalid': Boolean(error),
     'aria-describedby': error || needsReentry ? `${id}-status` : undefined,
     maxLength,
   };
   return (
-    <div className="min-w-0 flex flex-col gap-1">
+    <div className="min-w-0 flex flex-col items-start gap-1 text-left">
       <Label htmlFor={id} className="block text-xs text-left">
         {label}
       </Label>
@@ -165,7 +172,7 @@ export function SettingsField({
         role={error ? 'alert' : needsReentry ? 'status' : 'presentation'}
         data-settings-needs-reentry={needsReentry ? 'true' : undefined}
         className={cn(
-          'min-h-[1.25rem] text-xs',
+          'min-h-[1.25rem] w-full text-left text-xs',
           error || needsReentry ? settingsDanger : settingsMuted,
           !error && !needsReentry && 'invisible',
         )}

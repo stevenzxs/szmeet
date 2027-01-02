@@ -48,16 +48,100 @@ export const MANAGER_SECTIONS: readonly ManagerSection[] = [
   'settings',
 ];
 
-export function getManagerSection(hash: string): ManagerSection {
+/** Built-in tie-break order when two authorized menus share the same sort value. */
+export const MANAGER_SECTION_ORDER: readonly ManagerSection[] = [
+  'users',
+  'scheduled',
+  'permissions',
+  'menus',
+  'history',
+  'settings',
+];
+
+const SECTION_BY_KEY: Record<string, ManagerSection> = {
+  users: 'users',
+  scheduled: 'scheduled',
+  permissions: 'permissions',
+  menus: 'menus',
+  history: 'history',
+  settings: 'settings',
+};
+
+export function resolveMenuSectionForRoute(menu: { key?: string; path?: string }): ManagerSection | null {
+  if (menu.key && SECTION_BY_KEY[menu.key]) return SECTION_BY_KEY[menu.key];
+  const path = menu.path || '';
+  const match = path.match(/\/admin\/([a-z-]+)/);
+  if (match && SECTION_BY_KEY[match[1]]) return SECTION_BY_KEY[match[1]];
+  const query = path.includes('?') ? path.slice(path.indexOf('?') + 1) : '';
+  const section = new URLSearchParams(query).get('section');
+  if (section && SECTION_BY_KEY[section]) return SECTION_BY_KEY[section];
+  return null;
+}
+
+/**
+ * Parses the requested manager section from the hash. Returns null when no
+ * explicit supported section is present (unknown/default now resolves from
+ * the current user's authorized menus instead of hard-coded `users`).
+ */
+export function getManagerSection(hash: string): ManagerSection | null {
   const route = hash.replace(/^#/, '');
   if (route.startsWith('/admin/scheduled')) return 'scheduled';
   if (route.startsWith('/admin/permissions')) return 'permissions';
   if (route.startsWith('/admin/menus')) return 'menus';
   if (route.startsWith('/admin/history')) return 'history';
   if (route.startsWith('/admin/settings')) return 'settings';
+  if (route.startsWith('/admin/users')) return 'users';
   const query = route.includes('?') ? route.slice(route.indexOf('?') + 1) : '';
   const section = new URLSearchParams(query).get('section');
   return MANAGER_SECTIONS.includes(section as ManagerSection)
     ? (section as ManagerSection)
-    : 'users';
+    : null;
+}
+
+export interface AuthorizedMenuLike {
+  key?: string;
+  path?: string;
+  name?: string;
+  sort?: number;
+  type?: string;
+  status?: string;
+  section?: ManagerSection;
+}
+
+/** Enabled, authorized menus ordered by sort asc, then built-in order. */
+export function getAuthorizedMenus<T extends AuthorizedMenuLike>(menus: T[]): T[] {
+  return menus
+    .filter((menu) => menu.status !== '停用' && menu.type !== '按钮')
+    .filter((menu) => Boolean(menu.section ?? resolveMenuSectionForRoute(menu)))
+    .map((menu, index) => ({ menu, index }))
+    .sort((a, b) => {
+      const sortDiff = (a.menu.sort ?? 0) - (b.menu.sort ?? 0);
+      if (sortDiff !== 0) return sortDiff;
+      const sectionA = a.menu.section ?? resolveMenuSectionForRoute(a.menu);
+      const sectionB = b.menu.section ?? resolveMenuSectionForRoute(b.menu);
+      const orderA = MANAGER_SECTION_ORDER.indexOf(sectionA as ManagerSection);
+      const orderB = MANAGER_SECTION_ORDER.indexOf(sectionB as ManagerSection);
+      const rankA = orderA === -1 ? Number.MAX_SAFE_INTEGER : orderA;
+      const rankB = orderB === -1 ? Number.MAX_SAFE_INTEGER : orderB;
+      if (rankA !== rankB) return rankA - rankB;
+      return a.index - b.index;
+    })
+    .map(({ menu }) => menu);
+}
+
+/**
+ * Chooses the section to show. The requested section wins only when it is
+ * present in the authorized menus; otherwise the smallest-sort authorized
+ * menu is selected (null when the user has no accessible menu).
+ */
+export function resolveManagerSection(
+  section: ManagerSection | null | undefined,
+  authorizedMenus: AuthorizedMenuLike[],
+): ManagerSection | null {
+  const ordered = getAuthorizedMenus(authorizedMenus);
+  const sections = ordered
+    .map((menu) => menu.section ?? resolveMenuSectionForRoute(menu))
+    .filter((value): value is ManagerSection => value !== null);
+  if (section && sections.includes(section)) return section;
+  return sections[0] ?? null;
 }

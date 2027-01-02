@@ -70,6 +70,9 @@ const bottomIconsSlice = createSlice({
     toggleMinutesPanel: (state) => {
       state.minutesOpen = !state.minutesOpen;
     },
+    setMinutesPanelOpen: (state, action: PayloadAction<boolean>) => {
+      state.minutesOpen = action.payload;
+    },
     updateIsActiveMicrophone: (state, action: PayloadAction<boolean>) => {
       state.isActiveMicrophone = action.payload;
     },
@@ -167,6 +170,7 @@ const bottomIconsSlice = createSlice({
 export const {
   setActiveSidePanel,
   toggleMinutesPanel,
+  setMinutesPanelOpen,
   updateIsActiveMicrophone,
   updateIsMicMuted,
   updateIsActiveWebcam,

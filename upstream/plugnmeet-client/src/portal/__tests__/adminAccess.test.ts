@@ -15,8 +15,11 @@ describe('checkAdminAccess', () => {
     });
   });
 
-  it('rejects a signed-in non-admin', async () => {
-    await expect(checkAdminAccess(async () => regular)).resolves.toEqual({ state: 'forbidden' });
+  it('authorizes any signed-in account into the manager shell (menus/permissions drive access)', async () => {
+    await expect(checkAdminAccess(async () => regular)).resolves.toEqual({
+      state: 'authorized',
+      user: regular,
+    });
   });
 
   it('returns a visible error when session validation fails', async () => {

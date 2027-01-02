@@ -25,6 +25,7 @@ import { BreakoutRoomIconSVG } from '../../../../assets/Icons/BreakoutRoomIconSV
 import { RoomLockIconSVG } from '../../../../assets/Icons/RoomLockIconSVG';
 import { AiIconSVG } from '../../../../assets/Icons/AiIconSVG';
 import MenuItemHelper from './menuItemHelper';
+import { isMeetingNotesEnabled } from '../../../../helpers/meetingNotes';
 
 const AdminMenus = () => {
   const dispatch = useAppDispatch();
@@ -32,6 +33,9 @@ const AdminMenus = () => {
 
   const isActiveRtmpBroadcasting = useAppSelector(
     (state) => state.session.isActiveRtmpBroadcasting,
+  );
+  const notesEnabled = useAppSelector((state) =>
+    isMeetingNotesEnabled(state.session.currentRoom.metadata),
   );
 
   const { roomFeatures, isBreakoutRoom } = useMemo(() => {
@@ -74,7 +78,8 @@ const AdminMenus = () => {
 
   return (
     <>
-      {roomFeatures?.insightsFeatures?.isAllow &&
+      {notesEnabled &&
+        roomFeatures?.insightsFeatures?.isAllow &&
         roomFeatures?.insightsFeatures?.aiFeatures?.isAllow && (
           <MenuItemHelper
             onClick={openInsightsAISettingsModal}
@@ -95,7 +100,8 @@ const AdminMenus = () => {
             isActive={isActiveRtmpBroadcasting}
           />
         )}
-      {roomFeatures?.insightsFeatures?.isAllow &&
+      {notesEnabled &&
+        roomFeatures?.insightsFeatures?.isAllow &&
         roomFeatures?.insightsFeatures?.transcriptionFeatures?.isAllow && (
           <MenuItemHelper
             onClick={openSpeechServiceSettingsModal}
