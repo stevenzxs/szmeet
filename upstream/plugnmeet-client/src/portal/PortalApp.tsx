@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { TooltipProvider } from '../components/ui/tooltip';
 import { apiRequest, clearSessionToken, getSessionToken } from './api';
 import { applyPortalTheme, getPortalTheme } from './theme';
-import { getManagerSection, getPortalRoute } from './route';
+import { buildLoginHash, getManagerSection, getPortalRoute, getPostLoginHash } from './route';
 import { getProtectedRouteView } from './protectedRoute';
 import ToastViewport from './toast';
 import LoginPage from './pages/LoginPage';
@@ -48,9 +48,9 @@ const PortalApp: React.FC = () => {
     const { route } = location;
     const authed = Boolean(getSessionToken());
     if (!authed && route !== '/login' && route !== '/register') {
-      window.location.hash = '#/login';
+      window.location.hash = buildLoginHash(window.location.hash);
     } else if (authed && (route === '/login' || route === '/register')) {
-      window.location.hash = '#/home';
+      window.location.hash = getPostLoginHash(window.location.hash);
     }
   }, [location]);
 

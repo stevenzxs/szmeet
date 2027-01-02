@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildLoginHash,
   getAuthorizedMenus,
   getHomeTab,
   getHomeTabHash,
   getManagerSection,
   getPortalRoute,
+  getPostLoginHash,
   resolveManagerSection,
+  sanitizePortalRedirect,
   type AuthorizedMenuLike,
 } from '../route';
 import { readFileSync } from 'node:fs';
@@ -28,6 +31,17 @@ describe('getPortalRoute', () => {
     expect(getPortalRoute('#/admin/permissions')).toEqual({ route: '/manager', isRoot: false });
     expect(getPortalRoute('#/admin/menus')).toEqual({ route: '/manager', isRoot: false });
     expect(getPortalRoute('#/admin/history')).toEqual({ route: '/manager', isRoot: false });
+  });
+
+  it('normalizes login/register hashes carrying a redirect query', () => {
+    expect(getPortalRoute('#/login?redirect=%23%2Fjoin%2F123456789')).toEqual({
+      route: '/login',
+      isRoot: false,
+    });
+    expect(getPortalRoute('#/register?redirect=%23%2Fjoin%2F123456789')).toEqual({
+      route: '/register',
+      isRoot: false,
+    });
   });
 
   it('preserves a history tab query on the home hash route', () => {
@@ -101,6 +115,33 @@ describe('admin manager shell contract', () => {
     expect(adminManager).toContain('role="status"');
     expect(adminManager).toContain('role="alert"');
     expect(adminManager).toContain('verifyAdmin()');
+  });
+});
+
+describe('portal login redirect safety (TC-FB-003 / TC-FB-004)', () => {
+  it('keeps an invite join target across the login hash', () => {
+    const loginHash = buildLoginHash('#/join/123456789');
+    expect(loginHash).toBe('#/login?redirect=%23%2Fjoin%2F123456789');
+    expect(getPostLoginHash(loginHash)).toBe('#/join/123456789');
+    expect(getPostLoginHash('#/login')).toBe('#/home');
+  });
+
+  it('rejects external, protocol-relative and auth-loop targets', () => {
+    for (const unsafe of [
+      'https://evil.example/phish',
+      '//evil.example/phish',
+      '#//evil.example',
+      'javascript:alert(1)',
+      '/login',
+      '/login?redirect=%23%2Fjoin%2F123456789',
+      '/register',
+      '/join/123\\evil',
+    ]) {
+      expect(sanitizePortalRedirect(unsafe)).toBeNull();
+    }
+    expect(sanitizePortalRedirect('/join/123456789')).toBe('#/join/123456789');
+    expect(buildLoginHash('https://evil.example')).toBe('#/login');
+    expect(getPostLoginHash('#/login?redirect=https%3A%2F%2Fevil.example')).toBe('#/home');
   });
 });
 

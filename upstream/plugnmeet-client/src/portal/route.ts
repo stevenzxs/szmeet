@@ -4,6 +4,12 @@ export function getPortalRoute(hash: string): { route: string; isRoot: boolean }
   if (route === '/manager' || route.startsWith('/manager?')) {
     return { route: '/manager', isRoot: false };
   }
+  if (route === '/login' || route.startsWith('/login?')) {
+    return { route: '/login', isRoot: false };
+  }
+  if (route === '/register' || route.startsWith('/register?')) {
+    return { route: '/register', isRoot: false };
+  }
   if (
     route.startsWith('/admin/users') ||
     route.startsWith('/admin/scheduled') ||
@@ -67,7 +73,10 @@ const SECTION_BY_KEY: Record<string, ManagerSection> = {
   settings: 'settings',
 };
 
-export function resolveMenuSectionForRoute(menu: { key?: string; path?: string }): ManagerSection | null {
+export function resolveMenuSectionForRoute(menu: {
+  key?: string;
+  path?: string;
+}): ManagerSection | null {
   if (menu.key && SECTION_BY_KEY[menu.key]) return SECTION_BY_KEY[menu.key];
   const path = menu.path || '';
   const match = path.match(/\/admin\/([a-z-]+)/);
@@ -93,9 +102,7 @@ export function getManagerSection(hash: string): ManagerSection | null {
   if (route.startsWith('/admin/users')) return 'users';
   const query = route.includes('?') ? route.slice(route.indexOf('?') + 1) : '';
   const section = new URLSearchParams(query).get('section');
-  return MANAGER_SECTIONS.includes(section as ManagerSection)
-    ? (section as ManagerSection)
-    : null;
+  return MANAGER_SECTIONS.includes(section as ManagerSection) ? (section as ManagerSection) : null;
 }
 
 export interface AuthorizedMenuLike {
@@ -144,4 +151,44 @@ export function resolveManagerSection(
     .filter((value): value is ManagerSection => value !== null);
   if (section && sections.includes(section)) return section;
   return sections[0] ?? null;
+}
+
+/**
+ * Validates an internal portal redirect target from a hash/query value.
+ * Only same-document hash routes are allowed; external URLs, protocol-relative
+ * paths, backslashes and auth pages themselves are rejected to prevent open
+ * redirects and login loops.
+ */
+export function sanitizePortalRedirect(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let value = raw.trim();
+  if (!value) return null;
+  if (value.startsWith('#')) value = value.slice(1);
+  if (!value.startsWith('/') || value.startsWith('//')) return null;
+  if (/[\u0000-\u001f\u007f\\]/.test(value)) return null;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) || value.includes('://')) return null;
+  if (
+    value === '/login' ||
+    value.startsWith('/login?') ||
+    value === '/register' ||
+    value.startsWith('/register?')
+  ) {
+    return null;
+  }
+  return `#${value}`;
+}
+
+/** Builds the login hash while keeping a safe view of the originally requested target. */
+export function buildLoginHash(redirectHash?: string | null): string {
+  const target = sanitizePortalRedirect(redirectHash);
+  return target ? `#/login?redirect=${encodeURIComponent(target)}` : '#/login';
+}
+
+/** Returns the safe post-login target from the current login hash, defaulting to home. */
+export function getPostLoginHash(loginHash: string): string {
+  const raw = loginHash.replace(/^#/, '');
+  const queryIndex = raw.indexOf('?');
+  if (queryIndex === -1) return '#/home';
+  const params = new URLSearchParams(raw.slice(queryIndex + 1));
+  return sanitizePortalRedirect(params.get('redirect')) ?? '#/home';
 }

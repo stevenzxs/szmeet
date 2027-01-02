@@ -130,6 +130,15 @@ export default function SmtpSettingsCard({
       <CardContent className="space-y-3 text-left">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,330px)_minmax(0,300px)]">
           <SettingsField
+            id="smtp-fromName"
+            label="发件人名称"
+            type="text"
+            disabled={readOnly}
+            value={smtp.fromName || DEFAULT_SMTP_FROM_NAME}
+            placeholder="如 云会议"
+            save={(value) => saveField('fromName', value.trim() || DEFAULT_SMTP_FROM_NAME)}
+          />
+          <SettingsField
             id="smtp-email"
             label="发件邮箱"
             type="email"
